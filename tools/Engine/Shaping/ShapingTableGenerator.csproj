@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Generates the shaping property tables of the engine (NET/System/Drawing/Engine/Text/Shaping/ShapingTables.g.cs)
+    from the Unicode Character Database. See README.md in this folder.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>System.Drawing.Engine.Tools.Shaping</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The enums are shared with the engine so the generator maps UCD values to the same numeric values. -->
+    <Compile Include="../../../NET/System/Drawing/Engine/Text/Shaping/ShapingEnums.cs" Link="ShapingEnums.cs" />
+  </ItemGroup>
+</Project>

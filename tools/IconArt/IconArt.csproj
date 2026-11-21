@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Draws SDM's own icon artwork (SystemIcons, GetStockIcon, default icons) with SDM itself and writes the ICO files
+    embedded by the library (Resources/Icons). See README.md.
+      dotnet run (project tools/IconArt, configuration Release) with the argument Resources/Icons
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>IconArt</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" ExcludeAssets="compile" />
+    <ProjectReference Include="../../System.Drawing.Managed.csproj" />
+  </ItemGroup>
+</Project>

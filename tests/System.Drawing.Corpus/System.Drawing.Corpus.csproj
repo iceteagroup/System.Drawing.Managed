@@ -1,0 +1,75 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The GDI+ golden corpus and its runner/comparer (docs/rewrite/HARNESS.md).
+
+    One set of case sources, flavours selected with -p:CorpusTarget=<sdm|gdiplus|sdm-net48>:
+      sdm      (default) runs against System.Drawing.Managed (this repository), any OS.
+      gdiplus  runs against System.Drawing.Common, i.e. real GDI+; Windows only at run time (goldens).
+    The compare/report commands use only the BCL (own PNG reader/writer), so they work with either flavour.
+
+    The target framework is net8.0; -p:SdmTfm=net9.0 (net10.0, net11.0) builds either flavour for that framework
+    (bin/<flavour>/<config>/<tfm>): the sdm flavour then runs SDM's build of that framework, which behaves like the
+    System.Drawing.Common of the same version where the versions differ, and the gdiplus flavour references
+    System.Drawing.Common 9.0.23 (10.0.15, 11.0.0). Compare a net8.0 result set with goldens/gdiplus/v1, a net9.0 one
+    with goldens/gdiplus/v1-net9 and a net10.0 or net11.0 one with goldens/gdiplus/v1-net10 (compare picks it when no
+    golden is given).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(SdmTfm)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>DrawingCorpus</RootNamespace>
+    <AssemblyName>DrawingCorpus</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- CS0436: SDM and System.Drawing.Common both define System.Drawing types. CA1416: Windows-only API (gdiplus flavour). -->
+    <NoWarn>$(NoWarn);CS0436;CA1416;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CorpusTarget)' == 'gdiplus'">
+    <DefineConstants>$(DefineConstants);CORPUS_GDIPLUS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(CorpusTarget)' == 'sdm'">
+    <!-- The version SDM references for the framework (8.0.0 to 11.0.0); only its runtime assets are used. -->
+    <PackageReference Include="System.Drawing.Common" Version="$([System.Text.RegularExpressions.Regex]::Match('$(SdmTfm)', '\d+\.\d+')).0" ExcludeAssets="compile" />
+    <ProjectReference Include="../../System.Drawing.Managed.csproj" />
+  </ItemGroup>
+
+  <!--
+    sdm-net48: the net8.0 runner with SDM's net48 build (bin/Release/net48, build it first). The net48 build runs the
+    same engine with its .NET Framework code paths (scalar kernels, polyfills); this flavour checks those paths on any OS
+    against the goldens and against a net8.0 result set (sbs). On Windows, tests/System.Drawing.NetFx.Smoke and
+    tests/System.Drawing.NetFx.WinForms run the build on .NET Framework itself.
+  -->
+  <ItemGroup Condition="'$(CorpusTarget)' == 'sdm-net48'">
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" ExcludeAssets="compile" />
+    <Reference Include="System.Drawing.Managed" HintPath="../../bin/Release/net48/System.Drawing.Managed.dll" />
+    <Reference Include="Microsoft.Bcl.HashCode" HintPath="../../bin/Release/net48/Microsoft.Bcl.HashCode.dll" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(CorpusTarget)' == 'gdiplus' and '$(SdmTfm)' == 'net8.0'">
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(CorpusTarget)' == 'gdiplus' and '$(SdmTfm)' == 'net9.0'">
+    <PackageReference Include="System.Drawing.Common" Version="9.0.23" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(CorpusTarget)' == 'gdiplus' and '$(SdmTfm)' == 'net10.0'">
+    <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(CorpusTarget)' == 'gdiplus' and '$(SdmTfm)' == 'net11.0'">
+    <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="out/**;bin/**;obj/**;github/**" />
+    <None Remove="out/**;github/**" />
+    <EmbeddedResource Include="Cases/Fonts/*.ttf" LogicalName="DrawingCorpus.Fonts.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

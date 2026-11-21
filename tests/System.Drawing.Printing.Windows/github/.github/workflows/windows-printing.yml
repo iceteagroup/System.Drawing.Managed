@@ -1,0 +1,99 @@
+# Windows printing: System.Drawing.Common 8.0 (GDI+ and the spooler) against System.Drawing.Managed (prebuilt DLL in
+# printing/lib) on the printers of the runner. Exported from tests/System.Drawing.Printing.Windows of the SDM repository
+# (github/export.sh).
+#
+# 1. The probe (printing/Probe.cs) runs twice: compiled against SDC and against SDM. Each writes "key = value" lines
+#    (print sequence, defaults, invalid printer, page geometry, preview images, capabilities, DEVMODE, print to file);
+#    the job prints the differences and uploads both outputs with the PDFs printed to "Microsoft Print to PDF".
+# 2. The SDM probe also checks SDM's native Windows backend (a two-page print to "Microsoft Print to PDF"); the job
+#    fails when one of those checks fails. The differences with SDC are information, not failures.
+name: Windows (printing)
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['printing/**', '.github/workflows/windows-printing.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-printing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  printing:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Printers of the runner
+        shell: pwsh
+        run: |
+          Get-Service Spooler | Format-List Name, Status
+          Get-Printer | Format-Table Name, DriverName, PortName, Type -AutoSize | Out-String -Width 220
+          if (-not (Get-Printer -Name 'Microsoft Print to PDF' -ErrorAction SilentlyContinue)) {
+            Write-Host 'Microsoft Print to PDF is missing: enabling the feature'
+            Enable-WindowsOptionalFeature -Online -FeatureName Printing-PrintToPDFServices-Features -All -NoRestart | Out-Null
+            Get-Printer | Format-Table Name, DriverName, PortName -AutoSize | Out-String -Width 220
+          }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet build printing/Sdc/PrintingProbe.Sdc.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build printing/Sdm/PrintingProbe.Sdm.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Probe System.Drawing.Common
+        timeout-minutes: 10
+        shell: pwsh
+        run: dotnet printing/Sdc/bin/Release/net8.0/PrintingProbe.Sdc.dll out/sdc
+
+      - name: Probe System.Drawing.Managed
+        id: sdm
+        if: always()
+        timeout-minutes: 10
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          dotnet printing/Sdm/bin/Release/net8.0/PrintingProbe.Sdm.dll out/sdm
+          exit $LASTEXITCODE
+
+      - name: Probe a machine with no printers (all printers removed)
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Get-Printer | Remove-Printer
+          Get-Printer | Format-Table Name -AutoSize | Out-String
+          dotnet printing/Sdc/bin/Release/net8.0/PrintingProbe.Sdc.dll out/sdc-noprinters --noprinters
+          dotnet printing/Sdm/bin/Release/net8.0/PrintingProbe.Sdm.dll out/sdm-noprinters --noprinters
+
+      - name: Differences (SDC first, SDM second)
+        if: always()
+        shell: pwsh
+        run: |
+          git diff --no-index --no-color --unified=0 out/sdc/probe.txt out/sdm/probe.txt | Tee-Object out/diff.txt
+          git diff --no-index --no-color --unified=0 out/sdc-noprinters/probe.txt out/sdm-noprinters/probe.txt | Tee-Object out/diff-noprinters.txt
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: printing-probe
+          path: out/
+
+      - name: SDM native backend checks
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Content out/sdm/checks.txt
+          if ('${{ steps.sdm.outcome }}' -ne 'success') { exit 1 }

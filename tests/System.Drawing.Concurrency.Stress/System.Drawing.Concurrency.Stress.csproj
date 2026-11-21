@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Concurrency stress runner (see Program.cs). Signed with the SDM key: it plays the test metafiles of the WMF/EMF
+    player tests, whose WMF writer uses an internal header type (InternalsVisibleTo in Properties/AssemblyInfo.cs).
+    Build against another copy of SDM (before/after measurements) with -p:SdmProject=<path to System.Drawing.Managed.csproj>;
+    that build reads the WMF files from a directory (dump them first with dump-metafiles).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>System.Drawing.Concurrency</RootNamespace>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>../../itg-public.snk</AssemblyOriginatorKeyFile>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <SdmProject Condition="'$(SdmProject)' == ''">../../System.Drawing.Managed.csproj</SdmProject>
+    <DefineConstants Condition="'$(SdmProject)' != '../../System.Drawing.Managed.csproj'">$(DefineConstants);SDM_BASE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(SdmProject)" />
+    <PackageReference Include="System.Drawing.Common" Version="$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '\d+\.\d+')).0" ExcludeAssets="compile" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../System.Drawing.EmfPlayer.Tests/EmfWriter.cs" Link="Metafiles/EmfWriter.cs" />
+    <Compile Include="../System.Drawing.EmfPlayer.Tests/EmfPlusWriter.cs" Link="Metafiles/EmfPlusWriter.cs" />
+    <Compile Include="../System.Drawing.EmfPlayer.Tests/Scenes.cs" Link="Metafiles/EmfScenes.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SdmProject)' == '../../System.Drawing.Managed.csproj'">
+    <Compile Include="../System.Drawing.WmfPlayer.Tests/WmfWriter.cs" Link="Metafiles/WmfWriter.cs" />
+    <Compile Include="../System.Drawing.WmfPlayer.Tests/Scenes.cs" Link="Metafiles/WmfScenes.cs" />
+    <Compile Include="../System.Drawing.Corpus/Cases/MetafileRecordingScripts.cs" Link="Metafiles/MetafileRecordingScripts.cs" />
+  </ItemGroup>
+</Project>

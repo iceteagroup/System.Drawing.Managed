@@ -1,0 +1,92 @@
+# GDI+ goldens for the System.Drawing corpus (docs/rewrite/HARNESS.md in System.Drawing.Managed).
+#
+# Builds golden/DrawingCorpus.Golden.csproj against System.Drawing.Common on Windows (real GDI+) for each target
+# framework, runs every corpus case and uploads one result set per framework (one PNG per case + results.json):
+#   net8.0   System.Drawing.Common 8.0.0   -> artifact corpus-goldens-gdiplus-net8.0-<sha>   (goldens/gdiplus/v1)
+#   net9.0   System.Drawing.Common 9.0.23  -> artifact corpus-goldens-gdiplus-net9.0-<sha>   (goldens/gdiplus/v1-net9)
+#   net10.0  System.Drawing.Common 10.0.15 -> artifact corpus-goldens-gdiplus-net10.0-<sha>  (goldens/gdiplus/v1-net10)
+#   net11.0  System.Drawing.Common 11.0.0  -> artifact corpus-goldens-gdiplus-net11.0-<sha>  (checked against v1-net10)
+# Nothing is committed: a maintainer reviews the artifacts and stores accepted sets as described in HARNESS.md.
+name: Corpus goldens (Windows GDI+)
+
+on:
+  push:
+    paths: ['golden/**', '.github/workflows/golden-windows.yml']
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: 'Optional case filter (comma separated, * wildcard, prefix match), e.g. text/,fills/rect-*'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: golden-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  goldens:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tfm: ['net8.0', 'net9.0', 'net10.0', 'net11.0']
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8 to 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+
+      - name: Build the golden runner (System.Drawing.Common, ${{ matrix.tfm }})
+        shell: pwsh
+        run: dotnet build golden/DrawingCorpus.Golden.csproj -c Release -f ${{ matrix.tfm }} --nologo
+
+      - name: Run the corpus
+        shell: pwsh
+        env:
+          CORPUS_FILTER: ${{ inputs.filter }}
+          CORPUS_TFM: ${{ matrix.tfm }}
+        run: |
+          $runArgs = @("golden/bin/Release/$env:CORPUS_TFM/DrawingCorpus.dll", 'run', '--engine', 'gdiplus', '--out', "out/$env:CORPUS_TFM")
+          if ($env:CORPUS_FILTER) { $runArgs += @('--filter', $env:CORPUS_FILTER) }
+          dotnet @runArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "out/$env:CORPUS_TFM/gdiplus/results.json")) { Write-Error 'results.json missing'; exit 1 }
+
+      - name: Record the environment
+        shell: pwsh
+        env:
+          CORPUS_TFM: ${{ matrix.tfm }}
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          $fonts = Get-ChildItem C:\Windows\Fonts -Include arial.ttf,times.ttf,cour.ttf -Recurse | ForEach-Object { "$($_.Name) $($_.VersionInfo.FileVersion)" }
+          $sdc = Get-ChildItem "golden/bin/Release/$env:CORPUS_TFM" -Recurse -Filter System.Drawing.Common.dll | Select-Object -First 1
+          $set = "out/$env:CORPUS_TFM/gdiplus"
+          @(
+            "commit: $env:GITHUB_SHA",
+            "run: Windows golden job, actions run $env:GITHUB_RUN_ID",
+            "os: $($os.Caption) $($os.Version) build $($os.BuildNumber)",
+            "gdiplus: $((Get-Item C:\Windows\System32\gdiplus.dll).VersionInfo.FileVersion)",
+            "dotnet: $(dotnet --version)",
+            "fonts: $($fonts -join '; ')",
+            "target: $env:CORPUS_TFM, System.Drawing.Common $($sdc.VersionInfo.ProductVersion)"
+          ) | Set-Content "$set/ENVIRONMENT.txt"
+          Get-Content "$set/ENVIRONMENT.txt"
+
+      - name: Upload the goldens
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-goldens-gdiplus-${{ matrix.tfm }}-${{ github.sha }}
+          path: out/${{ matrix.tfm }}/gdiplus
+          if-no-files-found: error
+          retention-days: 90

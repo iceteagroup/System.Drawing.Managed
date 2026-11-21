@@ -1,0 +1,6 @@
+commit: 3658ff99308dfaae7f379da5e26bcb0817eae4ab
+run: Windows golden job, actions run 43544617801
+os: Microsoft Windows Server 2025 Datacenter 10.0.26100 build 26100
+gdiplus: 10.0.26100.33648 (WinBuild.160101.0800)
+dotnet: 10.0.403
+fonts: arial.ttf ; cour.ttf ; times.ttf 

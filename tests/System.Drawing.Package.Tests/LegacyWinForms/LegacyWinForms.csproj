@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    (f) A Windows Forms application that keeps System.Drawing.Common as the default: the opt-out, and SDM only through
+    its own alias (extern alias sdm).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <SystemDrawingManagedReplacesSystemDrawing>false</SystemDrawingManagedReplacesSystemDrawing>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="sdm" />
+    <Compile Include="../Shared/*.cs" />
+  </ItemGroup>
+</Project>

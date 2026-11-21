@@ -1,1 +1,783 @@
-# System.Drawing.Managed
+﻿# System.Drawing.Managed
+
+![SystemDrawing-NT: the System.Drawing API, fully managed](docs/nuget/images/banner.svg)
+
+Fully managed replacement for System.Drawing.Common with its own imaging, drawing, text, SVG and metafile engine.
+
+It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](https://wpf-nt.org), and is used by
+[Wisej.NET](https://wisej.com).
+
+## Targets
+
+- **net48, net8.0, net9.0, net10.0, net11.0**: everything (imaging, codecs, drawing, text, SVG, metafiles) runs on the
+  library's own fully managed engine (`NET/System/Drawing/Engine`), the same code on every target. Where
+  System.Drawing.Common versions behave differently, each build follows the version of its framework: from net10.0
+  on, the invalid input GDI+ reports as "out of memory" (a corrupt image file, an empty clone rectangle, a gradient
+  between two equal points, ...) throws `ExternalException` instead of `OutOfMemoryException`, as
+  System.Drawing.Common 10 does (net48 to net9.0 throw `OutOfMemoryException`).
+- **net48** specifics: the drawing structs (`Point`, `Rectangle`, `Size`, their `F` forms, `Color`, `KnownColor`) are
+  those of the framework's `System.Drawing.dll`, which WinForms uses too; SDM's `Image`, `Bitmap`, `Font` and `Icon`
+  convert implicitly to and from the framework's GDI+ classes. .NET Framework has no hardware intrinsics, so the
+  kernels run their scalar paths (only the `System.Numerics.Vector<T>` loops stay vectorized), which give the same
+  pixels as the vector ones (`Polyfills/` has the few .NET types the framework lacks, `NET/System/Drawing/Compat` the
+  members). WOFF2 fonts need Brotli and are not supported.
+  Without a pinned object heap, the arrays a JPEG decode keeps pointers to are pinned with GC handles for the time of
+  that decode only (`ArrayPins`). `ZLibStream` (PNG, TIFF) decompresses with a managed inflater that checks the
+  header and the Adler-32 trailer as .NET's zlib stream does.
+
+## Image formats
+
+| Format | Load (`Image.FromFile`/`FromStream`, `new Bitmap(...)`) | Save |
+|---|---|---|
+| BMP, GIF, JPEG, PNG, TIFF | yes | yes |
+| ICO | yes | no encoder (as in GDI+); `Icon.Save` writes ICO files |
+| WebP | yes | yes |
+| WMF, EMF, EMF+ (`Metafile`) | yes, played as vectors | as a raster format |
+| **SVG, SVGZ** (`System.Drawing.Svg.SvgImage`) | yes, rendered as vectors | original bytes (`ImageFormat.Svg`) or a raster format |
+
+SVG goes beyond GDI+, which cannot load it (its `Image.FromFile` throws `OutOfMemoryException`, `ExternalException` from .NET 10 on): with SDM,
+`Image.FromFile("drawing.svg")` returns an `SvgImage` that behaves like a metafile. The format is recognized by
+content, never by file extension. See [docs/svg/README.md](docs/svg/README.md#svg-as-an-image).
+
+## SVG
+
+`SvgImage` and `SvgDocument` render SVG and SVGZ as vectors (see [docs/svg/README.md](docs/svg/README.md)).
+
+**Tint colour.** `SvgImage.TintColor` (and `SvgRenderOptions.TintColor` for `SvgDocument.Render`/`ToBitmap`) draws
+a monochrome icon in any colour: when it is not `Color.Empty` (the default, the original colours), every paint takes
+the red, green and blue of the tint and keeps its own alpha, multiplied as usual by fill-opacity, stroke-opacity,
+opacity and group opacity. Fills, strokes, text, markers, gradient stops (each stop becomes the tint with the stop's
+alpha), patterns, flood-color, lighting-color and `currentColor` (which then equals the tint) are tinted; embedded
+raster `<image>` elements become the tint with the image's alpha (a silhouette). Mask content is not tinted (its
+luminance defines the mask), and the alpha of the tint is ignored. The tint is applied where paints are resolved:
+no extra layer or rendering pass, and antialiasing is unchanged.
+
+```csharp
+using SvgImage icon = new("save.svg", Color.SteelBlue);  // or new SvgImage(stream, tint), or icon.TintColor = ...
+g.DrawImage(icon, new Rectangle(0, 0, 32, 32));          // every DrawImage overload, with or without ImageAttributes
+icon.TintColor = Color.White;                            // the next draw, raster or save uses the new value
+```
+
+The tint can change at any time; DrawImage (with and without `ImageAttributes`), the raster (`new Bitmap(icon)`,
+`TextureBrush`, a raster `Save`, metafile recording), `GetThumbnailImage` and `Clone` all use it, on every target
+(the cached raster is rendered again on its next use after the tint changes).
+
+**Stored in the SVG bytes.** When the tint is set, saving as `ImageFormat.Svg` (`Save(stream)`, `Save(file)`, the
+`ImageConverter` byte array and serialization) writes the bytes as loaded followed by an XML processing instruction
+after the root element:
+
+```xml
+<svg ...>...</svg>
+<?sdm-tint #FF4682B4?>
+```
+
+The instruction is a line feed, then `<?sdm-tint #AARRGGBB?>` (eight uppercase hexadecimal digits of `Color.ToArgb`).
+A processing instruction is allowed after the root element, so the file stays valid XML and other SVG viewers show the
+original colours. An `sdm-tint` instruction that already ends the file is replaced, never duplicated; without a tint
+the bytes are written without it, so an image loaded without one is saved byte for byte as it was loaded (the
+"original" bytes are the file as loaded: an image loaded with an instruction and saved with another tint writes the
+new instruction instead). SVGZ is decompressed, changed and compressed again (and kept as it is when nothing
+changes); UTF-16 files get the instruction in UTF-16. Loading (`Image.FromFile`, `FromStream`, the `SvgImage` and
+`Bitmap` constructors) reads the instruction and sets `TintColor`; the renderer ignores it. A value set in code after
+loading wins: `new SvgImage(stream, tint)` with a tint other than `Color.Empty` overrides the stored one, and so does
+setting `TintColor`. Serialization also stores a `TintColor` ARGB value next to the `Data` bytes, which takes
+precedence when present, and an `SvgImage` deserializes as an `SvgImage`.
+
+**Designer and resx.** `ImageConverter` shows a `TintColor` sub-property under an `SvgImage` property in the
+property grid (Bitmap and Metafile properties are unchanged). Its `GetCreateInstanceSupported` is true for an
+`SvgImage` value, so editing TintColor creates a new `SvgImage` (a copy with the new tint, through `CreateInstance`)
+that the grid assigns to the property: the WinForms designer marks the form as changed and writes the resx again.
+The resx stores the image as the converter's byte array, which carries the instruction, so the tint comes back
+when the form loads; a `TintColor` assigned in code after `InitializeComponent` wins.
+
+## Icons
+
+`System.Drawing.Icon` has the System.Drawing.Common API on every target:
+
+- an icon keeps its ICO file: `Save` writes every image (PNG images stay PNG) and `new Icon(icon, size)` picks
+  another size from it; the image for a requested size (32 x 32 by default) is chosen like the Windows icon loader:
+  closest size, then the deepest colour, then the larger image;
+- `Graphics.DrawIcon`, `DrawIconUnstretched`, `ToBitmap` (32 bpp ARGB, transparency kept), `IconConverter`;
+- `Icon.ExtractIcon` and `ExtractAssociatedIcon` read icon resources of PE files (.exe, .dll) and ICO files with a
+  managed reader on Linux and macOS (Windows uses the shell; `ExtractIcon` on net48 uses the managed reader);
+- `Handle`, `Icon.FromHandle`, `Bitmap.GetHicon` and `Bitmap.FromHicon` exist only on Windows and throw
+  `PlatformNotSupportedException` elsewhere;
+- `SystemIcons` and `SystemIcons.GetStockIcon` return real icons: SDM's own artwork
+  ([Resources/Icons](Resources/Icons/README.md)), not the Windows images.
+
+## APIs for WinForms
+
+The System.Drawing.Common APIs WinForms needs, on every target (the .NET 9 ones too):
+
+- `Graphics.FillRoundedRectangle`, `DrawRoundedRectangle` and `GraphicsPath.AddRoundedRectangle` (the `Size` is the
+  size of the corner ellipse);
+- `ImageAttributes.SetRemapTable`/`SetBrushRemapTable` with `ReadOnlySpan<ColorMap>` or
+  `ReadOnlySpan<(Color OldColor, Color NewColor)>`, `new ColorMatrix(ReadOnlySpan<float>)` (25 values, row by row);
+- `Graphics.DrawImageAbort` and the `DrawImage` overloads that take it: the callback is called once before drawing,
+  and `true` draws nothing;
+- `Graphics.GetNearestColor` (the color itself: a `Graphics` never draws on an indexed image);
+- `System.Drawing.IDeviceContext`, implemented by `Graphics`: `GetHdc` works on Windows (the bitmap is copied into a
+  GDI+ bitmap and back on `ReleaseHdc`) and throws `PlatformNotSupportedException` elsewhere;
+- `BufferedGraphics`, `BufferedGraphicsContext` and `BufferedGraphicsManager`: an offscreen 32 bpp premultiplied
+  bitmap reused by its context (cleared each time), rendered with `SourceCopy` like GDI's `BitBlt`; the device
+  context overloads are Windows-only.
+
+## Using SDM in WinForms and WPF applications
+
+Windows Forms and WPF applications get System.Drawing.Common from the Windows Desktop framework, other projects from
+the System.Drawing.Common package, and .NET Framework projects have `System.Drawing.dll`: they define the same
+`System.Drawing` classes as SDM (`Bitmap`, `Graphics`, `Font`, `Pen`, ...). The package's MSBuild targets
+(`buildTransitive/SystemDrawing-NT.targets`) give those references the extern alias `sdc` before compilation, so
+plain `System.Drawing.*` names bind to SDM in every C# project that references the package, directly or
+transitively, with no alias on SDM:
+
+- **.NET**: `System.Drawing.Common.dll` (framework or package) and the `System.Drawing.dll` facade get `sdc`. The
+  structs (`Point`, `Size`, `Rectangle`, their `F` forms, `Color`, `KnownColor`, `SystemColors`) live in
+  `System.Drawing.Primitives`, are the types SDM uses and stay global.
+- **.NET Framework**: `System.Drawing.dll` gets `sdc`. It also defines the structs, so the package adds global using
+  aliases for them (and for the converters and `System.Drawing.Design` types SDM does not define): plain `Point`,
+  `Color`, `UITypeEditor`, ... work, fully qualified `System.Drawing.Point` does not (write `Point` or
+  `sdc::System.Drawing.Point`). This needs C# 10 or later (`LangVersion`); with the net48 default, C# 7.3, the targets
+  leave `System.Drawing.dll` global and say so in the build log. The aliases win over types of the same name in
+  imported namespaces (WPF's `System.Windows.Point`, `Size`, `Rect`, `System.Windows.Media.Color`):
+  `<SystemDrawingManagedGlobalUsings>false</SystemDrawingManagedGlobalUsings>` leaves them out.
+- Aliases set by the project are kept: a reference with `Aliases="..."` (including `Aliases="global"`) on its
+  `PackageReference` or `Reference` is left as it is. Visual Basic projects are not changed (no extern aliases).
+
+The System.Drawing.Common types stay reachable through the alias:
+
+```csharp
+extern alias sdc;
+
+using System.Drawing;
+
+Bitmap bitmap = new(32, 32);                       // SDM
+sdc::System.Drawing.Image gdi = bitmap;            // System.Drawing.Common, through the implicit cast
+pictureBox1.Image = bitmap;                        // the same cast, into a WinForms property
+```
+
+The package does not bring System.Drawing.Common (its reference is private). Windows Forms and WPF applications have it
+from the framework; elsewhere the members that need it on Windows (`GetHdc`, `CopyFromScreen`,
+`BufferedGraphics.Render` to a device context, `Icon.Handle`, `Icon.FromHandle`, `Bitmap.GetHicon`/`FromHicon`) throw
+an `InvalidOperationException` that names the package to add, and `Icon.ExtractAssociatedIcon`/`ExtractIcon` use SDM's
+own reader. `ToolboxBitmapAttribute` derives from the framework's attribute only on .NET Framework, where
+`System.Drawing.dll` is always present.
+
+### What stays System.Drawing.Common
+
+Windows Forms' own API is typed with System.Drawing.Common. The implicit casts cover `Image` (and so `Bitmap`), `Font`
+and `Icon` in both directions: `Control.BackgroundImage`, `PictureBox.Image`, `ButtonBase.Image`, `ImageList.Images.Add`,
+`Control.Font`, `Form.Icon` take SDM objects as they are. The rest does not convert:
+
+- `PaintEventArgs.Graphics` (and the `Graphics` of `DrawItem`, `DrawNode`, ... events) is System.Drawing.Common's:
+  `Graphics g = e.Graphics;` no longer compiles (use `var`, or `sdc::System.Drawing.Graphics`), and SDM's `Pens`,
+  `Brushes`, `SolidBrush` and enums (`SmoothingMode`, ...) do not fit its methods; its `DrawImage` takes an SDM image
+  through the cast. Draw with `sdc::` objects there, or into an SDM `Bitmap` and draw that.
+- Enums duplicated by SDM are distinct types: `Label.TextAlign = ContentAlignment.MiddleCenter` does not compile
+  (`sdc::System.Drawing.ContentAlignment`), and neither does `PrintPreviewDialog.Document = new PrintDocument()` (SDM's
+  `PrintDocument`).
+- Each cast copies: SDM to System.Drawing.Common encodes the image (PNG, or its own format when GDI+ has an encoder)
+  once and keeps the GDI+ image with the SDM one, which owns and disposes it; System.Drawing.Common to SDM encodes and
+  decodes again into a new SDM `Image`, which then owns the GDI+ image: `(Bitmap)pictureBox1.Image` compiles but is
+  not a `Bitmap`, and disposing the result disposes the control's image.
+- WPF uses neither: pass images through an encoded stream (`Bitmap.Save` to a `MemoryStream`, `BitmapImage`).
+
+### Keeping System.Drawing.Common as the default
+
+A project that wants the behaviour from before the package targets sets the opt-out and reaches SDM through its own
+alias:
+
+```xml
+<PropertyGroup>
+  <SystemDrawingManagedReplacesSystemDrawing>false</SystemDrawingManagedReplacesSystemDrawing>
+</PropertyGroup>
+<ItemGroup>
+  <PackageReference Include="SystemDrawing-NT" Version="..." Aliases="sdm" />
+</ItemGroup>
+```
+
+```csharp
+extern alias sdm;
+
+using System.Drawing;                               // System.Drawing.Common
+
+using sdm::System.Drawing.Bitmap managed = new(16, 16);
+pictureBox1.Image = managed;                       // the implicit cast
+```
+
+`Aliases="sdm"` (any aliases without `global`) on SDM alone also makes the targets leave System.Drawing.Common global.
+To keep one System.Drawing.Common package reference global while the targets stay on, set `Aliases="global"` on it
+and `Aliases="sdm"` on SDM; `Aliases="global"` on System.Drawing.Common next to a global SDM is ambiguous (CS0433).
+Without the opt-out and without aliases, both are global and every shared name is ambiguous.
+
+A framework's own workaround for the ambiguity (an `sdm` alias on the package, or a target that removes
+System.Drawing.Common's compile references) is no longer needed; such a target still works next to the package targets,
+which then find nothing left to alias. `tests/System.Drawing.Package.Tests/build.sh` packs the package and builds
+these scenarios against it.
+
+## Blur, drop shadows and opacity masks
+
+System.Drawing has no blur, so user interfaces drawn with it (shadows under popups, acrylic backdrops, fading groups)
+used to write their own. `System.Drawing.Imaging.ImageEffects` does it on every target, net48 included:
+
+```csharp
+// A drop shadow (CSS box-shadow / drop-shadow()): draw it, then the shape.
+ImageEffects.DropShadow(g, panelPath, Color.FromArgb(128, 0, 0, 0), blurRadius: 12, offset: new PointF(0, 10));
+g.FillPath(Brushes.White, panelPath);
+
+// A blurred backdrop: blur a copy of what is behind the panel, then draw it clipped to the panel.
+ImageEffects.GaussianBlur(backdrop, new Rectangle(0, 0, backdrop.Width, backdrop.Height), 14, BlurEdgeMode.Duplicate);
+
+// An opacity mask (WPF OpacityMask, CSS mask) on a layer: a gradient fades the group out.
+ImageEffects.ApplyOpacityMask(layer, new Rectangle(0, 0, layer.Width, layer.Height), fadeBrush);
+```
+
+| Member | What it does |
+|---|---|
+| `GaussianBlur(Bitmap bitmap, Rectangle area, float radius)` | Blurs the pixels of `area` in place, reading transparent black outside it (the CSS `blur()` of an element). |
+| `GaussianBlur(Bitmap, Rectangle, float, BlurEdgeMode edgeMode)` | Same; `BlurEdgeMode.Duplicate` repeats the edge pixels of the area instead (no faded edges, for backdrops). |
+| `DropShadow(Graphics graphics, GraphicsPath shape, Color color, float blurRadius, PointF offset)` | Draws the blurred shadow of the shape, moved by `offset`, with the clip and compositing settings of the graphics. |
+| `ApplyOpacityMask(Bitmap bitmap, Rectangle area, Brush mask)` | Multiplies the pixels of `area` by the alpha of `mask` painted over it. |
+
+- **Radius**: the standard deviation in pixels, as the CSS `blur()` radius and the SVG `stdDeviation`; up to
+  `ImageEffects.MaxBlurRadius` (2000). From 2 on, the blur is the three box blurs of the CSS/SVG specification
+  (size `floor(radius × 3 × sqrt(2π) / 4 + 0.5)`), below 2 a sampled Gaussian kernel; the cost does not depend on the
+  radius.
+- **Pixels**: premultiplied ARGB in integer arithmetic, so no colour bleeds from transparent pixels and the result stays
+  valid. A `Format32bppPArgb` bitmap (the format of drawing layers) is blurred in its own memory, other formats are
+  converted as `LockBits` converts them (a format without alpha keeps the colour of faded edges: use `Duplicate`).
+- **Shadows**: only the alpha of the shape is blurred (about a quarter of the work of a colour blur). The world
+  transformation applies to the shape and the offset, and scales the blur radius by the square root of its
+  determinant. Only the part that can reach the visible clip area is computed.
+- **Speed**: vector instructions where the runtime has them (AVX-512, AVX2, SSE or ARM64 NEON on CoreCLR; Mono's basic
+  level; `System.Numerics.Vector` on .NET Framework), and several threads for large areas (the AppContext switch
+  `System.Drawing.Managed.DisableParallelRendering` turns them off). The result is the same on every path and with any
+  number of threads. The SVG `feGaussianBlur` runs on the same passes.
+
+Composited layers are fast too: `DrawImage` of an unscaled image at whole pixels with an `ImageAttributes` colour matrix
+(the usual opacity layer: an offscreen bitmap drawn with `Matrix33` = opacity) converts, adjusts and blends each row
+directly, without copying and resampling the image, and an opacity-only matrix has its own vector kernel.
+
+## Printing
+
+`System.Drawing.Printing` has the System.Drawing.Common 8 to 11 API on every target: `PrintDocument`, `PrinterSettings`,
+`PageSettings`, `PaperSize`, `PaperSource`, `PrinterResolution`, `Margins`, `MarginsConverter`, `PrinterUnitConvert`, the
+event arguments, the controllers and the enumerations. It works in two layers:
+
+- **Everywhere, without a printer**: the data classes (documented defaults, validation, `Clone`, `ToString`; one standard
+  `PaperSize` per `PaperKind` in hundredths of an inch), exact unit conversions, and `PrintDocument.Print()` with
+  `PreviewPrintController` and the SDM `PdfPrintController`. A page graphics is in hundredths of an inch
+  (`PageUnit` is `Display`, as on a GDI+ printer); `PageBounds` and `MarginBounds` come from the page settings of each
+  page, which `QueryPageSettings` can change.
+- **With a printing backend**: the installed printers, the default printer, `IsValid`, the paper sizes, sources and
+  resolutions of a printer, hard margins, DEVMODE handles, and printing with `StandardPrintController`. The backend of
+  the platform is the default:
+  - **Windows** (net8.0 to net11.0): the print spooler through winspool and GDI (P/Invoke, no System.Drawing.Common
+    dependency). Each page is recorded by SDM against the printer and sent as vectors: its GDI records (an EMF, see
+    [Metafile recording](#metafile-recording-emf-and-emf)) are played into the printer's device context with
+    `PlayEnhMetaFile`. An image with an alpha channel (a PNG logo) drawn where nothing was drawn before is sent as
+    its pixels over white, which is exact on white paper. A page with other transparency (translucent colours, an
+    alpha image over other drawing, path gradients, image attributes, nested metafiles) is rasterized instead, at the printer resolution (at most `MaxRasterDpi`,
+    below), in bands sent with `StretchDIBits`. The AppContext switch `System.Drawing.Managed.Printing.VectorPages` set
+    to `false` rasterizes every page. `PrintToFile` passes `PrintFileName` to `StartDoc`. With "Microsoft Print to PDF"
+    a two-page text document is a 5.5 KB PDF (raster pages: 375 KB), and its pages render like System.Drawing.Common's
+    (0.04% of the pixels differ at 100 dpi, `tests/System.Drawing.Printing.Windows`).
+  - **Linux and macOS**: CUPS, when libcups can be loaded (`libcups.so.2`, `libcups.2.dylib`). A job is one PDF drawn
+    by SDM at the job resolution (at most `MaxRasterDpi`) and streamed to the queue with its options (copies,
+    collation, sides, media, color mode, input slot, resolution); `PrintToFile` writes that PDF to `PrintFileName`.
+  - **Android, iOS, or Linux without libcups**: none. The machine has no printers: `InstalledPrinters` is empty,
+    `PrinterName` is "Default printer is not set." (as System.Drawing.Common), `IsValid` is false, `PaperSizes` are the
+    standard sizes, page settings default to Letter with 1-inch margins, and `Print()` with `StandardPrintController`
+    (the default controller) throws `InvalidPrinterException`.
+
+#### Raster pages in bounded memory: `MaxRasterDpi`
+
+A page that the native backends rasterize is drawn once (the `PrintPage` handler runs once per page) into an EMF+
+recording, then played into bands of at most 16 MB, one after the other, each sent (Windows) or compressed into the
+PDF (CUPS, `PdfPrintController`) before the next one is drawn. The bands put together are exactly the page drawn on one
+bitmap. A Letter page at 600 dpi (5100 x 6600 pixels) needs one 16 MB band (plus a 12 MB 24-bit copy on Windows)
+instead of a 135 MB bitmap.
+
+`PrintingBackend.MaxRasterDpi` (default 600, from 72 to 2400) is the highest resolution of those pages; a printer of a
+higher resolution receives the page at this resolution and scales it. Its initial value can be set in the project
+file:
+
+```xml
+<ItemGroup>
+  <RuntimeHostConfigurationOption Include="System.Drawing.Managed.Printing.MaxRasterDpi" Value="300" />
+</ItemGroup>
+```
+
+or in `runtimeconfig.json` (`"configProperties": { "System.Drawing.Managed.Printing.MaxRasterDpi": 300 }`).
+
+#### Servers: the `NativeBackend` switch
+
+`document.Print()` with the default controller prints to the printers **of the machine that runs the code**. In a web
+server (Wisej) that is the server, not the user's browser. To make sure nothing prints to the server's printers by
+accident, turn the native backend off with the AppContext switch `System.Drawing.Managed.Printing.NativeBackend`
+(default `true`, like WinForms), in the project file:
+
+```xml
+<ItemGroup>
+  <RuntimeHostConfigurationOption Include="System.Drawing.Managed.Printing.NativeBackend" Value="false" />
+</ItemGroup>
+```
+
+or in `runtimeconfig.json` (`"configProperties": { "System.Drawing.Managed.Printing.NativeBackend": false }`), or with
+`AppContext.SetSwitch` before the first use of printing. The machine then has no printers until a backend is
+registered; previews, PDF output and `DefaultPrintControllerFactory` keep working. `PrintingBackend.CreateNative()`
+still creates the native backend, for a server that prints to its own printers on purpose (for example from a
+registered backend that delegates to it for some sessions). This is the recommended setting for servers.
+
+#### Behaviour measured on Windows
+
+The printing classes follow System.Drawing.Common 8.0 on Windows, measured with a probe that runs the same code on both
+libraries (`tests/System.Drawing.Printing.Windows`, run on `windows-latest` with "Microsoft Print to PDF"):
+
+- `BeginPrint` comes **before** `OnStartPrint`; a cancel in `BeginPrint` raises `EndPrint` only; an exception in
+  `BeginPrint` or `OnStartPrint` ends nothing.
+- One `QueryPageSettingsEventArgs` serves the whole print (its `PrintAction` is `PrintToFile`, the default), with one
+  copy of `DefaultPageSettings`: a change made for a page stays for the next pages.
+- A page that cancels, or a handler that throws, ends the print: `EndPrint` sees `Cancel` false, `OnEndPrint` sees it
+  true. A `PrintPage` handler that throws skips `OnEndPage`.
+- `IsDefaultPrinter` is also true when `PrinterName` is set to the default printer's name (case-sensitive).
+- `PrinterSettings.DefaultPageSettings` returns the same instance on every call.
+- A `PrinterName` that does not exist: the page sizes, sources, bounds and printable area throw
+  `InvalidPrinterException`, `PaperSizes` is empty, `Duplex` is `Simplex`, and every print (also a preview or a PDF)
+  throws after `BeginPrint` and `OnStartPrint`. System.Drawing.Common also throws with no printer at all; SDM uses the
+  defaults above instead, so previews and PDF output work on a machine without printers.
+- The printable area (`PrintableArea`, `HardMarginX/Y`) is measured in portrait whatever `Landscape`.
+
+A `PreviewPrintController` page is recorded against the printer when the printer is valid, as System.Drawing.Common
+does: the page graphics has the printer resolution (`DpiX` 600) and the page image is 5099 x 6610 pixels at 599.72 x
+600.86 dpi for Letter with "Microsoft Print to PDF", as with System.Drawing.Common. Without a valid printer (a server
+with the native backend off, Linux without CUPS) SDM records against a 96 dpi display (816 x 1056 pixels for Letter),
+where System.Drawing.Common throws. `GetHdc` of a preview page graphics works on Windows: what GDI draws on it
+(TextRenderer, GDI calls) is recorded into the page as an EMF image; its device units are those of the display
+(System.Drawing.Common: those of the printer). Known differences: the graphics of a preview page clips to the page
+(System.Drawing.Common has no clip and a visible clip of the page). A controller whose `OnStartPage` returns `null`
+gives `PrintPage` a null `Graphics` in SDM; System.Drawing.Common throws `NullReferenceException` after the page.
+
+The printing classes are SDM's own on every target, net48 included (winspool on Windows).
+
+`PreviewPrintController` records each page as an EMF+ `Metafile` (vectors and text, drawable at any size, like GDI+);
+the image is the page at the printer resolution, or at 96 dpi (816 x 1056 pixels for Letter) without a valid printer,
+and `UseAntiAlias` turns on anti-aliased shapes and text. Unlike GDI+, it needs no printer. `PreviewDpi` (an SDM
+extension, from 24 to 2400, `null` by default) sets the resolution of the page graphics and images: with a valid printer
+the page keeps the geometry of the printer's device at that resolution, without one the image is the page in whole
+pixels (2550 x 3300 for Letter at 300 dpi). A server that sends previews to a browser chooses the size of the page images
+with it (96 dpi without a printer by default; a registered backend with a valid printer gives its resolution).
+
+`PdfPrintController` writes the printed pages to a PDF 1.4 file or stream, one PDF page per printed page, at the page
+size of its page settings. Pages are rasterized at `Dpi` (300 by default) and stored losslessly (Deflate) or as JPEG
+(`ImageCompression`, `JpegQuality`); a page with `PageSettings.Color = false` is stored in gray. The output does not
+depend on the time, so the same document gives the same bytes. Lossless pages at a whole `Dpi` are rasterized in bands
+of 16 MB (the peak memory of a page is a band plus its compressed image, whatever `Dpi`); JPEG pages, a fractional
+`Dpi` and a subclass that overrides `OnPageCompleted` (which receives the page bitmap) draw each page on one bitmap:
+4 bytes per pixel, 34 MB for Letter at 300 dpi, 135 MB at 600 dpi, plus 3 bytes per pixel for the samples. For example:
+
+```csharp
+using var document = new PrintDocument();
+document.PrintPage += (s, e) => e.Graphics.DrawString("Hello", SystemFonts.DefaultFont, Brushes.Black, e.MarginBounds.Location);
+document.PrintController = new PdfPrintController("hello.pdf") { Dpi = 200 };
+document.Print();
+```
+
+### Custom controllers and the default controller
+
+`PrintDocument.Print()` drives any `PrintController` through its public members only (`OnStartPrint`, `OnStartPage`,
+`OnEndPage`, `OnEndPrint`, `IsPreview`), so a controller from another assembly works like the built-in ones. The
+sequence is `OnStartPrint`, `BeginPrint`; per page `QueryPageSettings`, `OnStartPage` (its graphics becomes
+`e.Graphics`), `PrintPage`, `OnEndPage`; then `EndPrint`, `OnEndPrint` (also when a handler throws or cancels).
+`PrintPageGraphics` creates page bitmaps, page metafiles and page graphics with the geometry of the built-in
+controllers. `PreviewPrintController` and `PdfPrintController` can be subclassed: `OnPageCompleted` is called for each
+finished page and `OnDocumentCompleted` at the end.
+
+`PrintingBackend.DefaultPrintControllerFactory` chooses the controller of a document whose `PrintController` was not
+set. `Print()` calls it on every print (a `null` result uses the built-in `StandardPrintController`), so a server can
+choose per request or session, for example to send a WinForms-style `document.Print()` to the browser. The
+`PrintController` getter keeps returning the built-in default; a controller that was set always wins.
+
+```csharp
+class BrowserPrintController : PreviewPrintController
+{
+    protected override void OnPageCompleted(PreviewPageInfo page, PageSettings settings)
+        => SendToBrowser(page.Image, page.PhysicalSize);   // stream each page as it is printed
+}
+
+static readonly AsyncLocal<PrintController> SessionController = new();
+
+PrintingBackend.DefaultPrintControllerFactory = document => SessionController.Value;  // null: the default
+```
+
+### Printing backends
+
+A backend derives from `PrintingBackend` and overrides what it supports; every member defaults to a machine with no
+printers. `PrintingBackend.Register(backend)` installs it (`null` goes back to the platform default):
+
+```csharp
+class MyBackend : PrintingBackend
+{
+    public override IEnumerable<string> GetInstalledPrinters() => ["Office"];
+    public override string GetDefaultPrinterName() => "Office";
+    public override PrinterCapabilities GetPrinterCapabilities(string printerName) => ...;  // null: not a printer
+    public override RectangleF? GetPrintableArea(PageSettings page) => ...;                 // null: the whole page
+    public override PrintJob StartJob(PrintDocument document, PrintEventArgs e) => ...;     // StandardPrintController
+}
+
+PrintingBackend.Register(new MyBackend());
+```
+
+The backend is asked on every call (`InstalledPrinters`, the default printer, the capabilities of a printer), so it
+can answer per user or session and does its own caching (the built-in backends keep the capabilities of a printer
+for two seconds). A `PrintJob` returns the graphics of each page
+(`PrintPageGraphics.FromImage(..., originAtPrintableArea: true)` gives the geometry of a printer) and sends or
+discards the job in `EndJob`. The other members are `CreateMeasurementGraphics`, `IsDirectPrintingSupported` and the
+DEVMODE/DEVNAMES methods.
+
+## Metafile recording: EMF and EMF+
+
+`Graphics.FromImage` on a `Metafile` created for recording writes the drawing (net8.0 to net11.0, by SDM's recorder):
+
+- `EmfType.EmfPlusOnly`: EMF+ records ([MS-EMFPLUS]), as GDI+ writes them; SDM and GDI+ play them.
+- `EmfType.EmfOnly`: GDI records only ([MS-EMF]), which GDI's `PlayEnhMetaFile` plays (and SDM).
+- `EmfType.EmfPlusDual` (the default of the constructors without a type): both, the header says dual. GDI+ and SDM
+  play the EMF+ records, GDI the GDI records.
+
+The GDI records draw in the pixels of the reference device, a quarter of a pixel precise: fills as polygons and
+Bézier paths with solid brushes or 8 x 8 pattern brushes (hatches); pens as the outline SDM computes for them (widths,
+joins, caps, dashes, compound pens and custom caps exactly as SDM draws them), filled, and hairlines as cosmetic pens;
+text as the outlines of its glyphs (no fonts are needed to play it); opaque upright images as `STRETCHDIBITS` (at most
+the resolution they are drawn at); gradients, tiled textures and rotated images as a raster clipped to their shape
+(gradients at most 150 dpi); the clip as a device region. GDI has no antialiasing and no transparency: a drawing with
+translucent colours is written as an `ALPHABLEND` of its raster.
+
+## Fonts
+
+On net8.0 to net11.0 the installed fonts are found in the system font folders (fontconfig on Linux, `%WINDIR%\Fonts` and
+the user font folder on Windows, the macOS font folders, `/System/Library/Fonts` on iOS, `/system/fonts` and
+`/product/fonts` on Android). Applications can add their own fonts and aliases with `System.Drawing.Text.FontRegistry`
+(an SDM extension; GDI+ has no equivalent):
+
+```csharp
+FontRegistry.AddFontFile("fonts/Selawik.ttf");      // also AddMemoryFont(bytes) and AddFontDirectory("fonts")
+FontRegistry.AddAlias("Segoe UI", "Selawik");        // used when "Segoe UI" is not installed
+FontRegistry.AddAlias("Tahoma", "Selawik", FontAliasMode.Always); // used even when it is
+var font = new Font("Segoe UI", 9);                  // font.Name == "Selawik" when Segoe UI is missing
+```
+
+- Registered fonts are visible at once to `new Font(name, ...)`, `new FontFamily(name)`, `FontFamily.Families`,
+  `InstalledFontCollection` and the font fallback (registered families are the last fallback fonts). Registration is
+  thread-safe and works while other threads draw text; fonts cannot be unregistered (live `Font` objects use them).
+- Aliases apply to lookups by name in the installed fonts and to the names of the fallback lists, not to
+  `PrivateFontCollection`. The default `FontAliasMode.WhenMissing` substitutes only a missing family (like
+  fontconfig's "prefer"); `Always` substitutes an installed one too. `RemoveAlias` removes one.
+- The SVG renderer reads the installed families at its first text: register fonts before that.
+
+Bundled fallback fonts: the library embeds Liberation Sans 2.1.5 (regular, bold, italic and bold italic; SIL Open Font
+License 1.1, `Resources/LICENSE-LiberationFonts.txt`, shipped in the package), which is metric compatible with Arial
+(same advance widths and vertical metrics). On systems without Arial (Linux, macOS, Android, iOS, containers) these
+faces are added to the installed fonts and stand in for Arial, the generic sans-serif family and unknown names:
+`new Font("Arial", 10).Name` and `new FontFamily("Arial").Name` are "Liberation Sans" there (through a predefined
+`FontRegistry` alias that `AddAlias("Arial", ...)` replaces), like a GDI+ font substitution. Layout and measurements
+match Arial; the glyph shapes and some kerning pairs differ slightly. "Arial Narrow" and light weights use the regular
+face. Where Arial is installed (Windows) nothing changes. SDM does not ship Arial.
+
+## Text rendering
+
+Text follows GDI+ by default, including its grid-fitting `TextRenderingHint`s (`SystemDefault`,
+`SingleBitPerPixelGridFit`, `AntiAliasGridFit`, `ClearTypeGridFit`), which put every glyph on a whole pixel and so space
+letters unevenly. The opt-in AppContext switch `System.Drawing.Managed.FractionalGridFitAdvances` keeps the hinted glyphs
+and whole-pixel baselines of those hints but places the glyphs at fractional positions, as `AntiAlias` does: letter
+spacing is even and `DrawString` matches `MeasureString` (and `MeasureCharacterRanges` keeps the fractional positions).
+Set it at startup (read once), for example in the project file:
+
+```xml
+<ItemGroup>
+  <RuntimeHostConfigurationOption Include="System.Drawing.Managed.FractionalGridFitAdvances" Value="true" />
+</ItemGroup>
+```
+
+The same behavior is available per surface with the `Graphics.FractionalGridFitAdvances` property (an SDM extension;
+its default is the switch, and it is saved and restored with `Save`/`Restore` and containers). It is the setting for
+seamless zooming: text measurement and line breaking are already identical at every scale, and with fractional
+positions the drawn text also scales linearly, whether the zoom is a `ScaleTransform` or a larger font, while the glyphs
+stay hinted at the device size (sharp, not a stretched bitmap). For example, a zoomable surface:
+
+```csharp
+g.FractionalGridFitAdvances = true; // smooth text zoom on this Graphics only
+g.ScaleTransform(zoom, zoom);       // lay out at 100%, zoom as a vector transform
+```
+
+### Subpixel (ClearType) text, text gamma and enhanced contrast
+
+`ClearTypeGridFit` text is drawn as grayscale by default, as before. Three SDM extensions of `Graphics` (saved and
+restored with `Save`/`Restore` and containers) draw it like Windows ClearType and DirectWrite:
+
+- `Graphics.TextSubpixelOrder` (`None`, `Rgb`, `Bgr`): with `ClearTypeGridFit`, glyphs are rasterized at three times
+  the horizontal resolution, filtered across subpixels with FreeType's default 5-tap LCD filter (8, 77, 86, 77, 8 / 256)
+  and blended channel by channel over opaque pixels; pixels that are not opaque, non-solid brushes and `SourceCopy` get
+  the grayscale coverage. TrueType glyphs are hinted vertically only (the instructions run with `GETINFO` reporting a
+  version 40 ClearType rasterizer and the horizontal positions of the points are kept, like FreeType's v40 interpreter
+  and DirectWrite) and placed at fractional horizontal positions (eighths of a pixel) on whole pixel rows.
+- `Graphics.TextGamma` (1 to 3, default 1): each channel of glyph masks is blended as `((1 - a) d^(1/g) + a s^(1/g))^g`,
+  the alpha correction of GDI's font smoothing (`SPI_GETFONTSMOOTHINGCONTRAST` / 1000): dark text on light backgrounds
+  gets denser stems, light text on dark backgrounds thinner ones.
+- `Graphics.TextEnhancedContrast` (0 to 10, default 0): DirectWrite's enhanced contrast for antialiased and ClearType
+  text in a solid color. The coverage `a` of each pixel (each subpixel) becomes `a (k + 1) / (a k + 1)` before the blend
+  and the gamma: partially covered pixels get darker, empty and full ones do not change. As in DirectWrite, `k` is the
+  value times `c²` with `c` = 4 (0.75 - luminance of the text color) clamped to 0..1, so light text on dark backgrounds
+  is not thickened.
+
+With the defaults of `TextGamma` and `TextEnhancedContrast`, subpixel text has the weight and the color fringes of
+Windows GDI+ ClearType (measured against GDI+ on Windows Server 2025: within about 5 % of its ink). Both settings only
+make text heavier: gamma 1.2 adds about 8 % ink to black text on white, contrast 1 about 20 %, both together about 27 %.
+
+```csharp
+g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+g.TextSubpixelOrder = TextSubpixelOrder.Rgb; // an opaque surface on an RGB-stripe LCD at 100 %: like Windows ClearType
+```
+
+## Browser (CSS) text measurement
+
+Text is measured like GDI+ by default: the default `StringFormat` widens the advances by GDI+'s tracking and pads each
+line by 1/6 em, measured heights add 1/8 em, nothing is kerned and lines are spaced by the font's line spacing. A server
+that generates HTML (Wisej) needs what the browser will render instead. `Graphics.TextLayoutMode` (an SDM extension)
+switches a `Graphics` to the layout of a CSS inline formatting context as Chromium (the default) or Firefox does it:
+
+```csharp
+g.TextLayoutMode = TextLayoutMode.Css;                 // MeasureString, MeasureCharacterRanges, DrawString
+SizeF size = g.MeasureString(text, font, maxWidth);    // = an element with white-space: pre-wrap, width: maxWidth px
+```
+
+or, for every `Graphics` (and `GraphicsPath.AddString`), at startup:
+
+```xml
+<ItemGroup>
+  <RuntimeHostConfigurationOption Include="System.Drawing.Managed.TextLayoutMode" Value="Css" />
+</ItemGroup>
+```
+
+The property is saved and restored with `Save`/`Restore` and containers. In `Css` mode a `Graphics` lays the text out
+as `white-space: pre-wrap` (`pre` with `StringFormatFlags.NoWrap`), `overflow-wrap: break-word` and
+`line-height: normal`; the size of the font is in CSS pixels (a pixel font's size, or 96 px per inch). The other
+`StringFormat` settings (alignment, trimming, clipping, hotkey prefixes, tab stops, right-to-left) keep their GDI+
+meaning.
+
+`Graphics.CssTextOptions` (an SDM extension, `null` by default) sets the element's own CSS properties instead: its
+`WhiteSpace`, `OverflowWrap`, `LineHeight`, `Platform` and `Browser` apply to `MeasureString`, `MeasureCharacterRanges` and
+`DrawString` in `Css` mode, and are ignored in `Gdi` mode. A Wisej-style label, which the browser renders with
+`white-space: normal`, measured with its hotkey `StringFormat`:
+
+```csharp
+g.TextLayoutMode = TextLayoutMode.Css;
+g.CssTextOptions = new CssTextOptions
+{
+    WhiteSpace = CssWhiteSpace.Normal,                  // spaces collapse, as in "Save changes"
+    LineHeight = CssLineHeight.Parse("1.2"),
+};
+using var format = new StringFormat { HotkeyPrefix = HotkeyPrefix.Show };
+SizeF size = g.MeasureString("&Save  changes", font, new SizeF(maxWidth, 0), format);
+```
+
+The rules: `null` keeps `pre-wrap`, `break-word`, `line-height: normal`, `CssTextOptions.DefaultPlatform` and
+`CssTextOptions.DefaultBrowser` (a new
+`CssTextOptions` has the CSS initial values, `white-space: normal`); `StringFormatFlags.NoWrap` turns soft wrapping
+off and keeps the white space processing (`normal` is laid out as `nowrap`, `pre-wrap` as `pre`, `pre-line` breaks at
+line feeds only); hotkey prefixes are removed before white space collapses; the other `StringFormat` settings
+(trimming, tab stops, alignment, `LineLimit`, clipping, the layout height) keep their GDI+ meaning. The setter copies
+the options (one shared instance can be assigned on many threads; later changes to it need a new assignment), the
+getter returns a copy, and `Save`/`Restore` and containers keep the value. `GraphicsPath.AddString` takes no
+`Graphics` and keeps the defaults. Metafiles record the text, not its layout: an EMF+ `DrawString` record is laid out
+by the graphics that plays it.
+
+Servers that do not draw can use `CssTextMeasurer`, which also takes the CSS properties and returns the lines:
+
+```csharp
+CssTextMetrics m = CssTextMeasurer.Measure(text, font, maxWidth: 200, new CssTextOptions
+{
+    WhiteSpace = CssWhiteSpace.Normal,             // normal, nowrap, pre, pre-wrap, pre-line
+    OverflowWrap = CssOverflowWrap.Normal,         // normal, break-word, anywhere
+    LineHeight = CssLineHeight.Parse("1.2"),       // normal, a number, 20px, 120%
+});
+// m.Width, m.Height (CSS px), m.Lines: Start, Length, Width, Top, Height, Baseline
+```
+
+What the CSS layout does differently from GDI+ (all measured on Chromium 153, see `tools/CssTextCompare`): no padding,
+tracking or extra height; fractional advances (the font size truncated to 1/100 px) with kerning (GPOS, else the `kern`
+table, whose value Chromium splits between the two glyphs) and the standard ligatures, but no kerning across a soft
+wrap; synthetic bold and italic do not change the advances; `line-height: normal` is the font's `hhea` ascent, descent
+and line gap (OS/2 typo metrics with USE_TYPO_METRICS) each rounded half up to whole pixels, numeric line heights are
+truncated to 1/64 px; collapsible spaces are removed at the line ends and preserved ones hang at a soft wrap; tab stops
+are every 8 spaces; line breaking is UAX #14 without breaks after "/" before letters (URLs and paths stay whole); a line
+fits while its width, truncated to 1/64 px, exceeds the available width by at most 1/64 px; unconstrained widths are
+rounded up to 1/64 px.
+
+Chromium scales glyphs alike on Windows and on Linux without font hinting, except at sizes that are not multiples of
+1/64 px (13.333 px = 10 pt), where FreeType truncates the size to 1/64 px (0.01% narrower). The default reproduces
+Windows; `CssTextOptions.Platform` (default `CssTextOptions.DefaultPlatform`, AppContext switch
+`System.Drawing.Managed.CssTextPlatform` = `Linux`) selects Linux. Chromium on the GitHub `ubuntu-latest` runner
+uses hinted glyphs on whole pixels (whole-pixel widths, taller lines), which is not reproduced; the same Chromium build
+with fontconfig hinting off lays text out like Windows.
+
+### Firefox
+
+`CssTextOptions.Browser` (default `CssTextOptions.DefaultBrowser`, AppContext switch
+`System.Drawing.Managed.CssTextBrowser` = `Firefox`) selects the browser engine; the platform stays a separate choice
+(`Platform`: Firefox on Windows or on Linux). A server that knows each session's browser passes the matching options
+per measurement; in Wisej, from the user agent of the session (Firefox user agents contain `Firefox/`, Chromium ones
+`Chrome/` or `Edg/`):
+
+```csharp
+static readonly CssTextOptions ChromiumLabel = new() { WhiteSpace = CssWhiteSpace.Normal };
+static readonly CssTextOptions FirefoxLabel = new() { WhiteSpace = CssWhiteSpace.Normal, Browser = CssBrowser.Firefox };
+
+CssTextOptions options = userAgent.Contains("Firefox/") ? FirefoxLabel : ChromiumLabel;
+CssTextMetrics m = CssTextMeasurer.Measure(text, font, maxWidth, options);   // or g.CssTextOptions = options
+```
+
+The shared instances are read-only by convention (they may be used on many threads). What the Firefox layout does
+differently from the Chromium one (measured on Firefox 155, see `tools/CssTextCompare`):
+
+- Positions are app units, 1/60 px. The font size is rounded to app units (13.333 px = 800/60 px); on Linux FreeType
+  rounds it to 1/64 px (853/64). Each glyph advance is rounded to app units (Arial 9 px "e", 5.0054 px, is 5 px:
+  ten of them are 50 px wide, 50.0625 in Chromium), the kerning included; a `kern` table pair is scaled before it is
+  split between the two glyphs. Each word is shaped on its own (a space is not kerned with its neighbours), and a
+  pair split by a soft wrap keeps its kerning. Unconstrained widths are not rounded up.
+- Synthetic bold widens each glyph: on Windows by 0.25 + 0.75 x size / 48 px rounded to app units (0.5 px at 16 px,
+  size / 48 from 48 px; the glyphs of a monospaced font keep their advances, only the space widens), on Linux by the
+  size / 48 truncated to 1/64 px. Synthetic italic does not change the advances.
+- `line-height: normal`: on Windows the ascent and descent rounded and the line gap rounded up (Arial 9 px: 8 + 2 + 1 =
+  11 px, Chromium 10); on Linux the ascent and descent rounded up as FreeType grid-fits them (Arial 16 px: 15 + 4 = 19
+  px), without line gap, at least the `OS/2` typo line height (USE_TYPO_METRICS fonts round their typo ascent and
+  descent). Numbers and lengths are rounded to app units (13.333 px x 1.2 = 16 px, Chromium 15.984375).
+- Line breaking: Firefox breaks after "/" before a letter (`https://|example.com/|path`, `slash/|separated`; not
+  before a digit: `1/2`), after a hyphen before a digit (`2024-|01-|02`, but `-5` stays whole), after `!`, `|`, `}`
+  and `:` before `\`. A line fits while its width in app units does not exceed the width rounded to app units. A
+  preserved tab does not hang: a line ends before a tab whose stop is beyond the width.
+
+Accuracy on the 2528 cases of `tools/CssTextCompare` (8 font families with regular, bold, italic and synthetic styles,
+9-48 px including 13.333 px, single lines, kerning and ligature pairs, line feeds, wrapping in 20-400 px, white-space,
+long words, CJK, line heights), the same font files in every engine. The table was measured with an Arial family that
+the Liberation Sans family of the cases has since replaced; the 368 cases of that family are measured again in
+Chromium on Linux only (the other browser golden files leave them out until they are measured there):
+
+| Comparison | Same line breaks | Width and height within 0.5 px | Width exact (1/64 px) | Height exact | Max width / height difference |
+|---|---|---|---|---|---|
+| SDM default (GDI+) vs Chromium Windows | 72.8% | 0.1% | 0.2% | 0.6% | 564 / 1727 px |
+| SDM `GenericTypographic` vs Chromium Windows | 88.9% | 27.9% | 39.1% | 2.0% | 554 / 961 px |
+| SDM Css vs Chromium Windows | 99.9% | 99.9% | 99.9% | 100% | 3.1 / 0 px |
+| SDM Css (`Linux`) vs Chromium Linux, no font hinting | 99.9% | 99.9% | 99.9% | 100% | 3.1 / 0 px |
+| SDM Css vs Chromium Linux, no font hinting | 99.9% | 99.8% | 98.1% | 100% | 3.1 / 0 px |
+| Chromium Linux (hinted, GitHub runner) vs no hinting | 92.9% | 29.4% | 7.5% | 87.4% | 53 / 160 px |
+| SDM Css `Firefox` vs Firefox Windows | 100% | 99.96% | 99.96% | 100% | 3.1 / 0 px |
+| SDM Css `Firefox` (`Linux`) vs Firefox Linux | 99.96% | 99.96% | 99.96% | 100% | 1 / 0 px |
+| SDM Css (Chromium) vs Firefox Windows | 94.9% | 67.3% | 57.5% | 75.5% | 519 / 144 px |
+| Firefox vs Chromium, Windows | 94.8% | 67.3% | 56.9% | 75.5% | 519 / 144 px |
+| Firefox Linux vs Firefox Windows | 99.6% | 44.5% | 86.2% | 49.4% | 8.7 / 58 px |
+| Firefox Linux (full hinting) vs Firefox Linux | 92.6% | 31.8% | 8.9% | 97.3% | 53 / 160 px |
+
+The remaining differences: a character the font lacks is drawn with another fallback font (one case in each browser),
+and with `overflow-wrap` the browsers may break inside a ligature (Chromium reshapes the parts, Firefox splits its
+advance) where SDM breaks before it (one case each). Firefox on Linux uses the unhinted advances with the default
+fontconfig settings of the GitHub runner (hinting off makes no difference); with full hinting (fontconfig `hintfull`)
+its widths snap to whole pixels, which is not reproduced. Probed outside the cases and not reproduced: a 17.3 px font
+scales like 17.316 px in Firefox (unexplained; 10.1, 13.333 and 15.7 px are exact), and Firefox on Linux rounds the
+ascent or descent of two probed sizes (21.333 and 26.667 px) differently where the scaled value is within 1/64 px of a
+whole pixel. The SVG renderer is not affected (it has its own
+browser-like layout).
+
+The harness (`tools/CssTextCompare`): `cases.js` writes the cases, `measure-browser.js` measures them in Chromium or
+Firefox through Playwright (Chromium on Linux without hinting: `BROWSER_ARGS=--font-render-hinting=none`),
+`probe-browser.js` probes the rules in detail (line-height, glyph advances, break opportunities, line fitting), `sdm/`
+measures in SDM (`gdi`, `typographic`, `css` with `CSS_PLATFORM` and `CSS_BROWSER`; `breaks`, `metrics` for the
+probes), `compare.js` writes the report
+(`report.md` is the latest), `make-golden.js` the golden files of the unit tests (`golden/`), `make-fonts.py` the
+renamed font subsets (`fonts/`).
+
+## Pixel offset
+
+By default anti-aliased fills sample pixel centres at half-pixel positions, whatever `PixelOffsetMode` says; this keeps
+the rendering of existing applications unchanged. GDI+ instead lets `PixelOffsetMode` decide: with `None`/`Default` it
+samples at whole-pixel positions, so its anti-aliased edges (rounded rectangles, ellipses, paths) fall about half a pixel
+differently. To match GDI+ exactly, turn on `StrictPixelOffset`: per `Graphics` (`graphics.StrictPixelOffset = true`), for
+the process (`Graphics.DefaultStrictPixelOffset = true` at startup), or with the AppContext switch
+`System.Drawing.Managed.StrictPixelOffset`:
+
+```xml
+<ItemGroup>
+  <RuntimeHostConfigurationOption Include="System.Drawing.Managed.StrictPixelOffset" Value="true" />
+</ItemGroup>
+```
+
+## Server memory
+
+SDM pools its large buffers (bitmaps, decoded photos, JPEG planes) so that busy servers reuse them instead of
+allocating, and drops them 10-15 s after their last use. By default it then runs one aggressive garbage collection
+(at most once per idle period, only after at least 32 MB were released), so an idle process gives the memory of its
+last burst back to the operating system. To turn that collection off, set in `runtimeconfig.template.json`:
+
+```json
+{ "configProperties": { "System.Drawing.Managed.CollectAfterIdleRelease": false } }
+```
+
+The threshold is `System.Drawing.Managed.CollectAfterIdleReleaseBytes`, the pool budget
+`System.Drawing.Managed.MaxPooledBytes`, the idle time `System.Drawing.Managed.PoolIdleMilliseconds`. Details:
+`docs/rewrite/CONCURRENCY.md`.
+
+## Android and iOS (Mono)
+
+.NET for Android and iOS run the library on Mono. Mono's JIT compiles only part of the `Vector128` API to vector
+instructions, so on Mono the engine keeps the vector kernels made of operations it does compile (float arithmetic,
+conversions, comparisons, integer additions, bitwise operations) and runs the others in their scalar form. The
+default Android Release build precompiles only the SDK's startup profile, so the engine itself is JIT-compiled at run
+time. For drawing and imaging work, precompile everything with LLVM:
+
+```xml
+<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+  <RunAOTCompilation>true</RunAOTCompilation>
+  <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+  <EnableLLVM>true</EnableLLVM>
+</PropertyGroup>
+```
+
+Measured on an Android 15 x86_64 emulator (.NET 10), full AOT with LLVM against the default build: JPEG decode 2.7
+times faster, load-resize-save 6 times, resize 1.9 times, text 1.5 times, hatch fills 13 times, ellipses and scenes
+1.2 to 1.3 times; the app is larger (every assembly precompiled) and builds take longer. Full AOT without LLVM
+(`EnableLLVM=false`) is not recommended: Mono then reports vectors as not accelerated, and JPEG, resizing, rotation
+and text were slower than in the default build.
+
+## Breaking changes
+
+The new SDM is a general-purpose System.Drawing replacement; behaviour that only served Wisej.NET was
+removed or generalised:
+
+- **`SystemIcons` returns `Icon` objects** (as System.Drawing.Common does) instead of the theme icon names
+  `"icon-application"`, `"icon-error"`, and so on. Code that used the strings as theme icon names must use its own
+  names. `SystemIcons.WinLogo` and `SystemIcons.GetStockIcon` are new.
+- **`FontConverter`** behaves like System.Drawing.Common at design time: `GetProperties` returns the `Font`
+  properties sorted by `Name`, `Size`, `Unit` (no renamed "Family" property over `OriginalFontName`), and
+  `CreateInstance` reads `Name` (not `OriginalFontName`), with the defaults "Tahoma", 8 points, `GraphicsUnit.Point`
+  (not "Arial", 13 pixels), and no longer resets the edited property to an empty font first.
+- **System.Drawing.Common no longer flows to applications.** The package has no System.Drawing.Common dependency, and
+  its targets give System.Drawing.Common the extern alias `sdc` (see
+  [Using SDM in WinForms and WPF applications](#using-sdm-in-winforms-and-wpf-applications)). Applications that used
+  System.Drawing.Common types through SDM's dependency reference the package themselves.
+
+## License
+
+System.Drawing.Managed is licensed under the [MIT License](LICENSE.txt). Copyright (c) Ice Tea Group LLC. The NuGet
+package declares it (license expression `MIT`) and carries the text as `LICENSE.txt`.
+
+## Third-party code
+
+No third-party code is in the repository or compiled into the library for any target framework.
+
+Third-party data embedded in the library: the Liberation Sans fonts (SIL Open Font License 1.1,
+`Resources/LICENSE-LiberationFonts.txt`) and the word lists of the dictionary-based line breaking of Thai, Lao, Khmer
+and Myanmar, derived from ICU's dictionary sources (`thaidict.txt`, `laodict.txt`, `khmerdict.txt`,
+`burmesedict.txt` of ICU release-76-1; Unicode License v3 with the notices of the lists,
+`Resources/LICENSE-Unicode-ICU-dictionaries.txt`; generated by `tools/Engine/Dictionaries`). Both license files are
+shipped in the package. Text of these scripts has no spaces between words: SDM breaks lines at the word boundaries of
+a dictionary-based segmentation (maximal matching with lookahead, our own implementation tuned against Chromium) in
+the CSS and the GDI+ layouts; the lists are loaded when such text is first laid out.

@@ -1,0 +1,37 @@
+# SVG renderer: StyleCop rules that the renderer's code style does not follow.
+# The code was written outside SDM (without StyleCop) and moved in unchanged; these rules are
+# layout/ordering conventions only. Remove entries here as the code is brought in line.
+
+[*.cs]
+# Fields should be private (render-state structs and records use internal fields on purpose).
+dotnet_diagnostic.SA1401.severity = none
+# Enum values should be on separate lines.
+dotnet_diagnostic.SA1136.severity = none
+# Property summary documentation should match accessors.
+dotnet_diagnostic.SA1623.severity = none
+# Elements should appear in the correct order.
+dotnet_diagnostic.SA1201.severity = none
+# Single-line comments should not be followed by a blank line.
+dotnet_diagnostic.SA1512.severity = none
+# Element should not be on a single line.
+dotnet_diagnostic.SA1502.severity = none
+# File name should match first type name.
+dotnet_diagnostic.SA1649.severity = none
+# Tuple types in signatures should have element names.
+dotnet_diagnostic.SA1414.severity = none
+# Element documentation header should be preceded by a blank line.
+dotnet_diagnostic.SA1514.severity = none
+# Single-line comment should be preceded by a blank line.
+dotnet_diagnostic.SA1515.severity = none
+# Constructor summary documentation should begin with standard text.
+dotnet_diagnostic.SA1642.severity = none
+# Constants should appear before fields.
+dotnet_diagnostic.SA1203.severity = none
+# Statement should not use unnecessary parentheses.
+dotnet_diagnostic.SA1119.severity = none
+# Each field should be declared on its own line.
+dotnet_diagnostic.SA1132.severity = none
+# A closing brace should not be preceded by a blank line.
+dotnet_diagnostic.SA1508.severity = none
+# Use string.Empty for empty strings.
+dotnet_diagnostic.SA1122.severity = none

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Concurrency tests: separate objects on separate threads give the single-threaded results, shared objects (fonts,
+    stock brushes and pens, caches) are safe to read concurrently, pooled memory is bounded and never leaks between
+    bitmaps. The workloads are shared with the stress runner (tests/System.Drawing.Concurrency.Stress). Signed with the
+    SDM key for InternalsVisibleTo (the pools are internal).
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>System.Drawing.Concurrency.Tests</RootNamespace>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>../../itg-public.snk</AssemblyOriginatorKeyFile>
+    <NoWarn>$(NoWarn);CA1416;CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Drawing.Managed.csproj" />
+    <PackageReference Include="System.Drawing.Common" Version="$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '\d+\.\d+')).0" ExcludeAssets="compile" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../System.Drawing.Concurrency.Stress/Workloads.cs" Link="Shared/Workloads.cs" />
+    <Compile Include="../System.Drawing.Concurrency.Stress/MetafileShim.cs" Link="Shared/MetafileShim.cs" />
+    <Compile Include="../System.Drawing.Concurrency.Stress/TestFontFiles.cs" Link="Shared/TestFontFiles.cs" />
+    <Compile Include="../System.Drawing.EmfPlayer.Tests/EmfWriter.cs" Link="Shared/EmfWriter.cs" />
+    <Compile Include="../System.Drawing.EmfPlayer.Tests/EmfPlusWriter.cs" Link="Shared/EmfPlusWriter.cs" />
+    <Compile Include="../System.Drawing.EmfPlayer.Tests/Scenes.cs" Link="Shared/EmfScenes.cs" />
+    <Compile Include="../System.Drawing.WmfPlayer.Tests/WmfWriter.cs" Link="Shared/WmfWriter.cs" />
+    <Compile Include="../System.Drawing.WmfPlayer.Tests/Scenes.cs" Link="Shared/WmfScenes.cs" />
+    <Compile Include="../System.Drawing.Corpus/Cases/MetafileRecordingScripts.cs" Link="Shared/MetafileRecordingScripts.cs" />
+    <Compile Include="../System.Drawing.Engine.Tests/Codecs/Gif/GifTestBuilder.cs" Link="Shared/GifTestBuilder.cs" />
+  </ItemGroup>
+</Project>

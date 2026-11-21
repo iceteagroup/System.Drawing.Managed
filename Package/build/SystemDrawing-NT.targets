@@ -1,0 +1,4 @@
+<Project>
+  <!-- The project references the package directly: the same targets as for a transitive reference. -->
+  <Import Project="$(MSBuildThisFileDirectory)../buildTransitive/SystemDrawing-NT.targets" />
+</Project>

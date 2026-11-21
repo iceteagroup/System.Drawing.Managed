@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Generates the word lists of the dictionary-based line breaking of Thai, Lao, Khmer and Myanmar
+    (NET/System/Drawing/Engine/Text/Unicode/Dictionaries/*.bin) from the ICU dictionary sources. See README.md in this
+    folder.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>System.Drawing.Engine.Tools.Dictionaries</RootNamespace>
+  </PropertyGroup>
+</Project>

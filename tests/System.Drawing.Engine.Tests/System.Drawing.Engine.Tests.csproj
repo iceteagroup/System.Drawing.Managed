@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Standalone build of the new engine (NET/System/Drawing/Engine) for fast iteration: it compiles only the engine
+    sources, without the public API, so each rewrite stream builds in seconds. The same sources are also
+    compiled into System.Drawing.Managed (net8.0 to net11.0) by the main project.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>System.Drawing.Engine.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../NET/System/Drawing/Engine/**/*.cs" LinkBase="Engine" />
+    <!--The BCL members .NET Framework lacks, which the engine calls through these helpers.-->
+    <Compile Include="../../NET/System/Drawing/Compat/*.cs" LinkBase="Compat" />
+    <!--The zlib stream of the net48 build (Polyfills/ZLibStream.cs), tested here against the framework's ZLibStream.-->
+    <Compile Include="../../Polyfills/ZlibCoreStream.cs" LinkBase="Polyfills" />
+    <EmbeddedResource Include="../../NET/System/Drawing/Engine/Text/Unicode/Dictionaries/*.bin" LinkBase="Engine/Text/Unicode/Dictionaries" LogicalName="System.Drawing.Engine.Text.Unicode.Dictionaries.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../NET/System/Drawing/Engine/**/*.bin" Exclude="../../NET/System/Drawing/Engine/Text/Unicode/Dictionaries/*.bin" LinkBase="Engine" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>

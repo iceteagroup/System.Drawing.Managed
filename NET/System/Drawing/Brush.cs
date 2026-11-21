@@ -1,0 +1,132 @@
+// Copyright (c) Ice Tea Group LLC.
+
+using System.Drawing.Drawing2D;
+using System.Drawing.Engine.Paint;
+using System.Numerics;
+
+namespace System.Drawing;
+
+/// <summary>
+/// Classes derived from this abstract base class define objects used to fill the
+/// interiors of graphical shapes such as rectangles, ellipses, pies, polygons, and paths.
+/// </summary>
+public abstract class Brush : MarshalByRefObject, ICloneable, IDisposable
+{
+	/// <summary>
+	/// Initializes a new instance of the <see cref="Brush"/> class.
+	/// </summary>
+	protected Brush()
+		: this(BrushType.SolidColor, false)
+	{
+	}
+
+	private protected Brush(BrushType brushType, bool immutable)
+	{
+		this.BrushType = brushType;
+		this.Immutable = immutable;
+	}
+
+	/// <summary>
+	/// Finalizes an instance of the <see cref="Brush"/> class.
+	/// </summary>
+	~Brush() => this.Dispose(false);
+
+	internal bool Immutable { get; private set; }
+
+	internal BrushType BrushType { get; set; }
+
+	internal bool IsDisposed { get; set; }
+
+	/// <inheritdoc/>
+	public abstract object Clone();
+
+	/// <inheritdoc/>
+	public void Dispose()
+	{
+		this.Dispose(true);
+		GC.SuppressFinalize(this);
+	}
+
+	/// <summary>
+	/// Returns the engine paint source of this brush for one drawing call, or <see langword="null"/> for a solid colour
+	/// (returned in <paramref name="solidArgb"/>, so solid fills allocate nothing).
+	/// </summary>
+	/// <param name="graphics">The graphics that draws (rendering origin, interpolation mode).</param>
+	/// <param name="worldToDevice">The transformation from world to device coordinates.</param>
+	/// <param name="pixelOffset">The pixel centre offset of the drawing (0 or 0.5).</param>
+	/// <param name="solidArgb">The straight ARGB colour when the brush is a solid colour.</param>
+	/// <returns>The paint source, or <see langword="null"/>.</returns>
+	internal abstract IPaintSource? GetPaint(Graphics graphics, in Matrix3x2 worldToDevice, float pixelOffset, out uint solidArgb);
+
+	/// <summary>Converts GDI+ blend factors to the engine form.</summary>
+	/// <param name="blend">The blend.</param>
+	/// <returns>The engine blend, or <see langword="null"/>.</returns>
+	private protected static GradientBlend? ToGradientBlend(Blend? blend)
+	{
+		if (blend?.Factors == null || blend.Positions == null || blend.Factors.Length < 2 || blend.Factors.Length != blend.Positions.Length)
+		{
+			return null;
+		}
+
+		try
+		{
+			return new GradientBlend(blend.Factors, blend.Positions);
+		}
+		catch (ArgumentException)
+		{
+			// GDI+ validates the blend when it is set; a blend changed afterwards through its arrays is ignored.
+			return null;
+		}
+	}
+
+	/// <summary>Converts a GDI+ colour blend to the engine form.</summary>
+	/// <param name="colors">The colour blend.</param>
+	/// <returns>The engine colour blend, or <see langword="null"/>.</returns>
+	private protected static GradientColorBlend? ToGradientColorBlend(ColorBlend? colors)
+	{
+		if (colors?.Colors == null || colors.Positions == null || colors.Colors.Length < 2 || colors.Colors.Length != colors.Positions.Length)
+		{
+			return null;
+		}
+
+		uint[] argb = new uint[colors.Colors.Length];
+		for (int i = 0; i < argb.Length; i++)
+		{
+			argb[i] = (uint)colors.Colors[i].ToArgb();
+		}
+
+		try
+		{
+			return new GradientColorBlend(argb, colors.Positions);
+		}
+		catch (ArgumentException)
+		{
+			return null;
+		}
+	}
+
+	private protected void CheckImmutable()
+	{
+		if (!this.Immutable)
+		{
+			return;
+		}
+
+		throw new ArgumentException("Cannot change the properties of an immutable brush.");
+	}
+
+	private void Dispose(bool disposing)
+	{
+		if (this.IsDisposed)
+		{
+			return;
+		}
+
+		if (disposing)
+		{
+			this.Immutable = false;
+		}
+
+		this.IsDisposed = true;
+	}
+}

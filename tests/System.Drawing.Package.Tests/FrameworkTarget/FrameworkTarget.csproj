@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    (g) The package targets next to a framework's own workaround (FrameworkWorkaround.targets), with System.Drawing.Common
+    referenced directly. net10.0: the workaround removes the reference first and the package target finds nothing to
+    alias. net10.0-windows: the workaround does nothing and the package target aliases it sdc.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="global,sdm" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
+    <Compile Include="../Shared/*.cs" />
+  </ItemGroup>
+  <Import Project="FrameworkWorkaround.targets" />
+</Project>

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    net48 smoke test of System.Drawing.Managed (the managed engine on .NET Framework). A console app that returns a
+    non-zero exit code when a check fails; it only runs on Windows (tools/netfx-windows-check.ps1 runs it with the
+    other .NET Framework checks). On other systems it is a compile check: dotnet build tests/System.Drawing.NetFx.Smoke
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- SDM's net48 classes replace System.Drawing's: reference System.Drawing only through an alias (like SDM does). -->
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xml" />
+    <!-- The resx round trip of an SvgImage (ResXResourceWriter, ResXResourceReader). -->
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" Aliases="sdc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Drawing.Managed.csproj" />
+  </ItemGroup>
+</Project>

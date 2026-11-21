@@ -1,0 +1,14 @@
+<Project>
+  <!-- The package scenarios: consumers of the packed SystemDrawing-NT package (see build.sh). -->
+  <PropertyGroup>
+    <SdmPackageVersion Condition="'$(SdmPackageVersion)' == ''">4.2.0-local</SdmPackageVersion>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- CA1416: the Windows-only System.Drawing.Common and Windows Forms APIs; these projects only compile here. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts/build</ArtifactsPath>
+  </PropertyGroup>
+</Project>

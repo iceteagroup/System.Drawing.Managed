@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    (j) .NET Framework with C# 7.3 (the default for net48): no global using directives, so the package target leaves
+    System.Drawing.dll global (a message says why) and plain names stay ambiguous, as before the package targets.
+    build.sh expects this build to fail with CS0433; SystemDrawingManagedReplacesSystemDrawing=true would fail with
+    SDM0001 instead.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" />
+  </ItemGroup>
+</Project>

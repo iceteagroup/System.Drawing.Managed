@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Packs Managed-System-Drawing.NuSpec as it is published (build SDM in Release first) into artifacts/feed, with the
+    version $(SdmPackageVersion): dotnet pack Pack/Pack.csproj
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoBuild>true</NoBuild>
+    <NuspecFile>$(MSBuildThisFileDirectory)../../../Managed-System-Drawing.NuSpec</NuspecFile>
+    <NuspecBasePath>$(MSBuildThisFileDirectory)../../../</NuspecBasePath>
+    <NuspecProperties>version=$(SdmPackageVersion)</NuspecProperties>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)../artifacts/feed</PackageOutputPath>
+  </PropertyGroup>
+</Project>

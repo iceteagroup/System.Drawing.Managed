@@ -1,0 +1,84 @@
+<Project>
+  <!--
+    System.Drawing.Managed replaces System.Drawing: plain System.Drawing.* names bind to SDM.
+
+    Windows Forms and WPF applications get System.Drawing.Common (SDC) from the Windows Desktop framework, other
+    projects from the System.Drawing.Common package, and .NET Framework projects have System.Drawing.dll: all of them
+    define the same System.Drawing classes as SDM (Bitmap, Graphics, Font, ...), which makes plain names ambiguous
+    (CS0433). Before compilation, this target gives those references the extern alias "sdc" instead of the global one,
+    so System.Drawing.* resolves to SDM and the replaced types stay reachable through "extern alias sdc;".
+
+    - .NET: System.Drawing.Common.dll (package or framework) and the System.Drawing.dll facade. The structs (Point,
+      Size, Rectangle, Color, KnownColor, SystemColors, ...) are in System.Drawing.Primitives.dll, which is not
+      aliased: SDM uses the same types.
+    - .NET Framework: System.Drawing.dll, which also defines the structs. They are made available again by global
+      using aliases (SystemDrawing-NT.NetFramework.cs, added to the compilation), like SDM does itself; this
+      needs C# 10. Fully qualified names of those types (System.Drawing.Point) do not resolve: use Point, or
+      sdc::System.Drawing.Point. The aliases win over types of the same name in imported namespaces (WPF's
+      System.Windows.Point, Size, Rect and System.Windows.Media.Color): set SystemDrawingManagedGlobalUsings to false
+      to leave them out and declare your own.
+
+    A reference that has aliases set by the project (Aliases="..." on the PackageReference or Reference, including
+    Aliases="global") is left as it is, and so is everything when the project gives SDM itself a non-global alias
+    (Aliases="sdm" on the package reference): the project then keeps System.Drawing.Common as the default and
+    reaches SDM through its own alias. System.Drawing.Common kept global next to a global SDM is ambiguous (CS0433):
+    pair Aliases="global" on System.Drawing.Common with Aliases="sdm" on SDM, or use the opt-out below.
+
+    Opt-out: <SystemDrawingManagedReplacesSystemDrawing>false</SystemDrawingManagedReplacesSystemDrawing>.
+    Unset, it is on for .NET, and on for .NET Framework when the C# version is 10 or later (otherwise a message says
+    why it is off). C# projects only: Visual Basic has no extern aliases.
+  -->
+  <Target Name="SystemDrawingManagedAliasSystemDrawing"
+          AfterTargets="ResolveAssemblyReferences"
+          BeforeTargets="FindReferenceAssembliesForReferences;CoreCompile"
+          Condition="'$(SystemDrawingManagedReplacesSystemDrawing)' != 'false' and '$(Language)' == 'C#'">
+
+    <PropertyGroup>
+      <_SdmIsNetFramework Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'">true</_SdmIsNetFramework>
+      <!-- C# 10 or later (global using directives), for .NET Framework. -->
+      <_SdmLangVersion>$(LangVersion.Trim().ToLowerInvariant())</_SdmLangVersion>
+      <_SdmCSharp10 Condition="'$(_SdmLangVersion)' == 'latest' or '$(_SdmLangVersion)' == 'latestmajor' or '$(_SdmLangVersion)' == 'preview'">true</_SdmCSharp10>
+      <_SdmCSharp10 Condition="'$(_SdmCSharp10)' != 'true' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(_SdmLangVersion)', '^\d+(\.\d+)?$')) and $([MSBuild]::VersionGreaterThanOrEquals('$(_SdmLangVersion)', '10.0'))">true</_SdmCSharp10>
+      <!-- The aliases the project gave SDM itself ("global" when none). -->
+      <_SdmOwnAliases>@(ReferencePath->WithMetadataValue('Filename', 'System.Drawing.Managed')->'%(Aliases)')</_SdmOwnAliases>
+      <_SdmOwnAliases>$(_SdmOwnAliases.Replace(';', ',').Replace(' ', ''))</_SdmOwnAliases>
+      <_SdmIsReferenced Condition="'@(ReferencePath->WithMetadataValue('Filename', 'System.Drawing.Managed'))' != ''">true</_SdmIsReferenced>
+      <_SdmIsGlobal Condition="'$(_SdmOwnAliases)' == '' or $([System.String]::Copy(',$(_SdmOwnAliases),').Contains(',global,'))">true</_SdmIsGlobal>
+      <_SdmApply Condition="'$(_SdmIsReferenced)' == 'true' and '$(_SdmIsGlobal)' == 'true'">true</_SdmApply>
+    </PropertyGroup>
+
+    <Error Code="SDM0001"
+           Condition="'$(_SdmApply)' == 'true' and '$(_SdmIsNetFramework)' == 'true' and '$(_SdmCSharp10)' != 'true' and '$(SystemDrawingManagedReplacesSystemDrawing)' == 'true'"
+           Text="SystemDrawingManagedReplacesSystemDrawing on .NET Framework needs C# 10 or later (LangVersion is '$(LangVersion)'): the structs of System.Drawing.dll (Point, Size, Color, ...) are made available through global using directives. Set LangVersion to 10 or later, or set SystemDrawingManagedReplacesSystemDrawing to false." />
+    <Message Importance="normal"
+             Condition="'$(_SdmApply)' == 'true' and '$(_SdmIsNetFramework)' == 'true' and '$(_SdmCSharp10)' != 'true'"
+             Text="System.Drawing.Managed: System.Drawing.dll keeps the global alias (C# 10 or later is needed to replace it on .NET Framework)." />
+    <Message Importance="normal"
+             Condition="'$(_SdmIsReferenced)' == 'true' and '$(_SdmIsGlobal)' != 'true'"
+             Text="System.Drawing.Managed has the aliases '$(_SdmOwnAliases)': System.Drawing.Common keeps the global alias." />
+    <PropertyGroup Condition="'$(_SdmIsNetFramework)' == 'true' and '$(_SdmCSharp10)' != 'true'">
+      <_SdmApply>false</_SdmApply>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_SdmApply)' == 'true'">
+      <!--
+        The references that define System.Drawing classes, or forward them, and have no aliases. Aliases set by the
+        project (on the PackageReference or the Reference) are kept, Aliases="global" too: the implicit default is
+        no Aliases metadata at all.
+      -->
+      <_SdmDrawingReference Remove="@(_SdmDrawingReference)" />
+      <_SdmDrawingReference Include="@(ReferencePath)"
+                            Condition="('%(Filename)' == 'System.Drawing.Common' or '%(Filename)' == 'System.Drawing') and '$([System.String]::Copy(`%(ReferencePath.Aliases)`).Trim())' == ''" />
+      <ReferencePath Remove="@(_SdmDrawingReference)" />
+      <_SdmDrawingReference>
+        <Aliases>sdc</Aliases>
+      </_SdmDrawingReference>
+      <ReferencePath Include="@(_SdmDrawingReference)" />
+    </ItemGroup>
+
+    <!-- .NET Framework: the structs and the other types SDM does not define, through global using aliases. -->
+    <ItemGroup Condition="'$(_SdmApply)' == 'true' and '$(_SdmIsNetFramework)' == 'true' and '$(SystemDrawingManagedGlobalUsings)' != 'false' and '@(_SdmDrawingReference->WithMetadataValue('Filename', 'System.Drawing'))' != ''">
+      <Compile Include="$(MSBuildThisFileDirectory)SystemDrawing-NT.NetFramework.cs" Link="Properties\SystemDrawing-NT.NetFramework.cs" Visible="false" />
+    </ItemGroup>
+  </Target>
+</Project>

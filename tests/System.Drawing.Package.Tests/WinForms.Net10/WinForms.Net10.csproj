@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    (a) A Windows Forms application: plain System.Drawing names bind to SDM; Windows Forms' System.Drawing.Common
+    types are reached through the implicit casts, var, or extern alias sdc. SDM also has the alias sdm here, only for
+    the compile-time assertions (Exactly.Is).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="global,sdm" />
+    <Compile Include="../Shared/*.cs" />
+  </ItemGroup>
+</Project>

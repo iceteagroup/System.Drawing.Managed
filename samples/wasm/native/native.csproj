@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The same scenarios on native .NET: the baseline of the WebAssembly runs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../System.Drawing.Managed.csproj" />
+    <Compile Include="../shared/Scenarios.cs" />
+    <EmbeddedResource Include="../../svg/2-mandala.svg;../../svg/3-dashboard.svg;../../svg/4-stress.svg" LogicalName="%(Filename)%(Extension)" />
+    <!-- One thread, like the browser, so that native and WebAssembly are compared on equal terms. -->
+    <RuntimeHostConfigurationOption Include="System.Drawing.Managed.DisableParallelRendering" Value="true" />
+  </ItemGroup>
+</Project>

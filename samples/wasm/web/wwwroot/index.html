@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><head><title>SDM WebAssembly</title><meta charset="UTF-8">
+<link rel="preload" id="webassembly" />
+<script type="importmap"></script>
+<script type='module' src="main#[.{fingerprint}].js"></script>
+<style>
+body{font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif;margin:0;padding:22px 26px;background:#fff;color:#1f1f1e;width:1180px}
+h1{font-size:22px;margin:0}.sub{color:#5f5e58;font-size:13px;margin:4px 0 6px}#sum{font-size:14px;margin:6px 0 14px}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.t{border:1px solid #e4e3de;border-radius:10px;padding:10px 12px;background:#fbfbfa}
+.n{font-weight:700;font-size:13.5px;margin-bottom:6px}img{width:100%;border:1px solid #eee;border-radius:4px;display:block}
+.noimg{height:80px;display:flex;align-items:center;justify-content:center;color:#8a897f;font-size:12px;border:1px dashed #ddd;border-radius:4px}
+.m{margin-top:8px}.big{font-size:22px;font-weight:800;color:#1c5cab}.lbl{font-size:12px;color:#2a78d6;font-weight:600}.r{font-size:12px;color:#5f5e58;margin-left:6px}
+.s{font-size:11.5px;color:#6b6a63;margin-top:3px}.ok{color:#0a7d33}.df{color:#b3561b}
+</style></head>
+<body><h1>System.Drawing.Managed running in the browser (WebAssembly)</h1>
+<div class="sub">Headless Chromium, single thread, .NET 11 WebAssembly with SIMD. Each image was drawn by SDM inside the page. Times are the median per operation; native .NET is the same code on the same machine, one thread, fully optimized JIT.</div>
+<div id="sum">running…</div><div id="grid"></div></body></html>

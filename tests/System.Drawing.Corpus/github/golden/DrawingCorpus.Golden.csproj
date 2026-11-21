@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Windows golden runner: the System.Drawing corpus built against System.Drawing.Common (real GDI+), with no
+    reference to System.Drawing.Managed. The case and harness sources are copied into src/ by
+    tests/System.Drawing.Corpus/github/export.sh in the SDM repository (see docs/rewrite/HARNESS.md there).
+    Inside the SDM repository it also builds in place with -p:CorpusSource=../../ (compile check only).
+
+    Four target frameworks, one golden set each (SDM's builds follow the System.Drawing.Common of their framework
+    where the versions differ):
+      net8.0   System.Drawing.Common 8.0.0   -> goldens/gdiplus/v1       (.NET 9-only API cases are not compiled)
+      net9.0   System.Drawing.Common 9.0.23  -> goldens/gdiplus/v1-net9
+      net10.0  System.Drawing.Common 10.0.15 -> goldens/gdiplus/v1-net10
+      net11.0  System.Drawing.Common 11.0.0  -> compared with goldens/gdiplus/v1-net10 (no 10.0 -> 11.0 difference known)
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>DrawingCorpus</RootNamespace>
+    <AssemblyName>DrawingCorpus</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);CORPUS_GDIPLUS</DefineConstants>
+    <!-- CA1416: System.Drawing.Common is Windows-only; this runner only runs on Windows. -->
+    <NoWarn>$(NoWarn);CA1416;CS1591</NoWarn>
+    <CorpusSource Condition="'$(CorpusSource)' == ''">src/</CorpusSource>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
+    <PackageReference Include="System.Drawing.Common" Version="9.0.23" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="$(CorpusSource)Program.cs;$(CorpusSource)Cases/**/*.cs;$(CorpusSource)Harness/**/*.cs" />
+    <EmbeddedResource Include="$(CorpusSource)Cases/Fonts/*.ttf" LogicalName="DrawingCorpus.Fonts.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,39 @@
+# net48 smoke test of System.Drawing.Managed on real Windows GDI+ (netfx/: Program.cs + prebuilt DLL in netfx/lib).
+# Exported from tests/System.Drawing.NetFx.Smoke of the SDM repository (github/export.sh).
+name: Windows (net48 smoke)
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['netfx/**', '.github/workflows/windows-netfx.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-netfx-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  netfx-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build the net48 smoke app
+        shell: pwsh
+        run: dotnet build netfx/System.Drawing.NetFx.Smoke.csproj -c Release --nologo
+
+      - name: Run the net48 smoke app
+        shell: pwsh
+        run: |
+          & netfx/bin/Release/net48/System.Drawing.NetFx.Smoke.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

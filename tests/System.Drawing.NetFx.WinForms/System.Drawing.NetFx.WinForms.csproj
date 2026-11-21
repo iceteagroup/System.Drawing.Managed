@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    net48 WinForms and designer smoke test of System.Drawing.Managed (the managed engine on .NET Framework): WinForms
+    controls painted with SDM objects through the implicit casts, a PictureBox showing an SDM Bitmap, and the Windows
+    Forms designer (DesignSurface) hosting a form with controls whose properties come from SDM objects, serialized to
+    code. A console app that returns a non-zero exit code when a check fails; it only runs on Windows
+    (tools/netfx-windows-check.ps1). On other systems it is a compile check:
+    dotnet build tests/System.Drawing.NetFx.WinForms
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- SDM's net48 classes replace System.Drawing's: reference System.Drawing only through an alias (like SDM does). -->
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Design" />
+    <Reference Include="System.Drawing" Aliases="sdc" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Drawing.Managed.csproj" />
+  </ItemGroup>
+</Project>

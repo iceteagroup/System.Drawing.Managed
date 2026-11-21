@@ -1,0 +1,86 @@
+System.Drawing.Managed (SystemDrawing-NT) is licensed under the MIT License (LICENSE.txt),
+Copyright (c) Ice Tea Group LLC.
+
+The library includes source files adapted from the projects below. Each file carries its
+original notice and was modified by Ice Tea Group LLC.
+
+-------------------------------------------------------------------------------------------
+.NET (System.Drawing.Common)
+-------------------------------------------------------------------------------------------
+
+Files:
+  NET/System/Drawing/Imaging/BitmapData.cs
+  NET/System/Drawing/Imaging/ImageFormat.cs
+  NET/System/Drawing/Imaging/ImageLockMode.cs
+  NET/System/Drawing/Imaging/PixelFormat.cs
+  Shared/System/Drawing/CharacterRange.cs
+  Shared/System/Drawing/Drawing2D/FillMode.cs
+  Shared/System/Drawing/FontConverter.cs
+  Shared/System/Drawing/FontStyle.cs
+  Shared/System/Drawing/GraphicsUnit.cs
+  Shared/System/Drawing/Imaging/ImageFlags.cs
+  Shared/System/Drawing/RotateFlipType.cs
+  Shared/System/Drawing/StringAlignment.cs
+  Shared/System/Drawing/StringFormat.cs
+  Shared/System/Drawing/StringFormatFlags.cs
+  Shared/System/Drawing/StringTrimming.cs
+  Shared/System/Drawing/SystemFonts.cs
+  Shared/System/Drawing/Text/GenericFontFamilies.cs
+  Shared/System/Drawing/Text/HotkeyPrefix.cs
+  Shared/System/Drawing/Text/TextRenderingHint.cs
+
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------------------
+Mono (System.Drawing)
+-------------------------------------------------------------------------------------------
+
+Files:
+  Shared/System/Drawing/SystemFonts.cs
+
+Copyright (C) 2005, 2007 Novell, Inc (http://www.novell.com)
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Authors:
+   Jordi Mas i Hernandez <jordimash@gmail.com>
+   Sebastien Pouliot  <sebastien@ximian.com>

@@ -1,0 +1,51 @@
+# System.Drawing.Managed
+
+![SystemDrawing-NT: the System.Drawing API, fully managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/4.2/docs/nuget/images/banner.svg)
+
+**The `System.Drawing` API, rewritten from scratch in managed .NET.** It runs everywhere .NET runs: Windows,
+Linux, macOS, Android, iOS, containers and servers. There's no GDI+, libgdiplus or native library, and no
+`PlatformNotSupportedException`.
+
+It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](https://wpf-nt.org), and is used by
+[Wisej.NET](https://wisej.com).
+
+- **Clean room.** The engine was written from scratch and is checked against more than 1,300 real GDI+
+  reference images. It contains no third-party code.
+- **Fast.** Usually several times faster than System.Drawing.Common (GDI+), and faster than SkiaSharp in most
+  workloads. It scales across threads instead of serializing on a global lock.
+- **Server friendly.** Thread-safe across instances, with pooled buffers. Peak memory is on par with GDI+, and an
+  idle process gives the memory back.
+- **Drop-in.** The same types and namespaces: `Bitmap`, `Graphics`, `Font`, `GraphicsPath`, `Region`,
+  `ImageAttributes`, `PrintDocument` and the rest. Targets .NET Framework 4.8, .NET 8, 9, 10 and 11.
+
+![System.Drawing.Managed performance compared with GDI+ and SkiaSharp](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/4.2/docs/nuget/images/benchmarks.png)
+
+## SVG, built in
+
+`Image.FromFile("logo.svg")` simply works. SVG and SVGZ render as vectors, sharp at any size, with CSS, gradients,
+patterns, masks, filters and text. A single property recolours monochrome icons.
+
+![SVG rendered by System.Drawing.Managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/4.2/docs/nuget/images/svg-gallery.png)
+
+```csharp
+var icon = new SvgImage("save.svg") { TintColor = Color.White };
+g.DrawImage(icon, new Rectangle(0, 0, 64, 64));
+```
+
+## Every format
+
+| Format | Load | Save |
+|---|---|---|
+| BMP, GIF (animated), JPEG, PNG, TIFF (multi-page), WebP | ✓ | ✓ |
+| ICO | ✓ | via `Icon.Save` |
+| WMF, EMF, EMF+ | ✓ played as vectors, enumerated | ✓ recorded |
+| SVG, SVGZ | ✓ as vectors | ✓ |
+
+## And more
+
+- **Printing:** `PrintDocument` with Windows and CUPS printers, preview, and PDF output.
+- **Browser-accurate text:** measures text exactly as Chrome or Firefox lays it out (`TextLayoutMode.Css`).
+- **Effects:** fast Gaussian blur, drop shadows and opacity masks (`ImageEffects`).
+
+Website: [system-drawing.org](https://system-drawing.org) · Source: [GitHub](https://github.com/iceteagroup/system.drawing.managed)
+· License: [MIT](https://github.com/iceteagroup/system.drawing.managed/blob/4.2/LICENSE.txt) (`LICENSE.txt` in the package)

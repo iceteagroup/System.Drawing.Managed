@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Windows interop checker of SDM's metafile recording (see README.md): records the drawing scripts with
+    System.Drawing.Managed, saves the .emf files, loads and plays each one with System.Drawing.Common (real GDI+), and
+    compares the result with the same script drawn directly by GDI+ and by SDM.
+
+    Inputs:
+      SdmDll       a prebuilt System.Drawing.Managed.dll (net8.0); default lib/System.Drawing.Managed.dll.
+      ScriptsFile  MetafileRecordingScripts.cs; default: a copy next to this file, else the corpus file of the SDM
+                   repository (../System.Drawing.Corpus/Cases/MetafileRecordingScripts.cs).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>MetafileInterop</RootNamespace>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <SdmDll Condition="'$(SdmDll)' == ''">$(MSBuildThisFileDirectory)lib/System.Drawing.Managed.dll</SdmDll>
+    <ScriptsFile Condition="'$(ScriptsFile)' == '' and Exists('$(MSBuildThisFileDirectory)MetafileRecordingScripts.cs')">$(MSBuildThisFileDirectory)MetafileRecordingScripts.cs</ScriptsFile>
+    <ScriptsFile Condition="'$(ScriptsFile)' == ''">$(MSBuildThisFileDirectory)../System.Drawing.Corpus/Cases/MetafileRecordingScripts.cs</ScriptsFile>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="$(ScriptsFile)" Link="MetafileRecordingScripts.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" Aliases="sdc" />
+    <Reference Include="System.Drawing.Managed"><HintPath>$(SdmDll)</HintPath></Reference>
+    <!-- The same scripts compiled against System.Drawing.Common: GDI+ drawing them directly. -->
+    <ProjectReference Include="GdiScripts/MetafileInterop.GdiScripts.csproj" Aliases="gdiscripts" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,188 @@
+// Copyright (c) Ice Tea Group LLC.
+
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+
+namespace System.Drawing.Imaging
+{
+	/// <summary>
+	/// Specifies the file format of the image. Not inheritable.
+	/// </summary>
+	[TypeConverter(typeof(ImageFormatConverter))]
+	public sealed class ImageFormat
+	{
+		private Guid guid;
+
+		/// <summary>
+		/// Initializes a new instance of the <see cref="ImageFormat"/> class with the specified GUID.
+		/// </summary>
+		/// <param name="guid">The <see cref="Guid"/> structure that specifies a particular image format.</param>
+		public ImageFormat(Guid guid) => this.guid = guid;
+
+		/// <summary>
+		/// Gets the a global unique identifier (GUID) that represents this <see cref="ImageFormat"/>.
+		/// </summary>
+		public Guid Guid => this.guid;
+
+		/// <summary>
+		/// Gets the a memory bitmap image format.
+		/// </summary>
+		public static ImageFormat MemoryBmp { get; } = new ImageFormat(new Guid("{b96b3caa-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the bitmap image format.
+		/// </summary>
+		public static ImageFormat Bmp { get; } = new ImageFormat(new Guid("{b96b3cab-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the enhanced Windows metafile image format.
+		/// </summary>
+		public static ImageFormat Emf { get; } = new ImageFormat(new Guid("{b96b3cac-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the Windows metafile image format.
+		/// </summary>
+		public static ImageFormat Wmf { get; } = new ImageFormat(new Guid("{b96b3cad-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the GIF image format.
+		/// </summary>
+		public static ImageFormat Gif { get; } = new ImageFormat(new Guid("{b96b3cb0-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the JPEG image format.
+		/// </summary>
+		public static ImageFormat Jpeg { get; } = new ImageFormat(new Guid("{b96b3cae-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the W3C PNG image format.
+		/// </summary>
+		public static ImageFormat Png { get; } = new ImageFormat(new Guid("{b96b3caf-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the Tag Image File Format (TIFF) image format.
+		/// </summary>
+		public static ImageFormat Tiff { get; } = new ImageFormat(new Guid("{b96b3cb1-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the Exchangeable Image Format (EXIF).
+		/// </summary>
+		public static ImageFormat Exif { get; } = new ImageFormat(new Guid("{b96b3cb2-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the Windows icon image format.
+		/// </summary>
+		public static ImageFormat Icon { get; } = new ImageFormat(new Guid("{b96b3cb5-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the WebP image format.
+		/// </summary>
+		public static ImageFormat Webp { get; } = new ImageFormat(new Guid("{b96b3cb7-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the SVG (Scalable Vector Graphics) image format of <see cref="System.Drawing.Svg.SvgImage"/>, plain or gzip-compressed.
+		/// </summary>
+		/// <remarks>
+		/// An extension of System.Drawing.Managed: GDI+ has no SVG format. The GUID is fixed and not a GDI+ one.
+		/// Saving an <see cref="System.Drawing.Svg.SvgImage"/> in this format writes its original bytes; no other image can be saved
+		/// as SVG.
+		/// </remarks>
+		public static ImageFormat Svg { get; } = new ImageFormat(new Guid("{d296f5a2-9b16-4aa7-ac9c-20fab3163984}"));
+
+		/// <inheritdoc/>
+		public override bool Equals([NotNullWhen(true)] object? o)
+		{
+			if (o is not ImageFormat format)
+			{
+				return false;
+			}
+
+			return this.guid == format.guid;
+		}
+
+		/// <inheritdoc/>
+		public override int GetHashCode()
+		{
+			return this.guid.GetHashCode();
+		}
+
+		/// <summary>
+		/// Returns the encoder of this format, or <see langword="null"/> when the format cannot be saved.
+		/// </summary>
+		/// <returns>The encoder.</returns>
+		internal ImageCodecInfo? FindEncoder() => ImageCodecInfo.FindEncoder(this.guid);
+
+		/// <summary>
+		/// Converts this <see cref="ImageFormat"/> to a human-readable string.
+		/// </summary>
+		/// <returns>
+		/// A string that represents this <see cref="ImageFormat"/>.
+		/// </returns>
+		public override string ToString()
+		{
+			if (this.Guid == MemoryBmp.Guid)
+			{
+				return "MemoryBMP";
+			}
+
+			if (this.Guid == Bmp.Guid)
+			{
+				return "Bmp";
+			}
+
+			if (this.Guid == Emf.Guid)
+			{
+				return "Emf";
+			}
+
+			if (this.Guid == Wmf.Guid)
+			{
+				return "Wmf";
+			}
+
+			if (this.Guid == Gif.Guid)
+			{
+				return "Gif";
+			}
+
+			if (this.Guid == Jpeg.Guid)
+			{
+				return "Jpeg";
+			}
+
+			if (this.Guid == Png.Guid)
+			{
+				return "Png";
+			}
+
+			if (this.Guid == Tiff.Guid)
+			{
+				return "Tiff";
+			}
+
+			if (this.Guid == Exif.Guid)
+			{
+				return "Exif";
+			}
+
+			if (this.Guid == Icon.Guid)
+			{
+				return "Icon";
+			}
+
+			if (this.Guid == Webp.Guid)
+			{
+				return "Webp";
+			}
+
+			if (this.Guid == Svg.Guid)
+			{
+				return "Svg";
+			}
+
+			return $"[ImageFormat: {this.guid}]";
+		}
+	}
+}

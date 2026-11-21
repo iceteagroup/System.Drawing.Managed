@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    net48 smoke test of System.Drawing.Managed (NETFX: a proxy over the real GDI+), run on windows-latest by
+    .github/workflows/windows-netfx.yml. Program.cs is copied from tests/System.Drawing.NetFx.Smoke in
+    System.Drawing.Managed; the library is the prebuilt net48 DLL in lib/ (see lib/BUILD.txt).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xml" />
+    <!-- The resx round trip of an SvgImage (ResXResourceWriter, ResXResourceReader). -->
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Drawing" Aliases="sdc" />
+    <Reference Include="System.Drawing.Managed"><HintPath>lib/System.Drawing.Managed.dll</HintPath><Private>true</Private></Reference>
+    <!-- The NuGet dependencies of the net48 build (spans in the public API). -->
+    <Reference Include="System.Memory"><HintPath>lib/System.Memory.dll</HintPath><Private>true</Private></Reference>
+    <Reference Include="System.Buffers"><HintPath>lib/System.Buffers.dll</HintPath><Private>true</Private></Reference>
+    <None Include="lib/*.dll" Exclude="lib/System.Drawing.Managed.dll;lib/System.Memory.dll;lib/System.Buffers.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="lib/**/*.resources.dll" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

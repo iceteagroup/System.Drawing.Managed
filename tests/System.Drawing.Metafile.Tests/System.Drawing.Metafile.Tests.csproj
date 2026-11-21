@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Every framework: SDM builds differ where the System.Drawing.Common versions do (CommonVersionTests). -->
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>SdmMetafileTests</RootNamespace>
+    <!-- SDM is strong-named with itg-public.snk and grants its internals to this assembly by public key. -->
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>../../itg-public.snk</AssemblyOriginatorKeyFile>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="System.Drawing.Common" Version="$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '\d+\.\d+')).0" ExcludeAssets="compile" />
+    <ProjectReference Include="../../System.Drawing.Managed.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The recording scripts shared with the corpus (metafile-record area) and the Windows interop checker. -->
+    <Compile Include="../System.Drawing.Corpus/Cases/MetafileRecordingScripts.cs" Link="Shared/MetafileRecordingScripts.cs" />
+  </ItemGroup>
+</Project>

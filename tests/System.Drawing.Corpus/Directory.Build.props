@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Per-flavour bin/obj folders, so the sdm and gdiplus builds (see the .csproj) do not share restore state; the same for
+    the target framework (SdmTfm, net8.0 by default), whose output folder is already per framework.
+  -->
+  <PropertyGroup>
+    <CorpusTarget Condition="'$(CorpusTarget)' == ''">sdm</CorpusTarget>
+    <SdmTfm Condition="'$(SdmTfm)' == ''">net8.0</SdmTfm>
+    <BaseIntermediateOutputPath Condition="'$(SdmTfm)' == 'net8.0'">obj/$(CorpusTarget)/</BaseIntermediateOutputPath>
+    <BaseIntermediateOutputPath Condition="'$(SdmTfm)' != 'net8.0'">obj/$(CorpusTarget)-$(SdmTfm)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/$(CorpusTarget)/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

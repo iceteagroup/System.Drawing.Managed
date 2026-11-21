@@ -1,0 +1,91 @@
+# Windows checks of System.Drawing.Managed itself (copy to .github/workflows/ at the root of the SDM repository).
+#
+# - net48 smoke test (tests/System.Drawing.NetFx.Smoke): the net48 build proxies the real GDI+ and compiles no
+#   third-party code; the app compares fonts, metrics, MeasureString/DrawString and SVG text with GDI+ and
+#   exits non-zero on a failed check. net48 cannot run on the Linux build machines, so this job is its only run.
+# - SVG renderer unit tests (tests/System.Drawing.Svg.Tests, net8.0, managed engine) on Windows fonts.
+# - W3C SVG suite (informational, not gating): the committed baseline was measured with Linux fonts.
+name: Windows (net48 smoke, SVG tests)
+
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-netfx-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  netfx-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8 and 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Build the library (net48, net8.0, net9.0)
+        shell: pwsh
+        run: dotnet build System.Drawing.Managed.csproj -c Release --nologo
+
+      - name: Build the net48 smoke app
+        shell: pwsh
+        run: dotnet build tests/System.Drawing.NetFx.Smoke/System.Drawing.NetFx.Smoke.csproj -c Release --nologo
+
+      - name: Run the net48 smoke app
+        shell: pwsh
+        run: |
+          & tests/System.Drawing.NetFx.Smoke/bin/Release/net48/System.Drawing.NetFx.Smoke.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  svg-tests:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache the W3C suite
+        uses: actions/cache@v4
+        with:
+          path: tests/.cache/w3c
+          key: w3c-svg11-suite-v1
+
+      - name: SVG unit tests
+        shell: pwsh
+        run: >
+          dotnet test tests/System.Drawing.Svg.Tests/System.Drawing.Svg.Tests.csproj -c Release --nologo
+          --filter "FullyQualifiedName!~W3CSuiteTests"
+          --logger "trx;LogFileName=svg-unit.trx" --results-directory tests/output/trx
+
+      - name: W3C suite (informational)
+        shell: pwsh
+        continue-on-error: true
+        run: >
+          dotnet test tests/System.Drawing.Svg.Tests/System.Drawing.Svg.Tests.csproj -c Release --nologo --no-build
+          --filter "FullyQualifiedName~W3CSuiteTests"
+          --logger "trx;LogFileName=svg-w3c.trx" --results-directory tests/output/trx
+
+      - name: Upload the test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: svg-tests-windows-${{ github.sha }}
+          path: tests/output
+          if-no-files-found: warn
+          retention-days: 30

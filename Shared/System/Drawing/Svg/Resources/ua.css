@@ -1,0 +1,3 @@
+/* User agent style sheet for the SVG renderer (SVG 1.1 / SVG 2 UA rules relevant to rendering). */
+svg:not(:root), symbol, image, marker, pattern, foreignObject { overflow: hidden; }
+clipPath, defs, filter, linearGradient, marker, mask, metadata, pattern, radialGradient, script, style, symbol, title, desc { display: none; }

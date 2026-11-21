@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The APIs added for WinForms on SDM (net8.0, net10.0): rounded rectangles, ImageAttributes/ColorMatrix span overloads,
+    DrawImageAbort, GetNearestColor, IDeviceContext, BufferedGraphics, FontRegistry (fonts and aliases) and the
+    FractionalGridFitAdvances switch. Signed with the SDM key for InternalsVisibleTo (the switch is set per test).
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>System.Drawing.WinForms.Tests</RootNamespace>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>../../itg-public.snk</AssemblyOriginatorKeyFile>
+    <NoWarn>$(NoWarn);CA1416;CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Drawing.Managed.csproj" />
+    <PackageReference Include="System.Drawing.Common" Version="$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '\d+\.\d+')).0" ExcludeAssets="compile" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../System.Drawing.Concurrency.Stress/TestFontFiles.cs" Link="Shared/TestFontFiles.cs" />
+    <Compile Include="../System.Drawing.Engine.Tests/Text/OpenType/TestFontBuilder.cs" Link="Shared/TestFontBuilder.cs" />
+    <Compile Include="../System.Drawing.Engine.Tests/Text/OpenType/TestVariableFont.cs" Link="Shared/TestVariableFont.cs" />
+    <Compile Include="../System.Drawing.Engine.Tests/Text/OpenType/TestBitmapTables.cs" Link="Shared/TestBitmapTables.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    A copy of a framework's own workaround from before the package targets: on .NET targets other than -windows, it
+    removes the globally visible System.Drawing.Common NuGet compile references when SDM is referenced, and keeps
+    those that carry a non-global alias. It runs before ResolveAssemblyReferences; the package target runs after it.
+  -->
+  <Target Name="WisejExcludeSystemDrawingCommonCompile" AfterTargets="ResolveLockFileReferences" BeforeTargets="ResolveAssemblyReferences"
+    Condition="'$(TargetFramework)' != '' And !$(TargetFramework.Contains(`-windows`)) And '$(TargetFramework.TrimEnd(`0123456789`))' != 'net'">
+    <ItemGroup>
+      <_WisejManagedDrawingRef Remove="@(_WisejManagedDrawingRef)" />
+      <_WisejManagedDrawingRef Include="@(Reference)" Condition="'%(Reference.NuGetPackageId)' == 'SystemDrawing-NT'" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_WisejManagedDrawingRef)' != ''">
+      <Reference Remove="@(Reference)" Condition="'%(Reference.NuGetPackageId)' == 'System.Drawing.Common' And $([System.Text.RegularExpressions.Regex]::IsMatch('%(Reference.Aliases)', '^\s*$|(^|[,;])\s*global\s*([,;]|$)'))" />
+    </ItemGroup>
+  </Target>
+</Project>

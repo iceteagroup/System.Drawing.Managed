@@ -1,0 +1,107 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>SystemDrawing-NT</id>
+    <title>SystemDrawing-NT</title>
+    <tags>System.Drawing SystemDrawing Graphics Bitmap Imaging SVG WMF EMF GDI+ Linux macOS Cross-platform Managed</tags>
+    <copyright>Copyright (c) Ice Tea Group LLC</copyright>
+    <authors>Ice Tea Group LLC</authors>
+    <owners>IceTeaGroup</owners>
+    <version>$version$</version>
+    <projectUrl>https://system-drawing.org</projectUrl>
+    <license type="expression">MIT</license>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <readme>README.md</readme>
+    <repository type="git" url="https://github.com/iceteagroup/system.drawing.managed" />
+    <icon>images/wisej.png</icon>
+    <description>
+        The System.Drawing API rewritten from scratch in managed .NET: runs on Windows, Linux, macOS, Android, iOS and
+        containers with no GDI+, libgdiplus or native library. The engine behind WinForms-NT, WPF-NT and Wisej.NET.
+        Clean room, faster than GDI+ and SkiaSharp in most workloads, thread-safe, with built-in
+        SVG, WMF/EMF and all common image formats.
+        Bundled fallback fonts: Liberation Sans (SIL Open Font License 1.1), metric compatible with Arial.
+    </description>
+    <summary>
+        The System.Drawing API rewritten from scratch in managed .NET: no GDI+, no native code, runs everywhere.
+    </summary>
+    <releaseNotes>
+        See https://system-drawing.org for the release notes.
+    </releaseNotes>
+    <language>en-US</language>
+    <!--
+      Under dependencies include only other NuGet packages. System.Drawing.Common is not one: Windows Forms and WPF
+      applications get it from the Windows Desktop framework, others reference it when they need its types.
+    -->
+    <dependencies>
+        <group targetFramework="net8.0" />
+        <group targetFramework="net9.0" />
+        <group targetFramework="net10.0" />
+        <group targetFramework="net11.0" />
+        <group targetFramework=".NETFramework4.8">
+            <dependency id="System.Buffers" version="4.6.1" />
+            <dependency id="System.Memory" version="4.6.3" />
+            <dependency id="Microsoft.Bcl.HashCode" version="6.0.0" />
+        </group>
+    </dependencies>
+    <!--
+      .NET Framework assemblies the net48 build references (the csproj <Reference> items that are not part of
+      every project): System.Net.Http for the SVG renderer's HTTP resolver (SvgResolvers.Http).
+    -->
+    <frameworkAssemblies>
+        <frameworkAssembly assemblyName="System.Net.Http" targetFramework=".NETFramework4.8" />
+    </frameworkAssemblies>
+  </metadata>
+  <!--
+    The packaged assemblies contain only Ice Tea Group code: no third-party code is compiled for any target
+    framework (every target runs the managed engine). The only third-party content is the embedded Liberation Sans
+    font files (SIL Open Font License 1.1, LICENSE-LiberationFonts.txt) and the word lists of the line breaking of
+    Thai, Lao, Khmer and Myanmar, derived from ICU's dictionary sources (Unicode License v3,
+    LICENSE-Unicode-ICU-dictionaries.txt).
+  -->
+  <files>
+      <file src=".\wisej.png" target="images/" />
+
+      <!-- The license of the library (MIT, the license expression above), as a file in the package too. -->
+      <file src=".\LICENSE.txt" target="" />
+
+      <!--
+        The license of the Liberation Sans fonts embedded in the assemblies (the fallback fonts of the managed engine).
+      -->
+      <file src=".\Resources\LICENSE-LiberationFonts.txt" target="" />
+
+      <!--
+        The license of the word lists embedded in the assemblies (the dictionary-based line breaking of Thai, Lao,
+        Khmer and Myanmar, derived from ICU's dictionary sources).
+      -->
+      <file src=".\Resources\LICENSE-Unicode-ICU-dictionaries.txt" target="" />
+      <file src=".\docs\nuget\README.md" target="" />
+
+      <!--
+        MSBuild targets: System.Drawing.Common and System.Drawing.dll get the extern alias sdc in consuming C#
+        projects, so that System.Drawing.* names bind to SDM (opt-out: SystemDrawingManagedReplacesSystemDrawing).
+      -->
+      <file src=".\Package\build\SystemDrawing-NT.targets" target="build/" />
+      <file src=".\Package\buildTransitive\SystemDrawing-NT.targets" target="buildTransitive/" />
+      <file src=".\Package\buildTransitive\SystemDrawing-NT.NetFramework.cs" target="buildTransitive/" />
+      <file src=".\bin\Release\net48\System.Drawing.Managed.dll" target="lib/net48" />
+      <file src=".\bin\Release\net8.0\System.Drawing.Managed.dll" target="lib/net8.0" />
+      <file src=".\bin\Release\net48\System.Drawing.Managed.xml" target="lib/net48" />
+      <file src=".\bin\Release\net8.0\System.Drawing.Managed.xml" target="lib/net8.0" />
+
+      <file src=".\bin\Release\net9.0\System.Drawing.Managed.xml" target="lib/net9.0" />
+      <file src=".\bin\Release\net9.0\System.Drawing.Managed.dll" target="lib/net9.0" />
+
+      <file src=".\bin\Release\net10.0\System.Drawing.Managed.dll" target="lib/net10.0" />
+      <file src=".\bin\Release\net10.0\System.Drawing.Managed.xml" target="lib/net10.0" />
+
+      <file src=".\bin\Release\net11.0\System.Drawing.Managed.dll" target="lib/net11.0" />
+      <file src=".\bin\Release\net11.0\System.Drawing.Managed.xml" target="lib/net11.0" />
+
+      <!-- Localized resources (satellite assemblies, one folder per culture). -->
+      <file src=".\bin\Release\net48\**\System.Drawing.Managed.resources.dll" target="lib/net48" />
+      <file src=".\bin\Release\net8.0\**\System.Drawing.Managed.resources.dll" target="lib/net8.0" />
+      <file src=".\bin\Release\net9.0\**\System.Drawing.Managed.resources.dll" target="lib/net9.0" />
+      <file src=".\bin\Release\net10.0\**\System.Drawing.Managed.resources.dll" target="lib/net10.0" />
+      <file src=".\bin\Release\net11.0\**\System.Drawing.Managed.resources.dll" target="lib/net11.0" />
+  </files>
+</package>

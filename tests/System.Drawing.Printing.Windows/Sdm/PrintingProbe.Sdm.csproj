@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The printing probe against System.Drawing.Managed (net8.0): the same Probe.cs as PrintingProbe.Sdc.csproj, plus the
+    checks of SDM's native Windows backend (a two-page print to "Microsoft Print to PDF").
+
+    SdmDll: a prebuilt System.Drawing.Managed.dll (net8.0); default lib/System.Drawing.Managed.dll, else the project of
+    the SDM repository.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>PrintingProbe.Sdm</AssemblyName>
+    <DefineConstants>$(DefineConstants);SDM</DefineConstants>
+    <SdmDll Condition="'$(SdmDll)' == '' and Exists('$(MSBuildThisFileDirectory)../lib/System.Drawing.Managed.dll')">$(MSBuildThisFileDirectory)../lib/System.Drawing.Managed.dll</SdmDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Probe.cs" Link="Probe.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SdmDll)' != ''">
+    <Reference Include="System.Drawing.Managed"><HintPath>$(SdmDll)</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- SDM uses System.Drawing.Common for its conversions and for device contexts on Windows: a runtime dependency. -->
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" ExcludeAssets="compile" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SdmDll)' == ''">
+    <ProjectReference Include="../../../System.Drawing.Managed.csproj" SetTargetFramework="TargetFramework=net8.0" />
+  </ItemGroup>
+</Project>

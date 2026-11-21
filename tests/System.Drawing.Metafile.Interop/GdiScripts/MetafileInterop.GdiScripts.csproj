@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The recording scripts compiled against System.Drawing.Common (GDI+), for the checker's GDI+ direct drawing. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <!-- The GDI+ flavour of the scripts: a screen reference DC for each recording (MetafileRecordingScripts.ReferenceDevice). -->
+    <DefineConstants>$(DefineConstants);CORPUS_GDIPLUS</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ScriptsFile Condition="'$(ScriptsFile)' == '' and Exists('$(MSBuildThisFileDirectory)../MetafileRecordingScripts.cs')">$(MSBuildThisFileDirectory)../MetafileRecordingScripts.cs</ScriptsFile>
+    <ScriptsFile Condition="'$(ScriptsFile)' == ''">$(MSBuildThisFileDirectory)../../System.Drawing.Corpus/Cases/MetafileRecordingScripts.cs</ScriptsFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(ScriptsFile)" Link="MetafileRecordingScripts.cs" />
+    <Compile Include="AssemblyInfo.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="8.0.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

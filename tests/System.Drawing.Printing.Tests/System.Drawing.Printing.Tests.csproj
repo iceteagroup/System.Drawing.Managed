@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    System.Drawing.Printing on SDM (net8.0, net9.0, net10.0, net11.0): the data classes, unit conversions, the print sequence of
+    PrintDocument, the preview and PDF controllers, the printing backend and the default controller factory.
+    Deliberately NOT signed and not a friend assembly (no InternalsVisibleTo): the tests use the public API only, so a
+    print controller defined here proves that controllers from other assemblies work.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>System.Drawing.Printing.Tests</RootNamespace>
+    <NoWarn>$(NoWarn);CA1416;CS1591</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup>
+    <DrawingVersion>$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '\d+\.\d+'))</DrawingVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <!--
+      The tests describe a machine with no printers: the native backend (CUPS on Linux, winspool on Windows) is off.
+      The tests of the native backends create it with PrintingBackend.CreateNative() and skip without printers.
+    -->
+    <RuntimeHostConfigurationOption Include="System.Drawing.Managed.Printing.NativeBackend" Value="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Drawing.Managed.csproj" />
+    <PackageReference Include="System.Drawing.Common" Version="$(DrawingVersion).0" ExcludeAssets="compile" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>

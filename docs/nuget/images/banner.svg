@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-labelledby="t d">
+  <title id="t">SystemDrawing-NT</title>
+  <desc id="d">The System.Drawing API, fully managed: no GDI+, no native code, everywhere .NET runs.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1026"/>
+      <stop offset="0.55" stop-color="#141a3c"/>
+      <stop offset="1" stop-color="#2a1245"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#e879f9" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#e879f9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="0.5" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="ink2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbbf24"/>
+      <stop offset="1" stop-color="#f472b6"/>
+    </linearGradient>
+    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c7d2fe"/>
+    </linearGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.45" stop-color="#fff" stop-opacity="1"/>
+    </linearGradient>
+    <mask id="gridMask"><rect width="1200" height="420" fill="url(#fade)"/></mask>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M30 0H0V30" fill="none" stroke="#8b9cff" stroke-opacity="0.13" stroke-width="1"/>
+    </pattern>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <clipPath id="frame"><rect width="1200" height="420" rx="22"/></clipPath>
+    <style>
+      .t  { font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+      .m  { font-family: Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", monospace; }
+      .draw   { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 7s ease-in-out infinite; }
+      .draw.b { animation-delay: .5s; }
+      .pop    { opacity: 0; animation: pop 7s ease-in-out infinite; }
+      .float  { animation: float 8s ease-in-out infinite; }
+      .float.b{ animation-duration: 10s; animation-delay: -3s; }
+      .spin   { transform-box: fill-box; transform-origin: center; animation: spin 40s linear infinite; }
+      @keyframes draw  { 0% { stroke-dashoffset: 1 } 30%, 88% { stroke-dashoffset: 0 } 100% { stroke-dashoffset: 1 } }
+      @keyframes pop   { 0%, 22% { opacity: 0 } 34%, 86% { opacity: 1 } 100% { opacity: 0 } }
+      @keyframes float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-9px) } }
+      @keyframes spin  { to { transform: rotate(360deg) } }
+      @media (prefers-reduced-motion: reduce) {
+        .draw { animation: none; stroke-dashoffset: 0 } .pop { animation: none; opacity: 1 }
+        .float, .spin { animation: none }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="420" fill="url(#bg)"/>
+    <circle cx="930" cy="150" r="330" fill="url(#glowA)"/>
+    <circle cx="1120" cy="380" r="260" fill="url(#glowB)"/>
+    <rect width="1200" height="420" fill="url(#grid)" mask="url(#gridMask)"/>
+
+    <!-- The drawing: a canvas of vector shapes on the right. -->
+    <g class="float">
+      <!-- Glow under the main curve. -->
+      <path d="M640 330 C 740 60, 860 400, 960 190 S 1110 60, 1160 150" fill="none" stroke="url(#ink)" stroke-width="14"
+            stroke-linecap="round" opacity="0.45" filter="url(#soft)"/>
+      <!-- The curve, drawn in. -->
+      <path class="draw" pathLength="1" d="M640 330 C 740 60, 860 400, 960 190 S 1110 60, 1160 150" fill="none"
+            stroke="url(#ink)" stroke-width="5" stroke-linecap="round"/>
+      <!-- Control handles. -->
+      <g class="pop" stroke="#c7d2fe" stroke-width="1.5" fill="#0b1026">
+        <path d="M640 330 L740 60 M960 190 L860 400 M960 190 L1060 -20 M1160 150 L1110 60" stroke-dasharray="4 5" opacity="0.7" fill="none"/>
+        <circle cx="740" cy="60" r="5"/>
+        <circle cx="860" cy="400" r="5"/>
+        <circle cx="1110" cy="60" r="5"/>
+        <rect x="633" y="323" width="14" height="14" rx="2" fill="#22d3ee" stroke="#fff"/>
+        <rect x="953" y="183" width="14" height="14" rx="2" fill="#818cf8" stroke="#fff"/>
+        <rect x="1153" y="143" width="14" height="14" rx="2" fill="#f472b6" stroke="#fff"/>
+      </g>
+    </g>
+
+    <g class="float b">
+      <!-- A rotating star polygon. -->
+      <g class="spin">
+        <path d="M1040 262 l14 34 37 3 -28 24 9 36 -32 -19 -32 19 9 -36 -28 -24 37 -3z" fill="url(#ink2)" opacity="0.92"/>
+      </g>
+      <!-- Overlapping translucent shapes: blending and antialiasing. -->
+      <circle cx="790" cy="300" r="46" fill="#22d3ee" opacity="0.55"/>
+      <circle cx="838" cy="318" r="46" fill="#f472b6" opacity="0.55"/>
+      <circle cx="812" cy="270" r="46" fill="#818cf8" opacity="0.55"/>
+      <!-- An outlined glyph-like arc with nodes. -->
+      <path class="draw b" pathLength="1" d="M905 110 a52 52 0 1 1 60 51" fill="none" stroke="#fbbf24" stroke-width="3"
+            stroke-linecap="round"/>
+      <circle cx="905" cy="110" r="4" fill="#fbbf24"/>
+      <circle cx="965" cy="161" r="4" fill="#fbbf24"/>
+    </g>
+
+    <!-- Text. -->
+    <g class="t">
+      <g transform="translate(64 78)">
+        <rect width="212" height="30" rx="15" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.22"/>
+        <circle cx="18" cy="15" r="4.5" fill="#34d399"/>
+        <text x="32" y="20" font-size="13.5" fill="#dbe4ff" letter-spacing="0.6">100% MANAGED .NET · MIT</text>
+      </g>
+
+      <text x="62" y="186" font-size="74" font-weight="700" fill="url(#title)" letter-spacing="-1.5">SystemDrawing<tspan fill="#22d3ee">-NT</tspan></text>
+
+      <text x="64" y="236" font-size="25" fill="#e2e8ff">The System.Drawing API, rewritten from scratch.</text>
+      <text x="64" y="270" font-size="20" fill="#a5b0d9">No GDI+. No libgdiplus. No native code.</text>
+
+      <g class="m" font-size="14" fill="#dbe4ff">
+        <g transform="translate(64 316)">
+          <rect width="92" height="34" rx="8" fill="#ffffff" fill-opacity="0.07" stroke="#22d3ee" stroke-opacity="0.55"/>
+          <text x="46" y="22" text-anchor="middle">Windows</text>
+        </g>
+        <g transform="translate(166 316)">
+          <rect width="72" height="34" rx="8" fill="#ffffff" fill-opacity="0.07" stroke="#4fb5f5" stroke-opacity="0.55"/>
+          <text x="36" y="22" text-anchor="middle">Linux</text>
+        </g>
+        <g transform="translate(248 316)">
+          <rect width="72" height="34" rx="8" fill="#ffffff" fill-opacity="0.07" stroke="#818cf8" stroke-opacity="0.55"/>
+          <text x="36" y="22" text-anchor="middle">macOS</text>
+        </g>
+        <g transform="translate(330 316)">
+          <rect width="90" height="34" rx="8" fill="#ffffff" fill-opacity="0.07" stroke="#a78bfa" stroke-opacity="0.55"/>
+          <text x="45" y="22" text-anchor="middle">Android</text>
+        </g>
+        <g transform="translate(430 316)">
+          <rect width="56" height="34" rx="8" fill="#ffffff" fill-opacity="0.07" stroke="#d27fe0" stroke-opacity="0.55"/>
+          <text x="28" y="22" text-anchor="middle">iOS</text>
+        </g>
+        <g transform="translate(496 316)">
+          <rect width="64" height="34" rx="8" fill="#ffffff" fill-opacity="0.07" stroke="#f472b6" stroke-opacity="0.55"/>
+          <text x="32" y="22" text-anchor="middle">WASM</text>
+        </g>
+      </g>
+    </g>
+
+    <rect x="0.5" y="0.5" width="1199" height="419" rx="21.5" fill="none" stroke="#ffffff" stroke-opacity="0.14"/>
+  </g>
+</svg>

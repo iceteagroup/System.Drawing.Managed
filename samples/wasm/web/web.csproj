@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!--
+    The scenarios in the browser. dotnet publish: the interpreter; dotnet publish -p:RunAOTCompilation=true: compiled
+    ahead of time to WebAssembly (needs the wasm-tools workload).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WasmEnableSIMD>true</WasmEnableSIMD>
+  </PropertyGroup>
+  <ItemGroup>
+    <StaticWebAssetFingerprintPattern Include="JS" Pattern="*.js" Expression="#[.{fingerprint}]!" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../System.Drawing.Managed.csproj" />
+    <Compile Include="../shared/Scenarios.cs" />
+    <EmbeddedResource Include="../../svg/2-mandala.svg;../../svg/3-dashboard.svg;../../svg/4-stress.svg" LogicalName="%(Filename)%(Extension)" />
+    <!-- One thread, like the browser, so that native and WebAssembly are compared on equal terms. -->
+    <RuntimeHostConfigurationOption Include="System.Drawing.Managed.DisableParallelRendering" Value="true" />
+  </ItemGroup>
+</Project>

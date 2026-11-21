@@ -1,0 +1,3 @@
+<Project>
+  <!-- Stops the import of the repository's Directory.Build.props: the probe is self-contained. -->
+</Project>

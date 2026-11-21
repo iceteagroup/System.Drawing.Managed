@@ -1,0 +1,134 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <ImplicitUsings>true</ImplicitUsings>
+    <NoWarn>CS8632</NoWarn>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>itg-public.snk</AssemblyOriginatorKeyFile>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <RootNamespace>System.Drawing</RootNamespace>
+    <GenerateDocumentationFile>True</GenerateDocumentationFile>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <CodeAnalysisRuleSet>System.Drawing.Managed.ruleset</CodeAnalysisRuleSet>
+    <FileVersion>4.2.0.0</FileVersion>
+  </PropertyGroup>
+  <PropertyGroup>
+    <Version>4.0.0-preview.2</Version>
+    <Title>System.Drawing.Managed</Title>
+    <Authors>Ice Tea Group LLC</Authors>
+    <PackageProjectUrl>https://system-drawing.org</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/iceteagroup/system.drawing.managed</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageId>SystemDrawing-NT</PackageId>
+  </PropertyGroup>
+  <ItemGroup>
+    <!--Side folders (engine and SVG renderer tests, tools, samples, docs and the package's MSBuild files) are not part of the library.-->
+    <Compile Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
+    <None Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
+    <EmbeddedResource Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
+    <Content Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <!--The managed engine (NET/) runs on .NET Framework too: System.Drawing is referenced through an alias for its
+        structs (Point, Rectangle, Color, ...), which WinForms shares, and for the casts to and from its Image, Font and Icon.-->
+    <Reference Include="System.Drawing" Aliases="sdc" />
+    <!--.NET Framework runs on Windows: no CUPS printing.-->
+    <Compile Remove="NET/System/Drawing/Printing/Native/Cups*.cs" />
+    <!--HttpClient for SvgResolvers.Http (framework assembly, not a package).-->
+    <Reference Include="System.Net.Http" />
+    <!--Include .NET Framework specific packages-->
+    <!--TODO: Inline or make our own files for Polyfill to remove dependency.-->
+    <PackageReference Include="Polyfill" Version="3.0.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="System.Buffers" Version="4.6.1" />
+    <PackageReference Include="System.Memory" Version="4.6.3" />
+    <PackageReference Include="Microsoft.Bcl.HashCode" Version="6.0.0" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' != 'net48'">
+    <DrawingVersion>$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '\d+\.\d+'))</DrawingVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net48'">
+    <!--What .NET Framework lacks (Polyfills/) is part of .NET.-->
+    <Compile Remove="Polyfills/**" />
+    <None Include="Polyfills/**" />
+    <!--System.Drawing.Common through an alias, for the casts to and from its Image, Font and Icon and for device
+        contexts, icon handles and the screen on Windows. Private: it does not flow to the applications that use SDM.
+        Windows Forms and WPF applications get it from the Windows Desktop framework, others reference the package
+        when they need it (SystemDrawingCommon.Require names it when it is missing).-->
+    <PackageReference Include="System.Drawing.Common" Version="$(DrawingVersion).0" Aliases="sdc" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--SVG renderer: user agent style sheet.-->
+    <EmbeddedResource Include="Shared/System/Drawing/Svg/Resources/**/*.css" LogicalName="System.Drawing.Svg.Resources.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="README.md" />
+    <None Remove="Resources\LiberationSans-*.ttf" />
+    <None Remove="Resources\LICENSE-LiberationFonts.txt" />
+    <None Remove="Resources\LICENSE-Unicode-ICU-dictionaries.txt" />
+    <None Remove="stylecop.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="stylecop.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="README.md">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </Content>
+  </ItemGroup>
+  <!--The fallback fonts of the managed engine (InstalledFonts): Liberation Sans, metric compatible with Arial, under the
+      SIL Open Font License 1.1 (Resources/LICENSE-LiberationFonts.txt, packed next to the README).-->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\LiberationSans-*.ttf" LogicalName="System.Drawing.Resources.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!--The word lists of the dictionary-based line breaking of Thai, Lao, Khmer and Myanmar (tools/Engine/Dictionaries),
+      generated from the ICU dictionary sources under the Unicode License v3 (Resources/LICENSE-Unicode-ICU-dictionaries.txt,
+      packed next to the README).-->
+  <ItemGroup>
+    <EmbeddedResource Include="NET\System\Drawing\Engine\Text\Unicode\Dictionaries\*.bin" LogicalName="System.Drawing.Engine.Text.Unicode.Dictionaries.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Resources\LICENSE-Unicode-ICU-dictionaries.txt">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Resources\LICENSE-LiberationFonts.txt">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </Content>
+  </ItemGroup>
+  <!--SDM's own icon artwork for Icon, SystemIcons and GetStockIcon (tools/IconArt).-->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\Icons\*.ico" LogicalName="System.Drawing.Resources.Icons.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Resources\Icons\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="StyleCop.Analyzers" Version="1.2.0-beta.556">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Update="Resources\SR.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>SR.resx</DependentUpon>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Update="Resources\SR.resx">
+      <Generator>ResXFileCodeGenerator</Generator>
+      <LastGenOutput>SR.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>

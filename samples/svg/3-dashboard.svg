@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="600" viewBox="0 0 800 600">
+<style>
+  .card { fill: #ffffff; stroke: #e3e8ef; stroke-width: 1; }
+  .title { font: bold 15px "DejaVu Sans", sans-serif; fill: #1f2d3d; }
+  .muted { font: 11px "DejaVu Sans", sans-serif; fill: #8492a6; }
+  .kpi { font: bold 28px "DejaVu Sans", sans-serif; fill: #1f2d3d; }
+  .up { fill: #13ce66; } .down { fill: #ff4949; }
+  .grid line { stroke: #eef1f6; stroke-width: 1; }
+  .axis text { font: 10px "DejaVu Sans", sans-serif; fill: #8492a6; text-anchor: middle; }
+  .bars rect:nth-child(odd) { fill: #20a0ff; }
+  .bars rect:nth-child(even) { fill: #7fc6ff; }
+  rect[data-hl="1"] { fill: #f7ba2a !important; }
+  #legend > g:hover text { text-decoration: underline; }
+  .icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<defs>
+  <filter id="shadow" x="-10%" y="-10%" width="130%" height="140%">
+    <feOffset in="SourceAlpha" dx="0" dy="3" result="o"/><feGaussianBlur in="o" stdDeviation="4" result="b"/>
+    <feColorMatrix in="b" type="matrix" values="0 0 0 0 0.12  0 0 0 0 0.18  0 0 0 0 0.3  0 0 0 0.25 0" result="s"/>
+    <feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7e57c2" stop-opacity="0.45"/><stop offset="1" stop-color="#7e57c2" stop-opacity="0"/></linearGradient>
+  <linearGradient id="hdr" x1="0" x2="1"><stop offset="0" stop-color="#2b5876"/><stop offset="1" stop-color="#4e4376"/></linearGradient>
+  <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fde2e2"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ff4949" stroke-width="2"/></pattern>
+  <clipPath id="chartClip"><rect x="40" y="250" width="440" height="160"/></clipPath>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle class="icon" cx="12" cy="8" r="4"/><path class="icon" d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><path class="icon" d="M3 3h2l3 12h11l2-8H6"/><circle class="icon" cx="9" cy="20" r="1.5"/><circle class="icon" cx="18" cy="20" r="1.5"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor"/></symbol>
+</defs>
+<rect width="800" height="600" fill="#f5f7fa"/>
+<rect width="800" height="64" fill="url(#hdr)"/>
+<text x="24" y="40" style="font: bold 22px 'DejaVu Sans', sans-serif; fill: white">Analytics <tspan font-weight="normal" fill-opacity="0.7">/ Q3 overview</tspan></text>
+<g transform="translate(700 20)"><circle cx="12" cy="12" r="16" fill="#ffffff" fill-opacity="0.15"/><use xlink:href="#i-user" width="24" height="24" color="white"/></g>
+
+<g filter="url(#shadow)" transform="translate(24 84)"><rect class="card" width="240" height="120" rx="10"/><rect width="6" height="120" rx="3" fill="#f7ba2a"/><text class="muted" x="22" y="30">REVENUE</text><text class="kpi" x="22" y="70">$48.2k</text><text x="22" y="98" class="up" style="font: 12px DejaVu Sans">▲ +12.4% <tspan class="muted">vs last month</tspan></text><circle cx="200" cy="40" r="22" fill="#f7ba2a" fill-opacity="0.15"/><use xlink:href="#i-bolt" x="188" y="28" width="24" height="24" style="color:#f7ba2a"/></g>
+<g filter="url(#shadow)" transform="translate(280 84)"><rect class="card" width="240" height="120" rx="10"/><rect width="6" height="120" rx="3" fill="#20a0ff"/><text class="muted" x="22" y="30">ORDERS</text><text class="kpi" x="22" y="70">1,284</text><text x="22" y="98" class="up" style="font: 12px DejaVu Sans">▲ +3.1% <tspan class="muted">vs last month</tspan></text><circle cx="200" cy="40" r="22" fill="#20a0ff" fill-opacity="0.15"/><use xlink:href="#i-cart" x="188" y="28" width="24" height="24" style="color:#20a0ff"/></g>
+<g filter="url(#shadow)" transform="translate(536 84)"><rect class="card" width="240" height="120" rx="10"/><rect width="6" height="120" rx="3" fill="#7e57c2"/><text class="muted" x="22" y="30">VISITORS</text><text class="kpi" x="22" y="70">32,910</text><text x="22" y="98" class="down" style="font: 12px DejaVu Sans">▼ −4.7% <tspan class="muted">vs last month</tspan></text><circle cx="200" cy="40" r="22" fill="#7e57c2" fill-opacity="0.15"/><use xlink:href="#i-user" x="188" y="28" width="24" height="24" style="color:#7e57c2"/></g>
+<g filter="url(#shadow)"><rect class="card" x="24" y="224" width="480" height="220" rx="10"/></g>
+<text class="title" x="44" y="246">Traffic <tspan class="muted" dx="6">last 30 days</tspan></text>
+<g class="grid"><line x1="40" x2="480" y1="250" y2="250"/><line x1="40" x2="480" y1="290" y2="290"/><line x1="40" x2="480" y1="330" y2="330"/><line x1="40" x2="480" y1="370" y2="370"/><line x1="40" x2="480" y1="410" y2="410"/></g>
+<g clip-path="url(#chartClip)"><path d="M40.0 331.4 C47.3 331.4 47.3 314.3 54.7 314.3 C62.0 314.3 62.0 290.3 69.3 290.3 C76.7 290.3 76.7 292.4 84.0 292.4 C91.3 292.4 91.3 281.7 98.7 281.7 C106.0 281.7 106.0 272.4 113.3 272.4 C120.7 272.4 120.7 280.6 128.0 280.6 C135.3 280.6 135.3 269.9 142.7 269.9 C150.0 269.9 150.0 268.6 157.3 268.6 C164.7 268.6 164.7 268.8 172.0 268.8 C179.3 268.8 179.3 297.3 186.7 297.3 C194.0 297.3 194.0 300.3 201.3 300.3 C208.7 300.3 208.7 317.2 216.0 317.2 C223.3 317.2 223.3 306.6 230.7 306.6 C238.0 306.6 238.0 320.7 245.3 320.7 C252.7 320.7 252.7 349.8 260.0 349.8 C267.3 349.8 267.3 329.4 274.7 329.4 C282.0 329.4 282.0 335.3 289.3 335.3 C296.7 335.3 296.7 347.3 304.0 347.3 C311.3 347.3 311.3 348.0 318.7 348.0 C326.0 348.0 326.0 358.2 333.3 358.2 C340.7 358.2 340.7 356.0 348.0 356.0 C355.3 356.0 355.3 331.4 362.7 331.4 C370.0 331.4 370.0 334.1 377.3 334.1 C384.7 334.1 384.7 317.3 392.0 317.3 C399.3 317.3 399.3 301.9 406.7 301.9 C414.0 301.9 414.0 294.3 421.3 294.3 C428.7 294.3 428.7 268.1 436.0 268.1 C443.3 268.1 443.3 256.9 450.7 256.9 C458.0 256.9 458.0 235.1 465.3 235.1 C472.7 235.1 472.7 237.5 480.0 237.5 L480 410 L40 410 Z" fill="url(#area)"/><path d="M40.0 331.4 C47.3 331.4 47.3 314.3 54.7 314.3 C62.0 314.3 62.0 290.3 69.3 290.3 C76.7 290.3 76.7 292.4 84.0 292.4 C91.3 292.4 91.3 281.7 98.7 281.7 C106.0 281.7 106.0 272.4 113.3 272.4 C120.7 272.4 120.7 280.6 128.0 280.6 C135.3 280.6 135.3 269.9 142.7 269.9 C150.0 269.9 150.0 268.6 157.3 268.6 C164.7 268.6 164.7 268.8 172.0 268.8 C179.3 268.8 179.3 297.3 186.7 297.3 C194.0 297.3 194.0 300.3 201.3 300.3 C208.7 300.3 208.7 317.2 216.0 317.2 C223.3 317.2 223.3 306.6 230.7 306.6 C238.0 306.6 238.0 320.7 245.3 320.7 C252.7 320.7 252.7 349.8 260.0 349.8 C267.3 349.8 267.3 329.4 274.7 329.4 C282.0 329.4 282.0 335.3 289.3 335.3 C296.7 335.3 296.7 347.3 304.0 347.3 C311.3 347.3 311.3 348.0 318.7 348.0 C326.0 348.0 326.0 358.2 333.3 358.2 C340.7 358.2 340.7 356.0 348.0 356.0 C355.3 356.0 355.3 331.4 362.7 331.4 C370.0 331.4 370.0 334.1 377.3 334.1 C384.7 334.1 384.7 317.3 392.0 317.3 C399.3 317.3 399.3 301.9 406.7 301.9 C414.0 301.9 414.0 294.3 421.3 294.3 C428.7 294.3 428.7 268.1 436.0 268.1 C443.3 268.1 443.3 256.9 450.7 256.9 C458.0 256.9 458.0 235.1 465.3 235.1 C472.7 235.1 472.7 237.5 480.0 237.5" fill="none" stroke="#7e57c2" stroke-width="2.5" stroke-linejoin="round"/></g>
+<circle cx="40.0" cy="331.4" r="4" fill="white" stroke="#7e57c2" stroke-width="2"/>
+<circle cx="113.3" cy="272.4" r="4" fill="white" stroke="#7e57c2" stroke-width="2"/>
+<circle cx="186.7" cy="297.3" r="4" fill="white" stroke="#7e57c2" stroke-width="2"/>
+<circle cx="260.0" cy="349.8" r="4" fill="white" stroke="#7e57c2" stroke-width="2"/>
+<circle cx="333.3" cy="358.2" r="4" fill="white" stroke="#7e57c2" stroke-width="2"/>
+<circle cx="406.7" cy="301.9" r="4" fill="white" stroke="#7e57c2" stroke-width="2"/>
+<circle cx="480.0" cy="237.5" r="4" fill="white" stroke="#7e57c2" stroke-width="2"/>
+<g class="axis"><text x="40.0" y="428">1</text><text x="113.3" y="428">6</text><text x="186.7" y="428">11</text><text x="260.0" y="428">16</text><text x="333.3" y="428">21</text><text x="406.7" y="428">26</text><text x="480.0" y="428">31</text></g>
+<g filter="url(#shadow)"><rect class="card" x="520" y="224" width="256" height="220" rx="10"/></g>
+<text class="title" x="540" y="246">Channels</text>
+<path d="M610.00 270.00 A70 70 0 0 1 643.72 401.34 L630.23 376.80 A42 42 0 0 0 610.00 298.00 Z" fill="#20a0ff" stroke="white" stroke-width="2"/>
+<path d="M643.72 401.34 A70 70 0 0 1 544.92 365.77 L570.95 355.46 A42 42 0 0 0 630.23 376.80 Z" fill="#13ce66" stroke="white" stroke-width="2"/>
+<path d="M544.92 365.77 A70 70 0 0 1 558.97 292.08 L579.38 311.25 A42 42 0 0 0 570.95 355.46 Z" fill="#f7ba2a" stroke="white" stroke-width="2"/>
+<path d="M558.97 292.08 A70 70 0 0 1 610.00 270.00 L610.00 298.00 A42 42 0 0 0 579.38 311.25 Z" fill="url(#hatch)" stroke="white" stroke-width="2"/>
+<text x="610" y="346" text-anchor="middle" class="kpi" style="font-size:18px">68%</text>
+<g id="legend"><g transform="translate(700 300)"><rect width="12" height="12" rx="2" fill="#20a0ff"/><text class="muted" x="18" y="10">Direct 42%</text></g><g transform="translate(700 322)"><rect width="12" height="12" rx="2" fill="#13ce66"/><text class="muted" x="18" y="10">Search 27%</text></g><g transform="translate(700 344)"><rect width="12" height="12" rx="2" fill="#f7ba2a"/><text class="muted" x="18" y="10">Social 18%</text></g><g transform="translate(700 366)"><rect width="12" height="12" rx="2" fill="url(#hatch)"/><text class="muted" x="18" y="10">Other 13%</text></g></g>
+<g filter="url(#shadow)"><rect class="card" x="24" y="464" width="752" height="120" rx="10"/></g>
+<text class="title" x="44" y="488">Hourly orders</text>
+<g class="bars">
+<rect x="60" y="543.6" width="20" height="26.4" rx="3"/>
+<rect x="89" y="528.1" width="20" height="41.9" rx="3"/>
+<rect x="118" y="510.9" width="20" height="59.1" rx="3"/>
+<rect x="147" y="500.1" width="20" height="69.9" rx="3"/>
+<rect x="176" y="492.6" width="20" height="77.4" rx="3"/>
+<rect x="205" y="480.6" width="20" height="89.4" rx="3"/>
+<rect x="234" y="480.7" width="20" height="89.3" rx="3"/>
+<rect x="263" y="487.0" width="20" height="83.0" rx="3"/>
+<rect x="292" y="497.6" width="20" height="72.4" rx="3"/>
+<rect x="321" y="514.5" width="20" height="55.5" rx="3"/>
+<rect x="350" y="530.9" width="20" height="39.1" rx="3"/>
+<rect x="379" y="547.0" width="20" height="23.0" rx="3"/>
+<rect x="408" y="532.3" width="20" height="37.7" rx="3"/>
+<rect x="437" y="509.8" width="20" height="60.2" rx="3"/>
+<rect x="466" y="500.6" width="20" height="69.4" rx="3" data-hl="1"/>
+<rect x="495" y="486.9" width="20" height="83.1" rx="3"/>
+<rect x="524" y="486.7" width="20" height="83.3" rx="3"/>
+<rect x="553" y="481.0" width="20" height="89.0" rx="3"/>
+<rect x="582" y="487.0" width="20" height="83.0" rx="3"/>
+<rect x="611" y="504.7" width="20" height="65.3" rx="3"/>
+<rect x="640" y="515.6" width="20" height="54.4" rx="3"/>
+<rect x="669" y="524.1" width="20" height="45.9" rx="3"/>
+<rect x="698" y="545.1" width="20" height="24.9" rx="3"/>
+<rect x="727" y="523.1" width="20" height="46.9" rx="3"/>
+</g>
+<text x="466" y="478" text-anchor="middle" style="font: bold 11px DejaVu Sans; fill: #f7ba2a">peak</text>
+</svg>

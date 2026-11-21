@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    (b) A .NET Framework Windows Forms application: System.Drawing.dll gets the alias sdc, plain System.Drawing names
+    bind to SDM, and the structs (Point, Size, Color, ...) come back through the package's global using aliases
+    (C# 10 or later). SDM also has the alias sdm here, only for the compile-time assertions (Exactly.Is).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="global,sdm" />
+    <Compile Include="../Shared/*.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    (i) System.Drawing.Common referenced directly with Aliases="global" and SDM with Aliases="sdm": the package target
+    leaves both as set, System.Drawing.Common keeps the plain names.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="sdm" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.0" Aliases="global" />
+    <Compile Include="../Shared/*.cs" />
+  </ItemGroup>
+</Project>
