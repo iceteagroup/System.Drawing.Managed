@@ -6,9 +6,19 @@ namespace System.Drawing.Engine.Text.OpenType;
 /// The installed fonts, indexed lazily on first use from <see cref="FontDirectories.GetSystemDirectories"/> and, on
 /// Windows, <see cref="WindowsFontSources.GetFontFiles"/>. Files that fail to parse are skipped.
 /// </summary>
+/// <remarks>
+/// A host can supply the index instead (<see cref="SetIndexFactory"/>), for example from a persistent cache, and the
+/// directories (<see cref="FontDirectories.SetSystemDirectories"/>).
+/// </remarks>
 internal static class SystemFonts
 {
-	private static Lazy<FontCollectionIndex> index = new(BuildSystem, LazyThreadSafetyMode.ExecutionAndPublication);
+	private static readonly object Sync = new();
+
+	// The factory a host set (SetIndexFactory), or null for BuildInstalled.
+	private static Func<FontCollectionIndex>? factory;
+
+	// Hosts that predate SetIndexFactory replace this field by reflection: keep its name and type.
+	private static Lazy<FontCollectionIndex> index = new(BuildInstalled, LazyThreadSafetyMode.ExecutionAndPublication);
 
 	/// <summary>Gets the index of the installed fonts (built on first access).</summary>
 	public static FontCollectionIndex Index => index.Value;
@@ -47,9 +57,45 @@ internal static class SystemFonts
 		return result;
 	}
 
-	/// <summary>Drops the index so that the next access rescans the font directories.</summary>
+	/// <summary>
+	/// Drops the index so that the next access builds it again (rescans the font directories, or calls the factory of
+	/// <see cref="SetIndexFactory"/>).
+	/// </summary>
 	public static void Reset()
-		=> index = new Lazy<FontCollectionIndex>(BuildSystem, LazyThreadSafetyMode.ExecutionAndPublication);
+	{
+		lock (Sync)
+		{
+			index = NewIndex();
+		}
+	}
 
-	private static FontCollectionIndex BuildSystem() => Build(FontDirectories.GetSystemDirectories(), WindowsFontSources.GetFontFiles());
+	/// <summary>
+	/// Sets the function that builds the index of the installed fonts, for a host that has it already (a persistent
+	/// cache, its own font discovery); <see langword="null"/> restores <see cref="BuildInstalled"/>.
+	/// </summary>
+	/// <param name="indexFactory">The function, called once, on the first use of the installed fonts.</param>
+	/// <exception cref="InvalidOperationException">The index is built already: call <see cref="Reset"/> first.</exception>
+	public static void SetIndexFactory(Func<FontCollectionIndex>? indexFactory)
+	{
+		lock (Sync)
+		{
+			if (index.IsValueCreated)
+			{
+				throw new InvalidOperationException("The index of the installed fonts is built already: set its factory before the first use of the installed fonts, or call Reset first.");
+			}
+
+			factory = indexFactory;
+			index = NewIndex();
+		}
+	}
+
+	/// <summary>
+	/// Builds the index of the installed fonts as SDM does without a factory: the files below
+	/// <see cref="FontDirectories.GetSystemDirectories"/> and, on Windows, those of <see cref="WindowsFontSources.GetFontFiles"/>.
+	/// </summary>
+	/// <returns>The index.</returns>
+	public static FontCollectionIndex BuildInstalled() => Build(FontDirectories.GetSystemDirectories(), WindowsFontSources.GetFontFiles());
+
+	private static Lazy<FontCollectionIndex> NewIndex()
+		=> new(factory ?? BuildInstalled, LazyThreadSafetyMode.ExecutionAndPublication);
 }

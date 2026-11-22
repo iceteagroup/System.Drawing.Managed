@@ -46,6 +46,8 @@ internal sealed class OpenTypeFace
 	private bool hintingLoaded;
 	private BitmapStrikes? bitmaps;
 	private bool bitmapsLoaded;
+	private ColorLayerTable? colorLayers;
+	private bool colorLayersLoaded;
 
 	/// <summary>Initializes a new instance of the <see cref="OpenTypeFace"/> class.</summary>
 	/// <remarks>Parses the face whose table directory starts at <paramref name="directoryOffset"/>.</remarks>
@@ -110,14 +112,27 @@ internal sealed class OpenTypeFace
 		this.GlyphCount = glyphs;
 		this.HasColorGlyphs = this.Directory.Contains(Tags.Cbdt) || this.Directory.Contains(Tags.Sbix)
 			|| this.Directory.Contains(Tags.Colr) || this.Directory.Contains(Tags.SvgTable);
-		if (design is not null && this.Fvar is { Axes.Count: > 0 } fvar && this.OutlineFormat == OutlineFormat.TrueType)
+		if (design is not null && this.Fvar is { Axes.Count: > 0 } fvar && this.OutlineFormat is OutlineFormat.TrueType or OutlineFormat.Cff2)
 		{
 			AvarTable? avar = this.TryParse(Tags.Avar, AvarTable.Parse);
 			FontVariation variation = FontVariation.Create(fvar, avar, design);
 			if (!variation.IsDefault)
 			{
 				this.Variation = variation;
-				this.gvar = this.Directory.Contains(Tags.Gvar) ? this.TryParse(Tags.Gvar, d => GvarTable.Parse(d.ToArray())) : null;
+				if (this.OutlineFormat == OutlineFormat.Cff2)
+				{
+					// CFF2 has no phantom points: the advances vary with HVAR only (OpenType HVAR).
+					try
+					{
+						this.Cff.SetVariation(variation);
+					}
+					catch (InvalidDataException)
+					{
+						// A malformed VariationStore: the outlines of the default instance.
+					}
+				}
+
+				this.gvar = this.OutlineFormat == OutlineFormat.TrueType && this.Directory.Contains(Tags.Gvar) ? this.TryParse(Tags.Gvar, d => GvarTable.Parse(d.ToArray())) : null;
 				this.hvar = this.Directory.Contains(Tags.Hvar) ? this.TryParse(Tags.Hvar, d => HvarTable.Parse(d.ToArray())) : null;
 				MvarTable? mvar = this.Directory.Contains(Tags.Mvar) ? this.TryParse(Tags.Mvar, d => MvarTable.Parse(d.ToArray())) : null;
 				if (mvar is not null)
@@ -346,6 +361,27 @@ internal sealed class OpenTypeFace
 			}
 
 			return this.bitmaps;
+		}
+	}
+
+	/// <summary>
+	/// Gets the layered color glyphs (<c>COLR</c> version 0 records with the first <c>CPAL</c> palette), or null when
+	/// the face has none (malformed tables are ignored).
+	/// </summary>
+	public ColorLayerTable? ColorLayers
+	{
+		get
+		{
+			if (!Volatile.Read(ref this.colorLayersLoaded))
+			{
+				ReadOnlySpan<byte> cpal = this.Directory.TryGet(Tags.Cpal, out TableRecord p) ? new ReadOnlySpan<byte>(this.file, p.Offset, p.Length) : default;
+				this.colorLayers = this.Directory.TryGet(Tags.Colr, out TableRecord c)
+					? ColorLayerTable.Create(new ReadOnlySpan<byte>(this.file, c.Offset, c.Length), cpal, this.GlyphCount)
+					: null;
+				Volatile.Write(ref this.colorLayersLoaded, true);
+			}
+
+			return this.colorLayers;
 		}
 	}
 

@@ -51,6 +51,7 @@ internal sealed partial class TextGeometry
 		this.glyphs.Clear();
 		this.decorations.Clear();
 		this.colorGlyphs.Clear();
+		this.colorLayers.Clear();
 		this.colorClip = clip;
 		float tolerance = DeviceTolerance / deviceScale;
 		float em = layout.EmSize;
@@ -110,6 +111,32 @@ internal sealed partial class TextGeometry
 			}
 
 			float bold = face.SimulateBold ? SyntheticStyle.GetBoldOffset(em) * deviceScale : 0;
+			if (TryGetLayers(face, g.Glyph, out ReadOnlySpan<ColorLayer> layers))
+			{
+				// A layered color glyph: its layers as colored masks, else as colored contours.
+				if (Math.Abs(device.M31) < 1 << 24 && Math.Abs(device.M32) < 1 << 24)
+				{
+					long lx = (long)Math.Round(device.M31 * (double)Sub);
+					long ly = (long)Math.Round(device.M32 * (double)Sub);
+					var parameters = new MaskParameters(
+						device with { M31 = 0, M32 = 0 },
+						bold,
+						(byte)(((lx % Sub) + Sub) % Sub),
+						(byte)(((ly % Sub) + Sub) % Sub),
+						glyphMode,
+						hinting,
+						hinting != HintingMode.None ? pixelsPerEm : GlyphOutlineCache.GetSizeBucket(pixelsPerEm),
+						pixelsPerEm);
+					if (this.TryPlaceLayers(face, layers, parameters, (int)Math.Floor(lx / (double)Sub), (int)Math.Floor(ly / (double)Sub), new ClipEdges(clipLeft, clipTop, clipRight, clipBottom)))
+					{
+						continue;
+					}
+				}
+
+				this.AddLayerContours(face, layers, pixelsPerEm, hinting, transform, tolerance, em);
+				continue;
+			}
+
 			GlyphOutline? outline = null;
 			if (Math.Abs(device.M31) < 1 << 24 && Math.Abs(device.M32) < 1 << 24)
 			{
@@ -190,6 +217,7 @@ internal sealed partial class TextGeometry
 		{
 			ClipInPlace(this.glyphs, this.scratch, k);
 			ClipInPlace(this.decorations, this.scratch, k);
+			this.ClipColorLayers(k);
 		}
 	}
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packs Managed-System-Drawing.NuSpec (SDM must be built in Release first: dotnet build -c Release at the repository
+# Packs System.Drawing.Managed.nuspec (SDM must be built in Release first: dotnet build -c Release at the repository
 # root) and builds every scenario against the package, the way consumers get its build/buildTransitive targets.
 # Usage: tests/System.Drawing.Package.Tests/build.sh [--clean]   (--clean removes artifacts/ at the end)
 set -u

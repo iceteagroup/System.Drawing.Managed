@@ -3,9 +3,9 @@
   <metadata>
     <id>SystemDrawing-NT</id>
     <title>SystemDrawing-NT</title>
-    <tags>System.Drawing SystemDrawing Graphics Bitmap Imaging SVG WMF EMF GDI+ Linux macOS Cross-platform Managed</tags>
+    <tags>System.Drawing SystemDrawing Graphics Bitmap Imaging SVG WMF EMF GDI+ Linux macOS WebAssembly WASM Cross-platform Managed</tags>
     <copyright>Copyright (c) Ice Tea Group LLC</copyright>
-    <authors>Ice Tea Group LLC</authors>
+    <authors>Gianluca Pivato, Ice Tea Group</authors>
     <owners>IceTeaGroup</owners>
     <version>$version$</version>
     <projectUrl>https://system-drawing.org</projectUrl>
@@ -13,16 +13,18 @@
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <readme>README.md</readme>
     <repository type="git" url="https://github.com/iceteagroup/system.drawing.managed" />
-    <icon>images/wisej.png</icon>
+    <icon>images/sdm-logo.png</icon>
     <description>
-        The System.Drawing API rewritten from scratch in managed .NET: runs on Windows, Linux, macOS, Android, iOS and
-        containers with no GDI+, libgdiplus or native library. The engine behind WinForms-NT, WPF-NT and Wisej.NET.
+        The System.Drawing API rewritten from scratch in managed .NET: runs on Windows, Linux, macOS, Android, iOS,
+        in containers and in the browser (WebAssembly), with no GDI+, libgdiplus or native library. The foundation of
+        WinForms-NT and WPF-NT, and used by Wisej.NET.
         Clean room, faster than GDI+ and SkiaSharp in most workloads, thread-safe, with built-in
         SVG, WMF/EMF and all common image formats.
         Bundled fallback fonts: Liberation Sans (SIL Open Font License 1.1), metric compatible with Arial.
     </description>
     <summary>
-        The System.Drawing API rewritten from scratch in managed .NET: no GDI+, no native code, runs everywhere.
+        The System.Drawing API rewritten from scratch in managed .NET: no GDI+, no native code, runs everywhere,
+        WebAssembly included.
     </summary>
     <releaseNotes>
         See https://system-drawing.org for the release notes.
@@ -52,17 +54,21 @@
     </frameworkAssemblies>
   </metadata>
   <!--
-    The packaged assemblies contain only Ice Tea Group code: no third-party code is compiled for any target
-    framework (every target runs the managed engine). The only third-party content is the embedded Liberation Sans
-    font files (SIL Open Font License 1.1, LICENSE-LiberationFonts.txt) and the word lists of the line breaking of
+    Every target runs the managed engine, which is Ice Tea Group code. Third-party material: source files of the
+    public API and most exception messages adapted from .NET's System.Drawing.Common and from Mono (MIT), and parts
+    of the XML documentation from Microsoft's .NET API reference (CC BY 4.0); see THIRD-PARTY-NOTICES.txt. Third-party
+    content: the embedded Liberation Sans font files (SIL Open Font License 1.1, LICENSE-LiberationFonts.txt) and the word lists of the line breaking of
     Thai, Lao, Khmer and Myanmar, derived from ICU's dictionary sources (Unicode License v3,
     LICENSE-Unicode-ICU-dictionaries.txt).
   -->
   <files>
-      <file src=".\wisej.png" target="images/" />
+      <file src=".\sdm-logo.png" target="images/" />
 
       <!-- The license of the library (MIT, the license expression above), as a file in the package too. -->
       <file src=".\LICENSE.txt" target="" />
+
+      <!-- The notices of the third-party material in the assemblies and their XML documentation. -->
+      <file src=".\THIRD-PARTY-NOTICES.txt" target="" />
 
       <!--
         The license of the Liberation Sans fonts embedded in the assemblies (the fallback fonts of the managed engine).

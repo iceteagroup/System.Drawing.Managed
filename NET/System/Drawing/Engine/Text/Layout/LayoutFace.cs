@@ -44,6 +44,15 @@ internal sealed class LayoutFace
 	/// <summary>Gets a value indicating whether italic is simulated.</summary>
 	public bool SimulateItalic { get; }
 
+	/// <summary>
+	/// Returns whether <paramref name="glyph"/> is a color glyph: a layered glyph (<c>COLR</c>) or a color bitmap
+	/// (<c>CBDT</c>, <c>sbix</c>). Hosts that place glyphs themselves draw such glyphs with
+	/// <see cref="ColorGlyphRenderer.Draw"/> instead of filling their outline.
+	/// </summary>
+	/// <param name="glyph">The glyph.</param>
+	/// <returns>True when it is.</returns>
+	public bool IsColorGlyph(int glyph) => ColorGlyphRenderer.IsColorGlyph(this, glyph);
+
 	/// <summary>Gets the GDI metrics of the face.</summary>
 	public GdiFontMetrics Metrics { get; }
 
@@ -89,11 +98,12 @@ internal sealed class LayoutFace
 
 	/// <summary>
 	/// Returns whether Chromium on Windows takes the face for a bitmap font at <paramref name="pixelsPerEm"/>: it has a
-	/// monochrome or grayscale strike (<c>EBLC</c>) of that size, square and of at least four glyphs (Skia's check),
-	/// and is not one of the families Blink never uses the embedded bitmaps of (Calibri and Courier New).
+	/// monochrome or grayscale strike (<c>EBLC</c>) of that size, square and of at least four glyphs,
+	/// and is not one of the families Chromium never uses the embedded bitmaps of (Calibri and Courier New).
 	/// </summary>
 	/// <param name="pixelsPerEm">The size in whole pixels per em.</param>
 	/// <returns>True when a strike of that size counts.</returns>
+	/// <remarks>Monochrome strikes only; color glyphs: <see cref="IsColorGlyph"/>.</remarks>
 	// Chromium parity (153, Windows Server 2025): Calibri and Courier New, which have strikes, measure fractional
 	// advances at every size (Courier New 12 px digits 72.016, not 70); Cambria at 19 px too, whose strike of that size
 	// holds a few glyphs only.

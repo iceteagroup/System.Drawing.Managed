@@ -2,6 +2,7 @@
 
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+// Modified by Ice Tea Group LLC. Modifications copyright (c) Ice Tea Group LLC.
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 
@@ -80,6 +81,12 @@ namespace System.Drawing.Imaging
 		/// Gets the WebP image format.
 		/// </summary>
 		public static ImageFormat Webp { get; } = new ImageFormat(new Guid("{b96b3cb7-0728-11d3-9d7b-0000f81ef32e}"));
+
+		/// <summary>
+		/// Gets the High Efficiency Image File Format (HEIF). SDM has no HEIF codec: images in this format cannot be
+		/// loaded or saved.
+		/// </summary>
+		public static ImageFormat Heif { get; } = new ImageFormat(new Guid("{b96b3cb6-0728-11d3-9d7b-0000f81ef32e}"));
 
 		/// <summary>
 		/// Gets the SVG (Scalable Vector Graphics) image format of <see cref="System.Drawing.Svg.SvgImage"/>, plain or gzip-compressed.
@@ -175,6 +182,11 @@ namespace System.Drawing.Imaging
 			if (this.Guid == Webp.Guid)
 			{
 				return "Webp";
+			}
+
+			if (this.Guid == Heif.Guid)
+			{
+				return "Heif";
 			}
 
 			if (this.Guid == Svg.Guid)

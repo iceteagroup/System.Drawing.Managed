@@ -175,6 +175,20 @@ public class CffTests
 	}
 
 	[Fact]
+	public void FontDictMatrixAppliesAloneWithoutATopDictMatrix()
+	{
+		// GNU Unifont: unitsPerEm 64, no Top DICT FontMatrix, the Font DICT's is [1/64 0 0 1/64 0 0]: glyphs are drawn at
+		// unit scale (a 10-unit line is 10 units), not 1000 times smaller (WPF NT, docs/sdm-issues/cid-font-matrix.md).
+		byte[] fontMatrix =
+		[
+			30, 0x0A, 0x01, 0x56, 0x25, 0xFF, 139, 139, 30, 0x0A, 0x01, 0x56, 0x25, 0xFF, 139, 139, 12, 7,
+		];
+		var glyphs = new[] { CharString.Parse("endchar"), CharString.Parse("0 0 rmoveto 10 0 rlineto endchar") };
+		byte[] cff = TestCffBuilder.Build(glyphs, fdLocalSubrs: [Array.Empty<byte[]>()], fdSelect: [0, 0, 0], fdDictSuffix: fontMatrix);
+		Assert.Equal("M0,0 L10,0 Z", Run(cff, 1, upem: 64));
+	}
+
+	[Fact]
 	public void Cff2BlendKeepsDefaultValues()
 	{
 		// Two regions: blend pops n * (k + 1) + 1 = 2 * 3 + 1 operands and leaves the two defaults.

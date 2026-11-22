@@ -32,7 +32,7 @@ namespace System.Drawing;
 /// </remarks>
 [Serializable]
 [TypeConverter(typeof(ImageConverter))]
-public class Image : MarshalByRefObject, IDisposable, ICloneable, ISerializable
+public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISerializable
 {
 	/// <summary>ImageFlagsColorSpaceRGB | ImageFlagsHasRealPixelSize | ImageFlagsReadOnly: the flags of every decoded image.</summary>
 	private const ImageFlags DecodedFlags = ImageFlags.ColorSpaceRgb | ImageFlags.HasRealPixelSize | ImageFlags.ReadOnly;
@@ -1558,7 +1558,9 @@ public class Image : MarshalByRefObject, IDisposable, ICloneable, ISerializable
 	{
 	}
 
-	private void Dispose(bool disposing)
+	/// <summary>Releases the resources of this <see cref="Image"/>.</summary>
+	/// <param name="disposing"><see langword="true"/> from <see cref="Dispose()"/>, <see langword="false"/> from the finalizer.</param>
+	protected virtual void Dispose(bool disposing)
 	{
 		if (!this.isDisposed)
 		{

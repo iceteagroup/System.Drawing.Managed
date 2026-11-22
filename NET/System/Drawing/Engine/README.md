@@ -1,7 +1,6 @@
 # System.Drawing.Engine (rewrite in progress)
 
-The clean-room engine that replaced the third-party imaging, drawing and font libraries SDM used to vendor. No
-third-party code is in the repository or compiled for any target framework (net48 proxies the Windows GDI+). Plan:
+The clean-room engine that replaced the third-party imaging, drawing and font libraries SDM used to vendor. Plan:
 `docs/rewrite/PLAN.md`; clean-room rules: `docs/rewrite/CLEAN-ROOM.md`.
 
 Everything here is `internal`, namespace `System.Drawing.Engine.*`, and is compiled both into the library (net8.0

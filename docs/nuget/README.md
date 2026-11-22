@@ -3,14 +3,14 @@
 ![SystemDrawing-NT: the System.Drawing API, fully managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/4.2/docs/nuget/images/banner.svg)
 
 **The `System.Drawing` API, rewritten from scratch in managed .NET.** It runs everywhere .NET runs: Windows,
-Linux, macOS, Android, iOS, containers and servers. There's no GDI+, libgdiplus or native library, and no
+Linux, macOS, Android, iOS, containers, servers and the browser (WebAssembly). There's no GDI+, libgdiplus or native library, and no
 `PlatformNotSupportedException`.
 
 It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](https://wpf-nt.org), and is used by
 [Wisej.NET](https://wisej.com).
 
 - **Clean room.** The engine was written from scratch and is checked against more than 1,300 real GDI+
-  reference images. It contains no third-party code.
+  reference images.
 - **Fast.** Usually several times faster than System.Drawing.Common (GDI+), and faster than SkiaSharp in most
   workloads. It scales across threads instead of serializing on a global lock.
 - **Server friendly.** Thread-safe across instances, with pooled buffers. Peak memory is on par with GDI+, and an
@@ -49,3 +49,5 @@ g.DrawImage(icon, new Rectangle(0, 0, 64, 64));
 
 Website: [system-drawing.org](https://system-drawing.org) · Source: [GitHub](https://github.com/iceteagroup/system.drawing.managed)
 · License: [MIT](https://github.com/iceteagroup/system.drawing.managed/blob/4.2/LICENSE.txt) (`LICENSE.txt` in the package)
+
+Created by Gianluca Pivato (Ice Tea Group), developed together with Claude (Anthropic's AI model). Copyright (c) Ice Tea Group LLC, MIT license.

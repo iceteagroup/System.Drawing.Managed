@@ -20,8 +20,8 @@ using SizeF = sdc::System.Drawing.SizeF;
 namespace System.Drawing.NetFx.Smoke;
 
 /// <summary>
-/// net48 smoke test: System.Drawing.Managed runs its managed engine on .NET Framework and compiles no third-party
-/// code. Checks compare with GDI+ itself (System.Drawing through the <c>sdc</c> alias) where it can.
+/// net48 smoke test: System.Drawing.Managed runs its managed engine on .NET Framework and compiles in no
+/// third-party library. Checks compare with GDI+ itself (System.Drawing through the <c>sdc</c> alias) where it can.
 /// </summary>
 internal static class Program
 {
@@ -355,7 +355,7 @@ internal static class Program
 	private static void OnlyOwnTypes()
 	{
 		// Every type is ours (System.*), compiler generated (no namespace) or a compiler attribute
-		// (Microsoft.CodeAnalysis): any other namespace means third-party code was compiled in.
+		// (Microsoft.CodeAnalysis): any other namespace means a third-party library was compiled in.
 		string[] names = typeof(Font).Assembly.GetTypes()
 			.Where(t => t.Namespace is { Length: > 0 } ns
 				&& ns != "System" && !ns.StartsWith("System.", StringComparison.Ordinal)

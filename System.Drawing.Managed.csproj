@@ -17,7 +17,7 @@
   <PropertyGroup>
     <Version>4.0.0-preview.2</Version>
     <Title>System.Drawing.Managed</Title>
-    <Authors>Ice Tea Group LLC</Authors>
+    <Authors>Gianluca Pivato, Ice Tea Group</Authors>
     <PackageProjectUrl>https://system-drawing.org</PackageProjectUrl>
     <RepositoryUrl>https://github.com/iceteagroup/system.drawing.managed</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

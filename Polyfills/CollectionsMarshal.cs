@@ -16,7 +16,7 @@ internal static class CollectionsMarshal
 
 	private static class Items<T>
 	{
-		// List<T>._items of the .NET Framework reference source.
+		// The private array of the .NET Framework's List<T> (the field is named _items).
 		public static readonly Func<List<T>, T[]> Get = Create();
 
 		private static Func<List<T>, T[]> Create()

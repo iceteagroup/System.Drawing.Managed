@@ -253,6 +253,68 @@ internal static class TestBitmapTables
 		return builder.Build();
 	}
 
+	/// <summary>
+	/// Returns a test font with a layered color glyph (COLR version 0, CPAL): glyph 1 (mapped from 'A') is an outlined
+	/// square from x 100 to 900 and y 0 to 700 whose layers are glyph 2, the left half (100 to 500) in the palette color
+	/// <paramref name="argb"/>, then glyph 3, the right half (500 to 900) in the text color (palette index 0xFFFF);
+	/// 'B' maps to glyph 4, an ordinary square of the same size. Units per em 1000, advances one em.
+	/// </summary>
+	public static byte[] ColorLayerFont(string family, uint argb = 0xFFFF0000)
+	{
+		var builder = new TestFontBuilder { FamilyName = family };
+		int baseGlyph = builder.AddGlyph(Rect(100, 900));
+		int left = builder.AddGlyph(Rect(100, 500));
+		int right = builder.AddGlyph(Rect(500, 900));
+		int plain = builder.AddGlyph(Rect(100, 900));
+		builder.CharMap['A'] = baseGlyph;
+		builder.CharMap['B'] = plain;
+		builder.ExtraTables["COLR"] = Colr([(baseGlyph, [(left, 0), (right, 0xFFFF)])]);
+		builder.ExtraTables["CPAL"] = Cpal([argb]);
+		return builder.Build();
+
+		static TtGlyph Rect(int x0, int x1)
+		{
+			var glyph = new TtGlyph { Advance = 1000 };
+			glyph.Contours.Add([new TtPoint(x0, 0), new TtPoint(x0, 700), new TtPoint(x1, 700), new TtPoint(x1, 0)]);
+			return glyph;
+		}
+	}
+
+	/// <summary>Builds a COLR version 0 table: base glyphs (sorted) with their layers (glyph, palette index).</summary>
+	public static byte[] Colr(IReadOnlyList<(int Glyph, (int Glyph, int Palette)[] Layers)> bases)
+	{
+		int layerCount = bases.Sum(b => b.Layers.Length);
+		var w = new BeWriter().U16(0).U16(bases.Count).U32(14).U32(14 + (6 * bases.Count)).U16(layerCount);
+		int first = 0;
+		foreach (var b in bases)
+		{
+			w.U16(b.Glyph).U16(first).U16(b.Layers.Length);
+			first += b.Layers.Length;
+		}
+
+		foreach (var b in bases)
+		{
+			foreach (var (glyph, palette) in b.Layers)
+			{
+				w.U16(glyph).U16(palette);
+			}
+		}
+
+		return w.ToArray();
+	}
+
+	/// <summary>Builds a CPAL version 0 table with one palette of straight ARGB colors.</summary>
+	public static byte[] Cpal(IReadOnlyList<uint> colors)
+	{
+		var w = new BeWriter().U16(0).U16(colors.Count).U16(1).U16(colors.Count).U32(14).U16(0);
+		foreach (uint c in colors)
+		{
+			w.U8((int)(c & 0xFF)).U8((int)((c >> 8) & 0xFF)).U8((int)((c >> 16) & 0xFF)).U8((int)(c >> 24));
+		}
+
+		return w.ToArray();
+	}
+
 	private static void PatchU16(BeWriter w, int offset, int value)
 		=> w.PatchU16(offset, value);
 

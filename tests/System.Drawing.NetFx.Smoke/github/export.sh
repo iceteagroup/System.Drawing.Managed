@@ -21,7 +21,7 @@ mkdir -p "$dest/netfx/lib"
 cp "$out"/*.dll "$dest/netfx/lib/"
 (cd "$out" && find . -name '*.resources.dll' -exec cp --parents {} "$dest/netfx/lib/" \;)
 {
-	echo "System.Drawing.Managed net48 (new SDM: NETFX proxy over GDI+, no third-party code)"
+	echo "System.Drawing.Managed net48 (new SDM: NETFX proxy over GDI+, no third-party library)"
 	echo "branch: $(git -C "$repo" rev-parse --abbrev-ref HEAD)"
 	echo "commit: $(git -C "$repo" rev-parse --short HEAD)$(git -C "$repo" diff --quiet HEAD -- . ':!tests' || echo ' + uncommitted changes')"
 	echo "build: dotnet build -c Release -f net48"

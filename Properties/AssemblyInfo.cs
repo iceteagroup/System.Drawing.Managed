@@ -1,21 +1,4 @@
-///////////////////////////////////////////////////////////////////////////////
-//
-// (C) 2024 ICE TEA GROUP LLC - ALL RIGHTS RESERVED
-//
-// 
-//
-// ALL INFORMATION CONTAINED HEREIN IS, AND REMAINS
-// THE PROPERTY OF ICE TEA GROUP LLC AND ITS SUPPLIERS, IF ANY.
-// THE INTELLECTUAL PROPERTY AND TECHNICAL CONCEPTS CONTAINED
-// HEREIN ARE PROPRIETARY TO ICE TEA GROUP LLC AND ITS SUPPLIERS
-// AND MAY BE COVERED BY U.S. AND FOREIGN PATENTS, PATENT IN PROCESS, AND
-// ARE PROTECTED BY TRADE SECRET OR COPYRIGHT LAW.
-//
-// DISSEMINATION OF THIS INFORMATION OR REPRODUCTION OF THIS MATERIAL
-// IS STRICTLY FORBIDDEN UNLESS PRIOR WRITTEN PERMISSION IS OBTAINED
-// FROM ICE TEA GROUP LLC.
-//
-///////////////////////////////////////////////////////////////////////////////
+// Copyright (c) Ice Tea Group LLC.
 
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -28,7 +11,7 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("System.Drawing.Managed")]
 [assembly: AssemblyDescription("System.Drawing.Managed")]
 [assembly: AssemblyCompany("Ice Tea Group LLC")]
-[assembly: AssemblyCopyright("Copyright ©2024 Ice Tea Group LLC, All Rights Reserved.")]
+[assembly: AssemblyCopyright("Copyright (c) Ice Tea Group LLC")]
 
 // Setting ComVisible to false makes the types in this assembly not visible 
 // to COM components.  If you need to access a type in this assembly from 

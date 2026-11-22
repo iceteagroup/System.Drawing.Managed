@@ -2,6 +2,7 @@
 
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+// Modified by Ice Tea Group LLC. Modifications copyright (c) Ice Tea Group LLC.
 
 namespace System.Drawing
 {
@@ -48,6 +49,30 @@ namespace System.Drawing
 		/// <summary>
 		/// Specifies a 270-degree clockwise rotation followed by a horizontal flip.
 		/// </summary>
-		Rotate270FlipX = 7
+		Rotate270FlipX = 7,
+
+		/// <summary>Specifies no rotation followed by a vertical flip (the same as <see cref="Rotate180FlipX"/>).</summary>
+		RotateNoneFlipY = Rotate180FlipX,
+
+		/// <summary>Specifies a 90-degree clockwise rotation followed by a vertical flip (the same as <see cref="Rotate270FlipX"/>).</summary>
+		Rotate90FlipY = Rotate270FlipX,
+
+		/// <summary>Specifies a 180-degree clockwise rotation followed by a vertical flip (the same as <see cref="RotateNoneFlipX"/>).</summary>
+		Rotate180FlipY = RotateNoneFlipX,
+
+		/// <summary>Specifies a 270-degree clockwise rotation followed by a vertical flip (the same as <see cref="Rotate90FlipX"/>).</summary>
+		Rotate270FlipY = Rotate90FlipX,
+
+		/// <summary>Specifies no rotation followed by a horizontal and a vertical flip (the same as <see cref="Rotate180FlipNone"/>).</summary>
+		RotateNoneFlipXY = Rotate180FlipNone,
+
+		/// <summary>Specifies a 90-degree clockwise rotation followed by a horizontal and a vertical flip (the same as <see cref="Rotate270FlipNone"/>).</summary>
+		Rotate90FlipXY = Rotate270FlipNone,
+
+		/// <summary>Specifies a 180-degree clockwise rotation followed by a horizontal and a vertical flip (the same as <see cref="RotateNoneFlipNone"/>).</summary>
+		Rotate180FlipXY = RotateNoneFlipNone,
+
+		/// <summary>Specifies a 270-degree clockwise rotation followed by a horizontal and a vertical flip (the same as <see cref="Rotate90FlipNone"/>).</summary>
+		Rotate270FlipXY = Rotate90FlipNone,
 	}
 }

@@ -112,6 +112,20 @@ namespace System.Drawing
 		}
 
 		/// <summary>
+		/// Returns an array that contains all the <see cref="FontFamily"/> objects available for the specified graphics
+		/// context: the same as <see cref="Families"/>.
+		/// </summary>
+		/// <param name="graphics">The <see cref="Graphics"/> (not used: the installed fonts are the same for every graphics).</param>
+		/// <returns>The font families.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="graphics"/> is <see langword="null"/>.</exception>
+		[Obsolete("FontFamily.GetFamilies has been deprecated. Use Families instead.")]
+		public static FontFamily[] GetFamilies(Graphics graphics)
+		{
+			Arguments.ThrowIfNull(graphics);
+			return Families;
+		}
+
+		/// <summary>
 		/// Gets an array that contains all the <see cref="FontFamily"/> objects associated with the current graphics context.
 		/// </summary>
 		/// <remarks>Fonts registered with <see cref="FontRegistry"/> are included as soon as they are registered.</remarks>

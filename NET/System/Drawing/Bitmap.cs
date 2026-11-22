@@ -17,7 +17,7 @@ namespace System.Drawing
 	/// Encapsulates a bitmap, which consists of the pixel data for a graphics image and its attributes.
 	/// </summary>
 	[Serializable]
-	public class Bitmap : Image
+	public partial class Bitmap : Image
 	{
 		/// <summary>
 		/// Initializes a new instance of the <see cref="Bitmap"/> class using an existing image.
@@ -526,8 +526,7 @@ namespace System.Drawing
 		private static Bitmap FromHiconCore(IntPtr hicon)
 		{
 			using Gdi.Bitmap native = Gdi.Bitmap.FromHicon(hicon);
-			using Image converted = native;
-			return new Bitmap(converted.Raster.Clone());
+			return GdiPixels.FromGdi(native);
 		}
 
 		/// <summary>
@@ -552,7 +551,8 @@ namespace System.Drawing
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		private IntPtr GetHiconCore()
 		{
-			using Gdi.Bitmap native = new((Gdi.Image)this);
+			// The pixels as they are now (the conversion operator caches an encoded copy).
+			using Gdi.Bitmap native = GdiPixels.ToGdi(this);
 			return native.GetHicon();
 		}
 

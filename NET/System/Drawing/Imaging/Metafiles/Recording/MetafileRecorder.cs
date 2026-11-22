@@ -186,6 +186,15 @@ internal sealed class MetafileRecorder
 		this.End(at);
 	}
 
+	/// <summary>Records <see cref="Graphics.AddMetafileComment"/> (EmfPlusComment: private data, padded to 4 bytes).</summary>
+	/// <param name="data">The data of the comment.</param>
+	public void Comment(ReadOnlySpan<byte> data)
+	{
+		int at = this.Begin(EmfPlusRecordKind.Comment, 0);
+		this.records.Bytes(data);
+		this.End(at);
+	}
+
 	/// <summary>Records <see cref="Graphics.ResetTransform"/> (EmfPlusResetWorldTransform).</summary>
 	public void ResetWorldTransform() => this.Empty(EmfPlusRecordKind.ResetWorldTransform, 0);
 

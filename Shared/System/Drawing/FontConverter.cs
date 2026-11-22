@@ -2,6 +2,7 @@
 
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+// Modified by Ice Tea Group LLC. Modifications copyright (c) Ice Tea Group LLC.
 using System.Collections;
 using System.ComponentModel;
 using System.ComponentModel.Design.Serialization;
@@ -373,7 +374,7 @@ public class FontConverter : TypeConverter
 	/// </para>
 	/// <para>This API supports the product infrastructure and is not intended to be used directly from your code.</para>
 	/// </summary>
-	public sealed class FontNameConverter : TypeConverter
+	public sealed class FontNameConverter : TypeConverter, IDisposable
 	{
 		private readonly FontFamily[] fonts;
 		private StandardValuesCollection? values;
@@ -382,6 +383,11 @@ public class FontConverter : TypeConverter
 		/// Initializes a new instance of the <see cref="FontNameConverter" /> class.
 		/// </summary>
 		public FontNameConverter() => this.fonts = FontFamily.Families;
+
+		/// <summary>Releases nothing: the converter holds no resources (System.Drawing.Common compatibility).</summary>
+		void IDisposable.Dispose()
+		{
+		}
 
 		/// <summary>
 		/// Determines if this converter can convert an object in the given source type to the native type of the converter.

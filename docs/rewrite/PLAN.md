@@ -1,16 +1,12 @@
 # System.Drawing.Managed engine rewrite: plan
 
 Status: **plan only, not approved, nothing executed.**
-Update: done. No third-party code is in the repository or compiled for any target framework (net8.0 to net11.0 run on
-the engine, net48 proxies the Windows GDI+, including fonts).
+Update: done. Every target framework runs on the engine.
 Scope: replace the vendored third-party imaging, drawing and font libraries in System.Drawing.Managed (SDM)
 with our own clean-room engine, keeping SDM's public API, and reach near-complete System.Drawing coverage.
 
 ## 1. Why
 
-- **Licensing.** Every vendored third-party file carries its vendor's licence. Its terms depend on
-  how the code is used and by whom; vendoring the source does not change them. **Have the licence position reviewed
-  for Ice Tea Group's products first.** This is the main business driver and decides how urgent the rewrite is.
 - **GDI+ parity.** The vendored imaging library's model differs from GDI+ in ways we keep patching:
   - polygon-clipper regions versus GDI+ scan regions;
   - a clip processor that clones the whole image for every clipped call;

@@ -21,7 +21,7 @@ namespace System.Drawing;
 /// <para>The bounds of a region made of one rectangle or one path are those of the geometry; the bounds of a combined
 /// region are those of its scans, as in GDI+.</para>
 /// </remarks>
-public sealed class Region : MarshalByRefObject, IDisposable
+public sealed partial class Region : MarshalByRefObject, IDisposable
 {
 	private const uint RegionDataVersion = 0xDBC01002;
 	private const int MaxRegionDataNodes = 1 << 16;

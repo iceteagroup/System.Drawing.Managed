@@ -27,6 +27,8 @@
 //    Jordi Mas i Hernandez <jordimash@gmail.com>
 //    Sebastien Pouliot  <sebastien@ximian.com>
 //
+// Modified by Ice Tea Group LLC. Modifications copyright (c) Ice Tea Group LLC.
+//
 namespace System.Drawing;
 
 /// <summary>

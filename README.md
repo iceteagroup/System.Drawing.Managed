@@ -105,6 +105,27 @@ when the form loads; a `TintColor` assigned in code after `InitializeComponent` 
 - `SystemIcons` and `SystemIcons.GetStockIcon` return real icons: SDM's own artwork
   ([Resources/Icons](Resources/Icons/README.md)), not the Windows images.
 
+## Windows handles
+
+The members of System.Drawing.Common that take or return window, device context and GDI handles exist, so that
+compiled applications bind. Those that work fully only on Windows are obsolete with the warning `SDM0002` (compile time
+only: compiled applications bind as before), and the remarks of all of them start with "Compatibility member.":
+
+- `Graphics.FromHwnd(IntPtr.Zero)` (and `FromHwndInternal`) is a graphics at the resolution of the screen for measuring
+  text and converting units, on every platform; what is drawn on it is discarded.
+- On Windows `Graphics.FromHwnd(hwnd)`, `FromHdc` and `FromHdcInternal` draw on a copy of the window's client area or the
+  device context's visible area, at its resolution, which `Flush` and `Dispose` copy to it (GDI+ draws on it directly).
+  Elsewhere `FromHdc` throws `PlatformNotSupportedException` and `FromHwnd` of a window gives the measuring graphics.
+- `Font.ToLogFont`, `Font.FromLogFont` and `System.Drawing.Interop.LOGFONT` (public on .NET 8 and later) are managed and
+  work everywhere: a negative `lfHeight` is the em height in device pixels, a positive one the cell height; the font
+  made from a `LOGFONT` has the unit `World`.
+- `Bitmap.GetHbitmap`, `Image.FromHbitmap`, `Font.ToHfont`, `Font.FromHfont`, `Region.GetHrgn`, `Region.FromHrgn`,
+  `Region.ReleaseHrgn` and `Graphics.GetHalftonePalette` give real GDI handles on Windows. Elsewhere they give handles
+  that SDM resolves again but native code cannot use; since `DeleteObject` never reaches SDM, only the most recent 256
+  of them stay valid (`ReleaseHrgn` frees a region handle at once).
+- `Font.FromHdc` and `Bitmap.FromResource` work only on Windows. `Brush.SetNativeBrush` keeps the handle without using
+  it. `Brush`, `SolidBrush` and `Image` have the `protected virtual void Dispose(bool)` of System.Drawing.Common.
+
 ## APIs for WinForms
 
 The System.Drawing.Common APIs WinForms needs, on every target (the .NET 9 ones too):
@@ -158,7 +179,8 @@ pictureBox1.Image = bitmap;                        // the same cast, into a WinF
 
 The package does not bring System.Drawing.Common (its reference is private). Windows Forms and WPF applications have it
 from the framework; elsewhere the members that need it on Windows (`GetHdc`, `CopyFromScreen`,
-`BufferedGraphics.Render` to a device context, `Icon.Handle`, `Icon.FromHandle`, `Bitmap.GetHicon`/`FromHicon`) throw
+`BufferedGraphics.Render` to a device context, `Icon.Handle`, `Icon.FromHandle`, `Bitmap.GetHicon`/`FromHicon`,
+`Graphics.FromHdc`, `Graphics.FromHwnd` of a window, `Font.FromHdc`, `Bitmap.FromResource`) throw
 an `InvalidOperationException` that names the package to add, and `Icon.ExtractAssociatedIcon`/`ExtractIcon` use SDM's
 own reader. `ToolboxBitmapAttribute` derives from the framework's attribute only on .NET Framework, where
 `System.Drawing.dll` is always present.
@@ -253,6 +275,12 @@ ImageEffects.ApplyOpacityMask(layer, new Rectangle(0, 0, layer.Width, layer.Heig
   level; `System.Numerics.Vector` on .NET Framework), and several threads for large areas (the AppContext switch
   `System.Drawing.Managed.DisableParallelRendering` turns them off). The result is the same on every path and with any
   number of threads. The SVG `feGaussianBlur` runs on the same passes.
+
+On .NET 9 and later the effects of System.Drawing.Common work too: `Bitmap.ApplyEffect` and
+`Graphics.DrawImage(Image, Effect, ...)` with the classes of `System.Drawing.Imaging.Effects` (blur, sharpen, tint, levels,
+color balance, brightness and contrast, color matrix and its gray scale, sepia, invert and vivid presets, lookup tables
+and the color curves). GDI+ computes them natively; SDM computes them itself from their documented behaviour, so the
+pixels can differ from GDI+'s.
 
 Composited layers are fast too: `DrawImage` of an unscaled image at whole pixels with an `ImageAttributes` colour matrix
 (the usual opacity layer: an offscreen bitmap drawn with `Matrix33` = opacity) converts, adjusts and blends each row
@@ -508,6 +536,21 @@ stay hinted at the device size (sharp, not a stretched bitmap). For example, a z
 g.FractionalGridFitAdvances = true; // smooth text zoom on this Graphics only
 g.ScaleTransform(zoom, zoom);       // lay out at 100%, zoom as a vector transform
 ```
+
+### Color glyphs (emoji)
+
+`DrawString` draws color glyphs in color, in both layout modes:
+
+- **Layered glyphs** (`COLR` version 0 with the first `CPAL` palette, as in Segoe UI Emoji): each layer glyph is filled
+  with its palette color, layers with palette index 0xFFFF with the brush. GDI+ draws such glyphs with the base glyph's
+  own outline in the brush; browsers draw the layers, as SDM does. The `COLR` version 1 paint graphs (gradients,
+  transforms) are not read: such glyphs keep their own outline.
+- **Color bitmaps** (`CBDT`/`CBLC`, as in Noto Color Emoji, and `sbix`, as in Apple Color Emoji): the PNG image of the
+  strike nearest the size, scaled to the em and placed by its bearings, in its own colors.
+
+A solid brush's alpha makes color glyphs translucent; measurement does not change (the `hmtx` advances). Faces with
+color bitmaps and no outlines are not listed as families (GDI+ does not list them either), but font fallback uses them
+for emoji.
 
 ### Subpixel (ClearType) text, text gamma and enhanced contrast
 
@@ -771,7 +814,15 @@ package declares it (license expression `MIT`) and carries the text as `LICENSE.
 
 ## Third-party code
 
-No third-party code is in the repository or compiled into the library for any target framework.
+The engine (imaging, codecs, drawing, text, SVG, metafiles) is our own code. Third-party material in the library:
+
+- source files of the public API (enumerations, converters, `SystemBrushes`, `SystemPens` and other small types) and most
+  of the exception messages (`Resources/SR.resx`), adapted from .NET's System.Drawing.Common (.NET Foundation, MIT);
+- `SystemFonts.cs`, adapted from Mono (Novell, MIT);
+- parts of the XML documentation of the public API, taken or adapted from Microsoft's .NET API reference
+  (CC BY 4.0).
+
+`THIRD-PARTY-NOTICES.txt` lists the files and carries the notices; it is shipped in the package.
 
 Third-party data embedded in the library: the Liberation Sans fonts (SIL Open Font License 1.1,
 `Resources/LICENSE-LiberationFonts.txt`) and the word lists of the dictionary-based line breaking of Thai, Lao, Khmer
@@ -781,3 +832,10 @@ and Myanmar, derived from ICU's dictionary sources (`thaidict.txt`, `laodict.txt
 shipped in the package. Text of these scripts has no spaces between words: SDM breaks lines at the word boundaries of
 a dictionary-based segmentation (maximal matching with lookahead, our own implementation tuned against Chromium) in
 the CSS and the GDI+ layouts; the lists are loaded when such text is first laid out.
+
+## Authors
+
+Created by **Gianluca Pivato** ([Ice Tea Group](https://iceteagroup.com)), developed together with **Claude**
+(Anthropic's AI model). See [AUTHORS.md](AUTHORS.md).
+
+Copyright (c) Ice Tea Group LLC. MIT license ([LICENSE.txt](LICENSE.txt)).

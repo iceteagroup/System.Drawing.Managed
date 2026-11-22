@@ -857,6 +857,18 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 		GC.SuppressFinalize(this);
 	}
 
+	/// <summary>Adds a comment to the <see cref="Metafile"/> this <see cref="Graphics"/> records into.</summary>
+	/// <param name="data">The data of the comment (an EmfPlusComment record).</param>
+	/// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+	/// <remarks>On a <see cref="Graphics"/> that does not record a metafile nothing happens.</remarks>
+	// GDI+ parity: unverified (GDI+'s status for a graphics that does not record).
+	public void AddMetafileComment(byte[] data)
+	{
+		Arguments.ThrowIfNull(data);
+		this.ThrowIfDisposed();
+		this.recorder?.Comment(data);
+	}
+
 	/// <summary>
 	/// Closes the current graphics container and restores the state of this <see cref="Graphics"/> to the state saved
 	/// by a call to the <see cref="BeginContainer()"/> method.
@@ -1563,6 +1575,9 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 
 					// A graphics that records into a metafile completes it (writes the file or stream).
 					this.EndRecording();
+
+					// A graphics of a device context or a window (Windows) copies what was drawn to it.
+					this.CloseSurface(disposing);
 				}
 			}
 			finally
@@ -1576,6 +1591,10 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 				this.stateStack.Clear();
 				this.isDisposed = true;
 				this.image.DetachGraphics();
+				if (disposing)
+				{
+					this.DisposeOwnedImage();
+				}
 			}
 		}
 	}

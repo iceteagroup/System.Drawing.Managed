@@ -169,6 +169,7 @@ public sealed partial class Graphics
 			}
 
 			this.FillFigures(brush, geometry.Glyphs, worldToDevice, antialias);
+			this.FillColorLayers(brush, geometry.ColorLayers, worldToDevice, antialias);
 			this.FillGlyphMasks(brush, geometry.Placements, worldToDevice);
 			this.FillColorGlyphs(brush, geometry, worldToDevice);
 			this.FillFigures(brush, geometry.Decorations, worldToDevice, antialias);
@@ -200,6 +201,8 @@ public sealed partial class Graphics
 		bool bgr = this.textSubpixelOrder == TextSubpixelOrder.Bgr;
 		float gamma = this.textGamma;
 		byte[]? contrast = this.textEnhancedContrast > 0F && brush is SolidBrush solid ? TextContrastTable.Get(this.textEnhancedContrast, solid.Color) : null;
+		uint brushAlpha = brush is SolidBrush solidBrush ? (uint)solidBrush.Color.A : 255u;
+		bool brushSource = true;
 		for (int i = 0; i < placements.Count; i++)
 		{
 			GlyphPlacement p = placements[i];
@@ -208,6 +211,21 @@ public sealed partial class Graphics
 			{
 				// Color glyphs: FillColorGlyphs.
 				continue;
+			}
+
+			if (p.LayerColor != 0)
+			{
+				// A layer of a color glyph (COLR): its coverage in the palette color.
+				compositor.SetSource(ScaleAlpha(p.LayerColor, brushAlpha));
+				brushSource = false;
+				compositor.BlendMask(p.X + mask.Left, p.Y + mask.Top, mask.Coverage, mask.Width, mask.Height, mask.RowStart, mask.RowEnd, mask.VectorStart, mask.VectorEnd);
+				continue;
+			}
+
+			if (!brushSource)
+			{
+				this.SetSource(compositor, brush, worldToDevice);
+				brushSource = true;
 			}
 
 			if (mask.SubpixelCoverage is { } subpixels)
@@ -224,6 +242,31 @@ public sealed partial class Graphics
 			}
 		}
 	}
+
+	/// <summary>
+	/// Fills the layers of the layered color glyphs (<c>COLR</c>) drawn from their contours: each in its palette color,
+	/// or with the brush for the layers that take the text color; a solid brush's alpha makes the colors translucent.
+	/// </summary>
+	private void FillColorLayers(Brush brush, IReadOnlyList<ColorLayerFill> layers, in Matrix3x2 worldToDevice, bool antialias)
+	{
+		uint brushAlpha = brush is SolidBrush solid ? (uint)solid.Color.A : 255u;
+		for (int i = 0; i < layers.Count; i++)
+		{
+			ColorLayerFill layer = layers[i];
+			if (layer.Color == 0)
+			{
+				this.FillFigures(brush, layer.Figures, worldToDevice, antialias);
+				continue;
+			}
+
+			using SolidBrush color = new(Color.FromArgb(unchecked((int)ScaleAlpha(layer.Color, brushAlpha))));
+			this.FillFigures(color, layer.Figures, worldToDevice, antialias);
+		}
+	}
+
+	/// <summary>Multiplies the alpha of a straight ARGB color by <paramref name="alpha"/> / 255.</summary>
+	private static uint ScaleAlpha(uint argb, uint alpha)
+		=> alpha >= 255 ? argb : (argb & 0x00FFFFFFu) | (((((argb >> 24) * alpha) + 127) / 255) << 24);
 
 	/// <summary>
 	/// Draws the color bitmap glyphs (emoji of color fonts with bitmap glyphs only): their colors as stored, not the

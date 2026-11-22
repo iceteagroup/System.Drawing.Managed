@@ -15,8 +15,31 @@ internal static class FontDirectories
 {
 	private static readonly string[] FontExtensions = [".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2"];
 
-	/// <summary>Returns the font directories of the current OS (existing or not), without duplicates.</summary>
+	// The directories a host set (SetSystemDirectories), or null for those of the OS.
+	private static string[]? hostDirectories;
+
+	/// <summary>
+	/// Returns the font directories of the current OS (existing or not), without duplicates, or those a host set with
+	/// <see cref="SetSystemDirectories"/>.
+	/// </summary>
 	public static IReadOnlyList<string> GetSystemDirectories()
+		=> Volatile.Read(ref hostDirectories) is { } directories ? directories : GetOSDirectories();
+
+	/// <summary>
+	/// Sets the directories <see cref="GetSystemDirectories"/> returns, for a host that knows better font folders than
+	/// the defaults (an app sandbox, a simulator); <see langword="null"/> restores those of the OS.
+	/// </summary>
+	/// <param name="directories">The directories, searched recursively, or <see langword="null"/>.</param>
+	/// <remarks>
+	/// The installed-font index reads the directories when it is built: set them before the first use of the installed
+	/// fonts, or call <see cref="SystemFonts.Reset"/> afterwards. On Windows the fonts of app packages
+	/// (<see cref="WindowsFontSources"/>) are indexed as well.
+	/// </remarks>
+	public static void SetSystemDirectories(IReadOnlyList<string>? directories)
+		=> Volatile.Write(ref hostDirectories, directories?.ToArray());
+
+	/// <summary>Returns the font directories of the current OS (existing or not), without duplicates.</summary>
+	public static IReadOnlyList<string> GetOSDirectories()
 	{
 		var result = new List<string>();
 		string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -38,8 +61,10 @@ internal static class FontDirectories
 		}
 		else if ((OperatingSystem.IsIOS() || OperatingSystem.IsTvOS()) && !OperatingSystem.IsMacCatalyst())
 		{
-			// The system fonts, in subfolders (Core, Cache, ...): the enumeration recurses into them.
-			Add(result, "/System/Library/Fonts");
+			// The system fonts, in subfolders (Core, Cache, ...): the enumeration recurses into them. In the simulator
+			// the process runs on the Mac, so /System/Library/Fonts is the Mac's: the simulated system's fonts are
+			// below the simulator root.
+			Add(result, SimulatorPath("/System/Library/Fonts"));
 		}
 		else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX) || OperatingSystem.IsMacCatalyst())
 		{
@@ -266,6 +291,28 @@ internal static class FontDirectories
 		// "relative" (and includes without prefix) resolve against the configuration file's directory; "default" and
 		// "cwd" against the current directory.
 		return prefix is "default" or "cwd" && !isInclude ? Path.GetFullPath(value) : Path.Combine(baseDir, value);
+	}
+
+	/// <summary>
+	/// Returns <paramref name="path"/> below the iOS or tvOS simulator's root (<c>IPHONE_SIMULATOR_ROOT</c>, or
+	/// <c>SIMULATOR_ROOT</c>) when the process runs in the simulator and that directory exists, else
+	/// <paramref name="path"/>.
+	/// </summary>
+	internal static string SimulatorPath(string path)
+	{
+		string? root = Environment.GetEnvironmentVariable("IPHONE_SIMULATOR_ROOT");
+		if (root is not { Length: > 0 })
+		{
+			root = Environment.GetEnvironmentVariable("SIMULATOR_ROOT");
+		}
+
+		if (root is not { Length: > 0 })
+		{
+			return path;
+		}
+
+		string simulated = Path.Combine(root, path.TrimStart('/'));
+		return Directory.Exists(simulated) ? simulated : path;
 	}
 
 	private static string XdgDataHome(string home)

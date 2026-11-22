@@ -113,6 +113,9 @@ internal static class Tags
 	/// <summary>The <c>COLR</c> table (color layers).</summary>
 	public const uint Colr = 0x434F4C52;
 
+	/// <summary>The <c>CPAL</c> table (color palettes of <c>COLR</c>).</summary>
+	public const uint Cpal = 0x4350414C;
+
 	/// <summary>The <c>SVG </c> table (SVG glyphs).</summary>
 	public const uint SvgTable = 0x53564720;
 

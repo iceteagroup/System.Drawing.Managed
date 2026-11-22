@@ -1288,7 +1288,14 @@ internal sealed partial class TextLayout
 
 		if (this.format.Has(TextLayoutFlags.LineLimit))
 		{
-			return (int)Math.Min(MaxLines, MathF.Floor((this.crossLength + Epsilon) / this.lineHeight));
+			// GDI+ parity: whole line spacings (MeasureString linesFilled with GenericTypographic, 75,750 measurements:
+			// line n appears at n x line spacing). The first line fits once its ascent + descent does, the height
+			// MeasureString gives one simple line: text drawn in the size measured for it (rounded up) is not lost
+			// (WinForms-NT docs/sdm-issues/typographic-line-limit.md: OxyPlot's titles, Arial 14.4 pt bold measured
+			// 21.45 high, drawn in 22 for a line spacing of 22.08).
+			int whole = (int)Math.Min(MaxLines, MathF.Floor((this.crossLength + Epsilon) / this.lineHeight));
+			float cell = (this.font.Face.Metrics.CellAscent + this.font.Face.Metrics.CellDescent) * this.scale;
+			return whole == 0 && this.crossLength + Epsilon >= cell ? 1 : whole;
 		}
 
 		// GDI+ parity: with Trimming.None the layout continues to the end of the text (linesFilled counts every line).
@@ -1307,8 +1314,10 @@ internal sealed partial class TextLayout
 		// the layout rectangle. MeasureString linesFilled, heights 20 to 120 px, 25 families at 9 and 12 pt (Windows
 		// Server 2025): line n appears at height (n - 1 + 1/4) x line spacing, exactly 3 and 4 px into the line for the
 		// families whose line spacing is 12 and 16 px (Lucida Console, MS PGothic, Webdings), 5.32 (not em / 4 = 4) for
-		// Segoe UI 12 pt.
-		return (int)Math.Min(MaxLines, MathF.Floor(((this.crossLength + Epsilon) / this.lineHeight) + 0.75F));
+		// Segoe UI 12 pt. The first line is always laid out, however little of it is inside: Windows Forms measures
+		// buttons and flow layout rows in areas shorter than a line and gets the width of the text (WinForms-NT,
+		// MeasureString("Go", 16 px line, new SizeF(huge, 3), NoWrap) = 20 x 3).
+		return (int)MathCompat.Clamp(MathF.Floor(((this.crossLength + Epsilon) / this.lineHeight) + 0.75F), 1F, MaxLines);
 	}
 
 	/// <summary>Breaks one paragraph; returns false when the line limit was reached.</summary>

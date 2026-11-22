@@ -39,6 +39,11 @@ internal sealed class Rasterizer
 	// (no sorting; cost proportional to the touched row extents). Only for bounds up to this width.
 	private const int MaxDenseWidth = 8192;
 
+	// The fixed point of covers and areas: 1/16384 pixel (60 times finer than a coverage level). Rows are summed in 32
+	// bits, so up to 131071 overlapping windings (far beyond any real path) accumulate without overflow.
+	private const int One = 1 << 14;
+	private const float InverseOne = 1F / One;
+
 	private readonly int[] rowMin = new int[BandHeight];
 	private readonly int[] rowMax = new int[BandHeight];
 	private Edge[] edges = new Edge[64];
@@ -56,8 +61,8 @@ internal sealed class Rasterizer
 	private int denseLimit;
 	private bool dense;
 	private int denseStride;
-	private float[] denseCover = Array.Empty<float>();
-	private float[] denseArea = Array.Empty<float>();
+	private int[] denseCover = Array.Empty<int>();
+	private int[] denseArea = Array.Empty<int>();
 	private byte[] lineBuffer = Array.Empty<byte>();
 
 	private byte[] spanBuffer = new byte[256];
@@ -83,7 +88,7 @@ internal sealed class Rasterizer
 	internal long RetainedBytes
 		=> ((long)this.edges.Length * Unsafe.SizeOf<Edge>()) + ((long)this.edgeTops.Length * sizeof(int)) + ((long)this.active.Length * sizeof(int))
 			+ ((long)(this.cellKeys.Length + this.sortKeys.Length) * sizeof(long)) + ((long)(this.cells.Length + this.sortCells.Length) * Unsafe.SizeOf<Cell>())
-			+ ((long)(this.denseCover.Length + this.denseArea.Length) * sizeof(float)) + this.lineBuffer.Length + this.spanBuffer.Length;
+			+ ((long)(this.denseCover.Length + this.denseArea.Length) * sizeof(int)) + this.lineBuffer.Length + this.spanBuffer.Length;
 
 	/// <summary>Gets or sets a value indicating whether bands always use sparse cells (for tests).</summary>
 	internal bool DisableDenseBands { get; set; }
@@ -570,11 +575,12 @@ internal sealed class Rasterizer
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
 	private void RowSegment(int row, double x0, double y0, double x1, double y1, float sign)
 	{
+		int s = sign < 0 ? -1 : 1;
 		if (x0 == x1)
 		{
 			double col = Math.Floor(x0);
-			float cover = (float)((y1 - y0) * sign);
-			this.AddCell((int)col, row, cover, (float)(cover * (1 - (x0 - col))));
+			int cover = (int)(Fixed(y1) - Fixed(y0)) * s;
+			this.AddCell((int)col, row, cover, Area(cover, 1 - (x0 - col)));
 			return;
 		}
 
@@ -582,7 +588,8 @@ internal sealed class Rasterizer
 		if (x0 < x1)
 		{
 			int col = (int)Math.Floor(x0);
-			double xs = x0, ys = y0;
+			double xs = x0;
+			long fys = Fixed(y0);
 			while (true)
 			{
 				double boundary = col + 1;
@@ -598,22 +605,24 @@ internal sealed class Rasterizer
 					ye = Math.Min(y0 + ((boundary - x0) * dydx), y1);
 				}
 
-				float cover = (float)((ye - ys) * sign);
-				this.AddCell(col, row, cover, (float)(cover * (boundary - ((xs + xe) * 0.5))));
+				long fye = Fixed(ye);
+				int cover = (int)(fye - fys) * s;
+				this.AddCell(col, row, cover, Area(cover, boundary - ((xs + xe) * 0.5)));
 				if (xe >= x1)
 				{
 					return;
 				}
 
 				xs = xe;
-				ys = ye;
+				fys = fye;
 				col++;
 			}
 		}
 		else
 		{
 			int col = (int)Math.Ceiling(x0) - 1;
-			double xs = x0, ys = y0;
+			double xs = x0;
+			long fys = Fixed(y0);
 			while (true)
 			{
 				double boundary = col;
@@ -629,15 +638,16 @@ internal sealed class Rasterizer
 					ye = Math.Min(y0 + ((boundary - x0) * dydx), y1);
 				}
 
-				float cover = (float)((ye - ys) * sign);
-				this.AddCell(col, row, cover, (float)(cover * (col + 1 - ((xs + xe) * 0.5))));
+				long fye = Fixed(ye);
+				int cover = (int)(fye - fys) * s;
+				this.AddCell(col, row, cover, Area(cover, col + 1 - ((xs + xe) * 0.5)));
 				if (xe <= x1)
 				{
 					return;
 				}
 
 				xs = xe;
-				ys = ye;
+				fys = fye;
 				col--;
 			}
 		}
@@ -675,12 +685,13 @@ internal sealed class Rasterizer
 				col = (int)Math.Ceiling(v);
 			}
 
-			this.AddCell(col, row, e.Sign, e.Sign);
+			int winding = e.Sign < 0 ? -One : One;
+			this.AddCell(col, row, winding, winding);
 		}
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private void AddCell(int col, int row, float cover, float area)
+	private void AddCell(int col, int row, int cover, int area)
 	{
 		if (col >= this.right)
 		{
@@ -749,8 +760,8 @@ internal sealed class Rasterizer
 		if (this.denseCover.Length < size)
 		{
 			// The buffers are kept all-zero between bands (the dense sweep clears what it reads).
-			this.denseCover = new float[size];
-			this.denseArea = new float[size];
+			this.denseCover = new int[size];
+			this.denseArea = new int[size];
 		}
 
 		ArrayCompat.Fill(this.rowMin, int.MaxValue);
@@ -775,7 +786,7 @@ internal sealed class Rasterizer
 		}
 
 		byte[] line = this.lineBuffer;
-		float[] coverArray = this.denseCover, areaArray = this.denseArea;
+		int[] coverArray = this.denseCover, areaArray = this.denseArea;
 		for (int r = 0; r < rows; r++)
 		{
 			int min = this.rowMin[r], max = this.rowMax[r];
@@ -786,11 +797,11 @@ internal sealed class Rasterizer
 
 			int y = this.bandTop + r;
 			int rowStart = r * this.denseStride;
-			float acc = 0;
+			int acc = 0;
 			for (int c = min; c <= max; c++)
 			{
 				int index = rowStart + c;
-				float v = acc + areaArray[index];
+				int v = acc + areaArray[index];
 				acc += coverArray[index];
 				areaArray[index] = 0;
 				coverArray[index] = 0;
@@ -849,12 +860,12 @@ internal sealed class Rasterizer
 		{
 			int rowKey = (int)(keys[i] >> 32);
 			int y = this.bandTop + rowKey;
-			float acc = 0;
+			int acc = 0;
 			this.pendingKind = 0;
 			while (i < n && (int)(keys[i] >> 32) == rowKey)
 			{
 				int col = (int)(uint)keys[i];
-				float area = 0, cover = 0;
+				int area = 0, cover = 0;
 				do
 				{
 					area += cs[i].Area;
@@ -1046,10 +1057,24 @@ internal sealed class Rasterizer
 		(this.cells, this.sortCells) = (this.sortCells, this.cells);
 	}
 
+	/// <summary>Returns a y coordinate in the fixed point of the covers (1/<see cref="One"/> pixel, truncated).</summary>
+	/// <remarks>
+	/// Covers are differences of fixed-point y values, so the covers of the pieces of an edge add up exactly to the cover
+	/// of the whole edge, wherever it is cut: an edge folded at the left bound (one vertical piece) gives the same
+	/// coverage to the pixels on its right as the same edge accumulated column by column with wider bounds (WPF NT,
+	/// docs/sdm-issues/rasterizer-left-fold.md: partial redraws must equal whole ones).
+	/// </remarks>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private byte Coverage(float winding)
+	private static long Fixed(double y) => (long)(y * One);
+
+	/// <summary>Returns the area term of a cell: <paramref name="cover"/> times the covered fraction of its width (truncated).</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static int Area(int cover, double fraction) => (int)(cover * fraction);
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private byte Coverage(int fixedWinding)
 	{
-		float a = MathF.Abs(winding);
+		float a = MathF.Abs(fixedWinding * InverseOne);
 		if (!this.antialias)
 		{
 			// Integral windings.
@@ -1181,7 +1206,8 @@ internal sealed class Rasterizer
 
 	private struct Cell
 	{
-		public float Cover;
-		public float Area;
+		// In 1/One of a pixel (fixed point).
+		public int Cover;
+		public int Area;
 	}
 }

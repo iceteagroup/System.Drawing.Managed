@@ -30,4 +30,7 @@ public sealed class PrivateFontCollection : FontCollection
 	/// <param name="length">The memory length of the font to add.</param>
 	public void AddMemoryFont(IntPtr memory, int length)
 		=> this.Add(memory, length);
+
+	/// <inheritdoc/>
+	protected override void Dispose(bool disposing) => base.Dispose(disposing);
 }

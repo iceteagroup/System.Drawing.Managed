@@ -314,7 +314,7 @@ internal sealed partial class LookupEngine
 
 	/// <summary>
 	/// Returns whether glyph <paramref name="index"/> is passed over when it is not the glyph a lookup expects, as
-	/// HarfBuzz does (its "maybe skip"): a default ignorable character. The joiners are passed over in positioning
+	/// HarfBuzz does: a default ignorable character. The joiners are passed over in positioning
 	/// lookups, a zero width joiner also in the backtrack and lookahead of a context and, with <see cref="AutoZwj"/>,
 	/// in its input and in ligatures; a zero width non-joiner in a context only with <see cref="AutoZwj"/>.
 	/// </summary>

@@ -114,6 +114,24 @@ public class TextLayoutTests
 		Assert.True(layout.Size.Width <= 100F);
 	}
 
+	[Theory]
+	[InlineData((int)TextTrimming.EllipsisWord)]
+	[InlineData((int)TextTrimming.EllipsisCharacter)]
+	[InlineData((int)TextTrimming.EllipsisPath)]
+	public void EllipsisTrimsAPartiallyVisibleLastLine(int trimming)
+	{
+		// GDI+ goldens text/trimming-ellipsis-*: a rectangle 1.96 lines high holds two lines, the second (partially
+		// visible) one ending with the ellipsis; ellipsis trimming follows the quarter-line rule like the others.
+		var format = new TextLayoutFormat { Trimming = (TextTrimming)trimming };
+		float line = Run("A", RectangleF.Empty, format).Size.Height;
+		TextLayout layout = Run(Sample + " " + Sample, new RectangleF(0, 0, 100, line * 1.96F), format);
+		Assert.Equal(2, layout.LinesFilled);
+		Assert.Equal(Face.Value.GetGlyph('\u2026'), layout.Glyphs[^1].Glyph);
+
+		// Shorter than a line: the first line is laid out all the same.
+		Assert.Equal(1, Run(Sample, new RectangleF(0, 0, 100, line / 3), format).LinesFilled);
+	}
+
 	[Fact]
 	public void HotkeyPrefixShowRemovesAmpersandsAndUnderlines()
 	{
@@ -239,6 +257,26 @@ public class TextLayoutTests
 		layout.Run(Paragraph, new LayoutFont(Face.Value, 12F, false, false, null), new RectangleF(0, 0, 200, height), TextLayoutFormat.Default);
 		Assert.Equal(expectedCharacters, layout.CharactersFitted);
 		Assert.Equal(expectedLines, layout.LinesFilled);
+	}
+
+	[Theory]
+	[InlineData(0.5F)]
+	[InlineData(3F)]
+	[InlineData(6F)]
+	public void FirstLineIsLaidOutInAnAreaShorterThanALine(float height)
+	{
+		// Windows Forms measures a button's text in the height left to it (FlowLayout): the width must not depend on it.
+		var format = new TextLayoutFormat { Flags = TextLayoutFlags.NoWrap | TextLayoutFlags.MeasureTrailingSpaces };
+		float width = Measure("Go", format).Width;
+		TextLayout layout = Run("Go", new RectangleF(0, 0, 100000, height), format);
+		Assert.Equal(1, layout.LinesFilled);
+		Assert.Equal(2, layout.CharactersFitted);
+		Assert.Equal(width, layout.Size.Width, 0.01F);
+		Assert.Equal(height, layout.Size.Height, 0.01F);
+
+		// With LineLimit only whole lines are laid out.
+		format.Flags |= TextLayoutFlags.LineLimit;
+		Assert.Equal(0, Run("Go", new RectangleF(0, 0, 100000, height), format).LinesFilled);
 	}
 
 	private static TextLayout Run(string text, RectangleF rect, TextLayoutFormat format)

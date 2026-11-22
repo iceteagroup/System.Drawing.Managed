@@ -1,7 +1,7 @@
 # Windows checks of System.Drawing.Managed itself (copy to .github/workflows/ at the root of the SDM repository).
 #
 # - net48 smoke test (tests/System.Drawing.NetFx.Smoke): the net48 build proxies the real GDI+ and compiles no
-#   third-party code; the app compares fonts, metrics, MeasureString/DrawString and SVG text with GDI+ and
+#   third-party library; the app compares fonts, metrics, MeasureString/DrawString and SVG text with GDI+ and
 #   exits non-zero on a failed check. net48 cannot run on the Linux build machines, so this job is its only run.
 # - SVG renderer unit tests (tests/System.Drawing.Svg.Tests, net8.0, managed engine) on Windows fonts.
 # - W3C SVG suite (informational, not gating): the committed baseline was measured with Linux fonts.

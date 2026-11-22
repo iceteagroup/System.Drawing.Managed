@@ -72,6 +72,7 @@ internal sealed partial class TextGeometry
 		geometry.inUse = false;
 		geometry.placements.Clear();
 		geometry.colorGlyphs.Clear();
+		geometry.colorLayers.Clear();
 
 		// The cache is per thread (a server can run hundreds): the contours of a long text are not kept.
 		if (ReferenceEquals(cached, geometry)
@@ -95,6 +96,7 @@ internal sealed partial class TextGeometry
 		this.glyphs.Clear();
 		this.decorations.Clear();
 		this.colorGlyphs.Clear();
+		this.colorLayers.Clear();
 		this.colorClip = clip;
 		if (!(deviceScale > 0) || !MathCompat.IsFinite(deviceScale))
 		{
@@ -115,12 +117,6 @@ internal sealed partial class TextGeometry
 			GlyphOutline outline = hinting != HintingMode.None
 				? GlyphOutlineCache.Shared.GetGridFitted(face.Face, g.Glyph, HintingPolicy.GetHintedPixelsPerEm(pixelsPerEm), hinting)
 				: GlyphOutlineCache.Shared.Get(face.Face, g.Glyph, pixelsPerEm, out toPixels);
-			if (outline.IsEmpty)
-			{
-				this.TryAddColorGlyph(face, g, em, pixelsPerEm, toWorld);
-				continue;
-			}
-
 			Matrix3x2 transform = toPixels * Matrix3x2.CreateScale(1F / deviceScale);
 			if (face.SimulateItalic)
 			{
@@ -128,6 +124,18 @@ internal sealed partial class TextGeometry
 			}
 
 			transform *= Matrix3x2.CreateTranslation(g.X, g.Y) * toWorld;
+			if (TryGetLayers(face, g.Glyph, out ReadOnlySpan<ColorLayer> layers))
+			{
+				// A layered color glyph: the contours of its layers, each with its color.
+				this.AddLayerContours(face, layers, pixelsPerEm, hinting, transform, tolerance, em);
+				continue;
+			}
+
+			if (outline.IsEmpty)
+			{
+				this.TryAddColorGlyph(face, g, em, pixelsPerEm, toWorld);
+				continue;
+			}
 			if (face.SimulateBold)
 			{
 				this.scratch.Clear();
@@ -153,6 +161,7 @@ internal sealed partial class TextGeometry
 		{
 			ClipInPlace(this.glyphs, this.scratch, c);
 			ClipInPlace(this.decorations, this.scratch, c);
+			this.ClipColorLayers(c);
 		}
 	}
 
@@ -524,7 +533,7 @@ internal sealed partial class TextGeometry
 	}
 
 	/// <summary>An <see cref="IPathSink"/> that flattens into a caller-provided <see cref="Polylines"/>.</summary>
-	private sealed class FlatteningSink : IPathSink
+	internal sealed class FlatteningSink : IPathSink
 	{
 		private Polylines output = new();
 		private double tolerance = PathFlattener.DefaultTolerance;

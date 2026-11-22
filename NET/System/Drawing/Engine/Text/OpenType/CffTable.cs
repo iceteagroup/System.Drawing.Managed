@@ -9,8 +9,13 @@ namespace System.Drawing.Engine.Text.OpenType;
 /// <summary>
 /// The <c>CFF </c> and <c>CFF2</c> tables (Adobe TN #5176, TN #5177, OpenType CFF2): Top DICT, charset, encoding,
 /// CharStrings, global and local subroutines, CID-keyed fonts with FDArray and FDSelect formats 0/3/4, and a Type 2
-/// charstring interpreter. CFF2 is rendered at its default instance (blend deltas ignored).
+/// charstring interpreter. CFF2 glyphs are rendered at the instance of <see cref="SetVariation"/> (the blend deltas of
+/// the charstrings weighted by the region scalars of the VariationStore), else at the default instance.
 /// </summary>
+/// <remarks>
+/// The blend operators of the Private DICTs keep their default values: they only vary hint values (BlueValues, stem
+/// widths), which SDM does not use for CFF outlines.
+/// </remarks>
 internal sealed class CffTable
 {
 	/// <summary>
@@ -28,7 +33,15 @@ internal sealed class CffTable
 	private readonly int encodingOffset;
 	private readonly int[] regionCounts;
 	private readonly Matrix3x2 topMatrix;
+	private readonly bool hasTopMatrix;
 	private readonly int unitsPerEm;
+
+	// The offset of the CFF2 ItemVariationStore (after its length field), or -1.
+	private int variationStoreOffset = -1;
+
+	// The scalar of each region of each ItemVariationData (indexed by vsindex) at the instance of SetVariation, or null
+	// for the default instance.
+	private double[][]? blendScalars;
 	private int[]? charset;
 	private Dictionary<int, int>? sidToGlyph;
 
@@ -44,7 +57,8 @@ internal sealed class CffTable
 		this.charsetOffset = charset;
 		this.encodingOffset = encoding;
 		this.regionCounts = regions;
-		this.topMatrix = fontMatrix is { Length: 6 } ? ToMatrix(fontMatrix) : new Matrix3x2(0.001F, 0, 0, 0.001F, 0, 0);
+		this.hasTopMatrix = fontMatrix is { Length: 6 };
+		this.topMatrix = this.hasTopMatrix ? ToMatrix(fontMatrix!) : new Matrix3x2(0.001F, 0, 0, 0.001F, 0, 0);
 		this.unitsPerEm = unitsPerEm;
 		if (charStrings.Count == 0)
 		{
@@ -273,7 +287,11 @@ internal sealed class CffTable
 		Matrix3x2 matrix = this.topMatrix;
 		if (priv.FontMatrix is { Length: 6 } fm)
 		{
-			matrix = ToMatrix(fm) * this.topMatrix;
+			// A Font DICT's FontMatrix is concatenated with the Top DICT's only when the Top DICT has one; with the Top
+			// DICT's default (0.001) it applies alone. CID-keyed fonts whose FDArray matrix is 1/unitsPerEm (GNU Unifont:
+			// unitsPerEm 64 and 1/64) would otherwise be 1000 times smaller than their own bounds (WPF NT,
+			// docs/sdm-issues/cid-font-matrix.md).
+			matrix = this.hasTopMatrix ? ToMatrix(fm) * this.topMatrix : ToMatrix(fm);
 		}
 
 		matrix *= this.unitsPerEm;
@@ -383,7 +401,73 @@ internal sealed class CffTable
 		return new CffTable(data, true, charStrings, globalSubrs, default, privates, top.GetInt(1237, 0), 0, 0, regions, top.Get(1207), unitsPerEm)
 		{
 			IsCidKeyed = false,
+			variationStoreOffset = vstore > 0 ? vstore + 2 : -1,
 		};
+	}
+
+	/// <summary>
+	/// Sets the instance the CFF2 charstrings are rendered at: each blend adds its deltas weighted by the scalars of
+	/// the regions of the current vsindex (OpenType CFF2 "blend"; Font Variations, "Item variation store").
+	/// </summary>
+	/// <param name="variation">The instance.</param>
+	/// <remarks>Without a VariationStore (or for CFF) nothing changes. Call before the table is used.</remarks>
+	public void SetVariation(FontVariation variation)
+	{
+		if (!this.IsCff2 || this.variationStoreOffset < 0)
+		{
+			return;
+		}
+
+		ReadOnlySpan<byte> d = this.data;
+		int ivs = this.variationStoreOffset;
+		long regionList = ivs + (long)BigEndian.U32(d, ivs + 2);
+		if (!BigEndian.InRange(d, regionList, 4))
+		{
+			throw BigEndian.Truncated();
+		}
+
+		int axisCount = BigEndian.U16(d, (int)regionList);
+		int regionCount = BigEndian.U16(d, (int)regionList + 2);
+		if (!BigEndian.InRange(d, regionList + 4, (long)regionCount * axisCount * 6))
+		{
+			throw BigEndian.Truncated();
+		}
+
+		Span<float> start = stackalloc float[axisCount];
+		Span<float> peak = stackalloc float[axisCount];
+		Span<float> end = stackalloc float[axisCount];
+		var scalars = new double[this.regionCounts.Length][];
+		for (int i = 0; i < scalars.Length; i++)
+		{
+			int at = (int)(ivs + (long)BigEndian.U32(d, ivs + 8 + (4 * i)));
+			int count = this.regionCounts[i];
+			if (!BigEndian.InRange(d, at + 6, 2L * count))
+			{
+				throw BigEndian.Truncated();
+			}
+
+			scalars[i] = new double[count];
+			for (int k = 0; k < count; k++)
+			{
+				int region = BigEndian.U16(d, at + 6 + (2 * k));
+				if (region >= regionCount)
+				{
+					continue;
+				}
+
+				int r = (int)regionList + 4 + (region * axisCount * 6);
+				for (int a = 0; a < axisCount; a++)
+				{
+					start[a] = BigEndian.F2Dot14(d, r + (6 * a));
+					peak[a] = BigEndian.F2Dot14(d, r + (6 * a) + 2);
+					end[a] = BigEndian.F2Dot14(d, r + (6 * a) + 4);
+				}
+
+				scalars[i][k] = variation.Scalar(peak, start, end);
+			}
+		}
+
+		this.blendScalars = scalars;
 	}
 
 	private static int[] ReadRegionCounts(ReadOnlySpan<byte> d, int ivs)
@@ -577,6 +661,7 @@ internal sealed class CffTable
 		private double y;
 		private int operations;
 		private int vsRegions;
+		private double[]? vsScalars;
 
 		public CharStringInterpreter(CffTable font, IPathSink sink)
 		{
@@ -596,7 +681,7 @@ internal sealed class CffTable
 			}
 
 			this.priv = this.font.privates[this.font.GetFontDictIndex(glyph)];
-			this.vsRegions = this.RegionCount(this.priv.VsIndex);
+			this.SetVsIndex(this.priv.VsIndex);
 			this.x = dx;
 			this.y = dy;
 			this.sp = 0;
@@ -604,6 +689,12 @@ internal sealed class CffTable
 			this.ended = false;
 			this.Execute(this.font.charStrings.Get(glyph), 0, seacDepth);
 			this.ClosePath();
+		}
+
+		private void SetVsIndex(int vsIndex)
+		{
+			this.vsRegions = this.RegionCount(vsIndex);
+			this.vsScalars = this.font.blendScalars is { } all && (uint)vsIndex < (uint)all.Length ? all[vsIndex] : null;
 		}
 
 		private int RegionCount(int vsIndex)
@@ -891,10 +982,10 @@ internal sealed class CffTable
 						}
 
 						this.Need(1);
-						this.vsRegions = this.RegionCount((int)this.stack[--this.sp]);
+						this.SetVsIndex((int)this.stack[--this.sp]);
 						break;
 
-					case 16: // blend (CFF2): keep the n default values, drop the n * k deltas.
+					case 16: // blend (CFF2): each of the n default values plus its k deltas times the region scalars.
 					{
 						if (!this.font.IsCff2)
 						{
@@ -915,7 +1006,24 @@ internal sealed class CffTable
 							throw BigEndian.Invalid("Invalid blend.");
 						}
 
-						this.sp -= n * this.vsRegions;
+						int k = this.vsRegions;
+						int first = this.sp - (int)needed;
+						if (this.vsScalars is { } scalars)
+						{
+							for (int v = 0; v < n; v++)
+							{
+								double value = this.stack[first + v];
+								int deltas = first + n + (v * k);
+								for (int r = 0; r < k; r++)
+								{
+									value += this.stack[deltas + r] * scalars[r];
+								}
+
+								this.stack[first + v] = value;
+							}
+						}
+
+						this.sp = first + n;
 						break;
 					}
 

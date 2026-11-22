@@ -42,6 +42,51 @@ public class RasterizerTests
 	}
 
 	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void CoverageDoesNotDependOnWhereTheBoundsStart(bool dense)
+	{
+		// A redraw of part of a frame (raster bounds that start inside slanted and curved shapes) must give the pixels a
+		// whole redraw gives: the parts of edges left of the bounds fold into one vertical piece at the left bound
+		// (WPF NT, docs/sdm-issues/rasterizer-left-fold.md). With many vertices the bands use the dense buffer.
+		int segments = dense ? 4000 : 48;
+		var random = new Random(7);
+		for (int shape = 0; shape < 12; shape++)
+		{
+			double cx = 60 + (random.NextDouble() * 80), cy = 60 + (random.NextDouble() * 80);
+			double rx = 20 + (random.NextDouble() * 50), ry = 20 + (random.NextDouble() * 50), turn = random.NextDouble();
+			PointF[] points = new PointF[segments];
+			for (int i = 0; i < segments; i++)
+			{
+				double a = ((i * 2 * Math.PI) / segments) + turn;
+				double r = shape % 3 == 0 && i % 2 == 1 ? 0.45 : 1;
+				points[i] = new PointF((float)(cx + (Math.Cos(a) * rx * r)), (float)(cy + (Math.Sin(a) * ry * r)));
+			}
+
+			foreach (float center in new[] { 0f, 0.5f })
+			{
+				Polygon polygon = Shapes.Of(FillRule.NonZero, points);
+				CoverageGrid whole = CoverageGrid.Rasterize(polygon, new Rectangle(0, 0, 220, 220), true, center);
+				for (int left = (int)(cx - rx); left < cx + rx; left += 7)
+				{
+					var part = new Rectangle(left, 0, 220 - left, 220);
+					CoverageGrid partial = CoverageGrid.Rasterize(polygon, part, true, center);
+					for (int y = 0; y < 220; y++)
+					{
+						for (int x = left; x < 220; x++)
+						{
+							if (whole[x, y] != partial[x, y])
+							{
+								Assert.Fail($"shape {shape}, centre {center}, bounds from x = {left}: pixel ({x}, {y}) is {partial[x, y]}, a whole redraw gives {whole[x, y]}");
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	[Theory]
 	[InlineData(1.5f, 1.5f, 3f, 3f)]
 	[InlineData(1.25f, 2.75f, 0.5f, 5.5f)]
 	[InlineData(0.1f, 0.2f, 0.3f, 0.4f)]

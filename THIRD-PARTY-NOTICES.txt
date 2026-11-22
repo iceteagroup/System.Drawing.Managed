@@ -1,8 +1,9 @@
 System.Drawing.Managed (SystemDrawing-NT) is licensed under the MIT License (LICENSE.txt),
 Copyright (c) Ice Tea Group LLC.
 
-The library includes source files adapted from the projects below. Each file carries its
-original notice and was modified by Ice Tea Group LLC.
+The library includes source files and resource strings adapted from the projects below, and
+documentation text adapted from Microsoft's .NET API reference. Each adapted source file carries
+its original notice and was modified by Ice Tea Group LLC.
 
 -------------------------------------------------------------------------------------------
 .NET (System.Drawing.Common)
@@ -10,24 +11,71 @@ original notice and was modified by Ice Tea Group LLC.
 
 Files:
   NET/System/Drawing/Imaging/BitmapData.cs
+  NET/System/Drawing/Imaging/DitherType.cs
+  NET/System/Drawing/Imaging/Effects/BlackSaturationCurveEffect.cs
+  NET/System/Drawing/Imaging/Effects/BlurEffect.cs
+  NET/System/Drawing/Imaging/Effects/BrightnessContrastEffect.cs
+  NET/System/Drawing/Imaging/Effects/ColorBalanceEffect.cs
+  NET/System/Drawing/Imaging/Effects/ColorCurveEffect.cs
+  NET/System/Drawing/Imaging/Effects/ColorLookupTableEffect.cs
+  NET/System/Drawing/Imaging/Effects/ColorMatrixEffect.cs
+  NET/System/Drawing/Imaging/Effects/ContrastCurveEffect.cs
+  NET/System/Drawing/Imaging/Effects/CurveChannel.cs
+  NET/System/Drawing/Imaging/Effects/DensityCurveEffect.cs
+  NET/System/Drawing/Imaging/Effects/Effect.cs
+  NET/System/Drawing/Imaging/Effects/ExposureCurveEffect.cs
+  NET/System/Drawing/Imaging/Effects/GrayScaleEffect.cs
+  NET/System/Drawing/Imaging/Effects/HighlightCurveEffect.cs
+  NET/System/Drawing/Imaging/Effects/InvertEffect.cs
+  NET/System/Drawing/Imaging/Effects/LevelsEffect.cs
+  NET/System/Drawing/Imaging/Effects/MidtoneCurveEffect.cs
+  NET/System/Drawing/Imaging/Effects/SepiaEffect.cs
+  NET/System/Drawing/Imaging/Effects/ShadowCurveEffect.cs
+  NET/System/Drawing/Imaging/Effects/SharpenEffect.cs
+  NET/System/Drawing/Imaging/Effects/TintEffect.cs
+  NET/System/Drawing/Imaging/Effects/VividEffect.cs
+  NET/System/Drawing/Imaging/Effects/WhiteSaturationCurveEffect.cs
+  NET/System/Drawing/Imaging/ImageCodecInfo.cs
   NET/System/Drawing/Imaging/ImageFormat.cs
   NET/System/Drawing/Imaging/ImageLockMode.cs
+  NET/System/Drawing/Imaging/PaletteType.cs
   NET/System/Drawing/Imaging/PixelFormat.cs
+  NET/System/Drawing/Imaging/PropertyItem.cs
+  NET/System/Drawing/Interop/LOGFONT.cs
+  NET/System/Drawing/ToolboxBitmapAttribute.cs
+  Shared/System/Drawing/BitmapSuffixInSameAssemblyAttribute.cs
+  Shared/System/Drawing/BitmapSuffixInSatelliteAssemblyAttribute.cs
   Shared/System/Drawing/CharacterRange.cs
+  Shared/System/Drawing/Design/CategoryNameCollection.cs
   Shared/System/Drawing/Drawing2D/FillMode.cs
   Shared/System/Drawing/FontConverter.cs
   Shared/System/Drawing/FontStyle.cs
   Shared/System/Drawing/GraphicsUnit.cs
+  Shared/System/Drawing/IconConverter.cs
+  Shared/System/Drawing/ImageConverter.cs
+  Shared/System/Drawing/ImageFormatConverter.cs
+  Shared/System/Drawing/Imaging/ColorMode.cs
+  Shared/System/Drawing/Imaging/EmfPlusRecordType.cs
+  Shared/System/Drawing/Imaging/EncoderValue.cs
   Shared/System/Drawing/Imaging/ImageFlags.cs
+  Shared/System/Drawing/Imaging/PaletteFlags.cs
+  Shared/System/Drawing/Printing/MarginsConverter.cs
+  Shared/System/Drawing/Printing/PaperKind.cs
+  Shared/System/Drawing/Printing/PaperSourceKind.cs
+  Shared/System/Drawing/Printing/PrinterUnitConvert.cs
   Shared/System/Drawing/RotateFlipType.cs
   Shared/System/Drawing/StringAlignment.cs
   Shared/System/Drawing/StringFormat.cs
   Shared/System/Drawing/StringFormatFlags.cs
   Shared/System/Drawing/StringTrimming.cs
+  Shared/System/Drawing/StringUnit.cs
+  Shared/System/Drawing/SystemBrushes.cs
   Shared/System/Drawing/SystemFonts.cs
+  Shared/System/Drawing/SystemPens.cs
   Shared/System/Drawing/Text/GenericFontFamilies.cs
   Shared/System/Drawing/Text/HotkeyPrefix.cs
   Shared/System/Drawing/Text/TextRenderingHint.cs
+  Resources/SR.resx (most of the exception and converter messages)
 
 The MIT License (MIT)
 
@@ -84,3 +132,17 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 Authors:
    Jordi Mas i Hernandez <jordimash@gmail.com>
    Sebastien Pouliot  <sebastien@ximian.com>
+
+-------------------------------------------------------------------------------------------
+.NET API reference documentation (dotnet/dotnet-api-docs)
+-------------------------------------------------------------------------------------------
+
+Parts of the XML documentation comments of the public API (summaries and parameter, return
+value and exception descriptions), shipped as System.Drawing.Managed.xml, are taken or adapted
+from the .NET API reference documentation of System.Drawing.
+
+Copyright (c) Microsoft Corporation.
+Licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+Source: https://github.com/dotnet/dotnet-api-docs
+Changes were made: the text was edited and extended to describe this library.

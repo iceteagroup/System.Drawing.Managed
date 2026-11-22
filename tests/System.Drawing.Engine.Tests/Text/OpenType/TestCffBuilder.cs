@@ -145,7 +145,7 @@ internal static class TestCffBuilder
 
 	/// <summary>
 	/// Builds a name-keyed CFF table (or a CID-keyed one when <paramref name="fdSelect"/> is given) with the given
-	/// charstrings and subroutines.
+	/// charstrings and subroutines; <paramref name="fdDictSuffix"/> is appended to every Font DICT (e.g. a FontMatrix).
 	/// </summary>
 	public static byte[] Build(
 		IReadOnlyList<byte[]> charStrings,
@@ -155,7 +155,8 @@ internal static class TestCffBuilder
 		int nominalWidth = 0,
 		int defaultWidth = 0,
 		IReadOnlyList<IReadOnlyList<byte[]>>? fdLocalSubrs = null,
-		byte[]? fdSelect = null)
+		byte[]? fdSelect = null,
+		byte[]? fdDictSuffix = null)
 	{
 		globalSubrs ??= [];
 		byte[] header = [1, 0, 4, 4];
@@ -203,7 +204,7 @@ internal static class TestCffBuilder
 			foreach (IReadOnlyList<byte[]> subrs in fdLocalSubrs!)
 			{
 				byte[] priv = PrivateDict(nominalWidth, defaultWidth, subrs.Count > 0);
-				fdDicts.Add(Dict((18, [priv.Length, pos])));
+				fdDicts.Add([.. Dict((18, [priv.Length, pos])), .. fdDictSuffix ?? []]);
 				tail.Bytes(priv);
 				pos += priv.Length;
 				if (subrs.Count > 0)

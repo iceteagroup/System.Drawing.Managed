@@ -53,6 +53,9 @@ namespace System.Drawing
 		}
 
 		/// <inheritdoc/>
+		protected override void Dispose(bool disposing) => base.Dispose(disposing);
+
+		/// <inheritdoc/>
 		public override object Clone()
 			=> new SolidBrush(Color.FromArgb(this.Color.ToArgb()), this.Immutable);
 

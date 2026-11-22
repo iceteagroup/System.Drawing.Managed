@@ -395,6 +395,32 @@ public partial class Graphics
 		ImageAttributes? imageAttr)
 		=> this.DrawImage(image, destRect, (float)srcX, srcY, srcWidth, srcHeight, srcUnit, imageAttr);
 
+#if NET
+	/// <summary>Draws a <see cref="CachedBitmap"/> at a position, one image pixel per device pixel.</summary>
+	/// <param name="cachedBitmap">The cached bitmap.</param>
+	/// <param name="x">The left of the image.</param>
+	/// <param name="y">The top of the image.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="cachedBitmap"/> is <see langword="null"/>.</exception>
+	/// <exception cref="ArgumentException"><paramref name="cachedBitmap"/> is disposed.</exception>
+	/// <exception cref="InvalidOperationException">
+	/// The transformation from world to device coordinates is not a translation (GDI+ draws cached bitmaps only so).
+	/// </exception>
+	// GDI+ parity: unverified (the error GDI+ gives for a scaled page unit).
+	public void DrawCachedBitmap(CachedBitmap cachedBitmap, int x, int y)
+	{
+		Arguments.ThrowIfNull(cachedBitmap);
+		this.ThrowIfDisposed();
+		Bitmap bitmap = cachedBitmap.Bitmap ?? throw new ArgumentException("Parameter is not valid.", nameof(cachedBitmap));
+		Matrix3x2 m = this.GetWorldToDevice();
+		if (m.M11 != 1F || m.M22 != 1F || m.M12 != 0F || m.M21 != 0F)
+		{
+			throw new InvalidOperationException("Object is currently in use elsewhere.");
+		}
+
+		this.DrawImage(bitmap, new Rectangle(x, y, bitmap.Width, bitmap.Height), 0, 0, bitmap.Width, bitmap.Height, GraphicsUnit.Pixel);
+	}
+#endif
+
 	/// <summary>
 	/// Draws the specified image using its original physical size at the location specified by a coordinate pair.
 	/// </summary>

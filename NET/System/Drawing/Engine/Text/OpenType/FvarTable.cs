@@ -3,8 +3,9 @@
 namespace System.Drawing.Engine.Text.OpenType;
 
 /// <summary>
-/// The <c>fvar</c> table. Variable fonts are detected and rendered at their default instance only (no gvar/HVAR
-/// deltas are applied).
+/// The <c>fvar</c> table: the axes and named instances of a variable font. An instance (<see cref="FontVariation"/>)
+/// varies TrueType outlines with gvar (and hinting with cvar), CFF2 outlines with the blend deltas of the charstrings,
+/// advances with HVAR (or gvar's phantom points) and the font metrics with MVAR; the named instances are listed as faces.
 /// </summary>
 internal sealed class FvarTable
 {

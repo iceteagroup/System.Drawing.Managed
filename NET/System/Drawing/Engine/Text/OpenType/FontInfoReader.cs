@@ -220,7 +220,7 @@ internal static class FontInfoReader
 		};
 
 		// A TrueType variable font is listed by its named instances, as GDI lists it (see NamedInstances).
-		if (outlines == OutlineFormat.TrueType && Table(Tags.Fvar) is { } fvarData)
+		if (outlines is OutlineFormat.TrueType or OutlineFormat.Cff2 && Table(Tags.Fvar) is { } fvarData)
 		{
 			try
 			{

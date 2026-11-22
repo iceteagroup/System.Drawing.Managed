@@ -12,6 +12,9 @@ namespace System.Drawing;
 /// </summary>
 public abstract class Brush : MarshalByRefObject, ICloneable, IDisposable
 {
+	// The handle of SetNativeBrush (kept, not used).
+	private IntPtr nativeBrush;
+
 	/// <summary>
 	/// Initializes a new instance of the <see cref="Brush"/> class.
 	/// </summary>
@@ -115,7 +118,23 @@ public abstract class Brush : MarshalByRefObject, ICloneable, IDisposable
 		throw new ArgumentException("Cannot change the properties of an immutable brush.");
 	}
 
-	private void Dispose(bool disposing)
+	/// <summary>
+	/// Sets the native GDI+ brush of a brush that wraps one (System.Drawing.Common compatibility).
+	/// </summary>
+	/// <param name="brush">The handle of the native brush.</param>
+	/// <remarks><para><b>Compatibility member.</b> It exists for binary compatibility with System.Drawing.Common and
+	/// is obsolete (warning SDM0002): window, device context and GDI handles are real only on
+	/// Windows.</para><para>SDM draws with its own engine: the handle is kept but not used.</para></remarks>
+#if NET
+	[Obsolete(Compatibility.HandleMessage, DiagnosticId = Compatibility.DiagnosticId)]
+#else
+	[Obsolete(Compatibility.HandleMessage)]
+#endif
+	protected internal void SetNativeBrush(IntPtr brush) => this.nativeBrush = brush;
+
+	/// <summary>Releases the resources of this <see cref="Brush"/>.</summary>
+	/// <param name="disposing"><see langword="true"/> from <see cref="Dispose()"/>, <see langword="false"/> from the finalizer.</param>
+	protected virtual void Dispose(bool disposing)
 	{
 		if (this.IsDisposed)
 		{

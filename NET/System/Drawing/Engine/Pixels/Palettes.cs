@@ -35,6 +35,9 @@ internal static class Palettes
 		0xFFC0C0C0, 0xFFFF0000, 0xFF00FF00, 0xFFFFFF00, 0xFF0000FF, 0xFFFF00FF, 0xFF00FFFF, 0xFFFFFFFF,
 	};
 
+	/// <summary>Gets the 16 Windows system colours, in the order of the GDI+ palettes.</summary>
+	public static ReadOnlySpan<uint> System16 => SystemColors;
+
 	/// <summary>Creates the palette GDI+ gives a new bitmap of an indexed <paramref name="layout"/>.</summary>
 	/// <param name="layout">1bpp, 4bpp or 8bpp indexed.</param>
 	/// <param name="flags">Receives the GDI+ <c>ColorPalette.Flags</c> value.</param>

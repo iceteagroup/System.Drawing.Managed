@@ -60,7 +60,13 @@ public sealed partial class Graphics
 	/// <see cref="Graphics"/> is not disposed.
 	/// </summary>
 	/// <param name="intention">Whether the method returns immediately or waits for the operations to finish.</param>
-	public void Flush(FlushIntention intention) => this.ThrowIfDisposed();
+	public void Flush(FlushIntention intention)
+	{
+		this.ThrowIfDisposed();
+
+		// A graphics of a device context or a window (Windows) copies what was drawn to it.
+		this.FlushDeviceContext();
+	}
 
 	/// <summary>
 	/// Gets the cumulative graphics context: an array of two objects, the cumulative clip (<see cref="Region"/>, in the

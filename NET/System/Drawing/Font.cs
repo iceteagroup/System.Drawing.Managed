@@ -20,7 +20,7 @@ namespace System.Drawing
 	/// </summary>
 	[Serializable]
 	[TypeConverter(typeof(FontConverter))]
-	public sealed class Font : MarshalByRefObject, ICloneable, IDisposable, ISerializable
+	public sealed partial class Font : MarshalByRefObject, ICloneable, IDisposable, ISerializable
 	{
 		private const int DEFAULTCHARSET = 1;
 		private readonly object syncLock = new();
