@@ -177,12 +177,19 @@ public sealed partial class Graphics
 
 	/// <summary>
 	/// Performs a bit-block transfer of color data from the screen to the drawing surface of this
-	/// <see cref="Graphics"/>.
+	/// <see cref="Graphics"/>, with <see cref="CopyPixelOperation.SourceCopy"/>.
 	/// </summary>
-	/// <param name="upperLeftSource">The point at the upper-left corner of the source rectangle.</param>
-	/// <param name="upperLeftDestination">The point at the upper-left corner of the destination rectangle.</param>
+	/// <param name="upperLeftSource">The point at the upper-left corner of the source rectangle, in screen coordinates.</param>
+	/// <param name="upperLeftDestination">The point at the upper-left corner of the destination rectangle, in device pixels.</param>
 	/// <param name="blockRegionSize">The size of the area to be transferred.</param>
-	/// <exception cref="PlatformNotSupportedException">Not on Windows: there is no screen to copy from.</exception>
+	/// <remarks>See <see cref="CopyFromScreen(int, int, int, int, Size, CopyPixelOperation)"/> for the platforms,
+	/// the permissions and the coordinates.</remarks>
+	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
+	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: an unsupported platform, a Wayland
+	/// session, or a session without a display.</exception>
+	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
+	/// permission.</exception>
+	/// <exception cref="NotSupportedException">Outside Windows: the target is not a <see cref="Bitmap"/>.</exception>
 	public void CopyFromScreen(Point upperLeftSource, Point upperLeftDestination, Size blockRegionSize)
 		=> this.CopyFromScreen(upperLeftSource.X, upperLeftSource.Y, upperLeftDestination.X, upperLeftDestination.Y, blockRegionSize, CopyPixelOperation.SourceCopy);
 
@@ -190,24 +197,45 @@ public sealed partial class Graphics
 	/// Performs a bit-block transfer of color data from the screen to the drawing surface of this
 	/// <see cref="Graphics"/>.
 	/// </summary>
-	/// <param name="upperLeftSource">The point at the upper-left corner of the source rectangle.</param>
-	/// <param name="upperLeftDestination">The point at the upper-left corner of the destination rectangle.</param>
+	/// <param name="upperLeftSource">The point at the upper-left corner of the source rectangle, in screen coordinates.</param>
+	/// <param name="upperLeftDestination">The point at the upper-left corner of the destination rectangle, in device pixels.</param>
 	/// <param name="blockRegionSize">The size of the area to be transferred.</param>
 	/// <param name="copyPixelOperation">How the source colors combine with the destination colors.</param>
-	/// <exception cref="PlatformNotSupportedException">Not on Windows: there is no screen to copy from.</exception>
+	/// <remarks>See <see cref="CopyFromScreen(int, int, int, int, Size, CopyPixelOperation)"/> for the platforms,
+	/// the permissions and the coordinates.</remarks>
+	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
+	/// <exception cref="InvalidEnumArgumentException"><paramref name="copyPixelOperation"/> is not a member of
+	/// <see cref="CopyPixelOperation"/>.</exception>
+	/// <exception cref="NotSupportedException">Outside Windows: <paramref name="copyPixelOperation"/> is not
+	/// <see cref="CopyPixelOperation.SourceCopy"/>, or the target is not a <see cref="Bitmap"/>.</exception>
+	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: an unsupported platform, a Wayland
+	/// session, or a session without a display.</exception>
+	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
+	/// permission.</exception>
 	public void CopyFromScreen(Point upperLeftSource, Point upperLeftDestination, Size blockRegionSize, CopyPixelOperation copyPixelOperation)
 		=> this.CopyFromScreen(upperLeftSource.X, upperLeftSource.Y, upperLeftDestination.X, upperLeftDestination.Y, blockRegionSize, copyPixelOperation);
 
 	/// <summary>
 	/// Performs a bit-block transfer of color data from the screen to the drawing surface of this
-	/// <see cref="Graphics"/>.
+	/// <see cref="Graphics"/>, with <see cref="CopyPixelOperation.SourceCopy"/>.
 	/// </summary>
-	/// <param name="sourceX">The x-coordinate of the point at the upper-left corner of the source rectangle.</param>
-	/// <param name="sourceY">The y-coordinate of the point at the upper-left corner of the source rectangle.</param>
-	/// <param name="destinationX">The x-coordinate of the point at the upper-left corner of the destination rectangle.</param>
-	/// <param name="destinationY">The y-coordinate of the point at the upper-left corner of the destination rectangle.</param>
+	/// <param name="sourceX">The x-coordinate of the point at the upper-left corner of the source rectangle, in screen
+	/// coordinates.</param>
+	/// <param name="sourceY">The y-coordinate of the point at the upper-left corner of the source rectangle, in screen
+	/// coordinates.</param>
+	/// <param name="destinationX">The x-coordinate of the point at the upper-left corner of the destination rectangle, in
+	/// device pixels.</param>
+	/// <param name="destinationY">The y-coordinate of the point at the upper-left corner of the destination rectangle, in
+	/// device pixels.</param>
 	/// <param name="blockRegionSize">The size of the area to be transferred.</param>
-	/// <exception cref="PlatformNotSupportedException">Not on Windows: there is no screen to copy from.</exception>
+	/// <remarks>See <see cref="CopyFromScreen(int, int, int, int, Size, CopyPixelOperation)"/> for the platforms,
+	/// the permissions and the coordinates.</remarks>
+	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
+	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: an unsupported platform, a Wayland
+	/// session, or a session without a display.</exception>
+	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
+	/// permission.</exception>
+	/// <exception cref="NotSupportedException">Outside Windows: the target is not a <see cref="Bitmap"/>.</exception>
 	public void CopyFromScreen(int sourceX, int sourceY, int destinationX, int destinationY, Size blockRegionSize)
 		=> this.CopyFromScreen(sourceX, sourceY, destinationX, destinationY, blockRegionSize, CopyPixelOperation.SourceCopy);
 
@@ -215,24 +243,75 @@ public sealed partial class Graphics
 	/// Performs a bit-block transfer of color data from the screen to the drawing surface of this
 	/// <see cref="Graphics"/>.
 	/// </summary>
-	/// <param name="sourceX">The x-coordinate of the point at the upper-left corner of the source rectangle.</param>
-	/// <param name="sourceY">The y-coordinate of the point at the upper-left corner of the source rectangle.</param>
-	/// <param name="destinationX">The x-coordinate of the point at the upper-left corner of the destination rectangle.</param>
-	/// <param name="destinationY">The y-coordinate of the point at the upper-left corner of the destination rectangle.</param>
-	/// <param name="blockRegionSize">The size of the area to be transferred.</param>
+	/// <param name="sourceX">The x-coordinate of the point at the upper-left corner of the source rectangle, in screen
+	/// coordinates.</param>
+	/// <param name="sourceY">The y-coordinate of the point at the upper-left corner of the source rectangle, in screen
+	/// coordinates.</param>
+	/// <param name="destinationX">The x-coordinate of the point at the upper-left corner of the destination rectangle, in
+	/// device pixels.</param>
+	/// <param name="destinationY">The y-coordinate of the point at the upper-left corner of the destination rectangle, in
+	/// device pixels.</param>
+	/// <param name="blockRegionSize">The size of the area to be transferred: the size of the source rectangle and of the
+	/// destination rectangle.</param>
 	/// <param name="copyPixelOperation">How the source colors combine with the destination colors.</param>
 	/// <remarks>
-	/// On Windows the copy goes through the device context of <see cref="GetHdc"/> and System.Drawing.Common's
-	/// <c>CopyFromScreen</c>: the destination is in device pixels (the world transformation and clip do not apply), and
-	/// the target must be a <see cref="Bitmap"/>. Elsewhere there is no screen and the call throws.
+	/// <para>
+	/// The destination is in device pixels of the target bitmap: the world transformation, the page unit and the clip
+	/// do not apply. The part of the block outside the bitmap is dropped; a block with a width or height of zero or less
+	/// copies nothing.
+	/// </para>
+	/// <para>
+	/// <b>Windows</b>: the copy goes through the device context of <see cref="GetHdc"/> and System.Drawing.Common's
+	/// <c>CopyFromScreen</c> (GDI's <c>BitBlt</c>), with every <see cref="CopyPixelOperation"/>. The source is in pixels
+	/// of the virtual screen, which spans all the monitors: the monitors left of or above the primary one have negative
+	/// coordinates, and a process that is not DPI aware sees them scaled by Windows. The target must be a
+	/// <see cref="Bitmap"/> or a metafile being recorded, and System.Drawing.Common must be part of the application.
+	/// </para>
+	/// <para>
+	/// <b>Linux and FreeBSD, X11</b>: the source is read from the root window of the display of <c>DISPLAY</c>
+	/// (<c>XGetImage</c>, libX11.so.6 loaded at run time). Its coordinates are physical pixels from the upper-left
+	/// corner of the bounding box of all the monitors; they are never negative. A Wayland session (<c>WAYLAND_DISPLAY</c>
+	/// set, or <c>XDG_SESSION_TYPE=wayland</c>) throws a <see cref="PlatformNotSupportedException"/> even with XWayland:
+	/// XWayland exposes only the X11 windows, not the desktop. So does a session without a display (<c>DISPLAY</c> not
+	/// set: console, SSH, service, container) or an X server that refuses the connection.
+	/// </para>
+	/// <para>
+	/// <b>macOS</b>: the capture uses ScreenCaptureKit on macOS 14 and later and <c>CGWindowListCreateImage</c> before.
+	/// The source is in points of the global display space (the coordinates of <c>CGDisplayBounds</c>): (0, 0) is the
+	/// upper-left corner of the main display, and the displays left of or above it have negative coordinates. Each point
+	/// becomes one pixel of the destination: on a Retina display (backing scale factor 2) a point covers 2 x 2 physical
+	/// pixels, which are captured and filtered down to one pixel, so the result has the size of the block whatever the
+	/// scale factor of each display. The colors are converted to sRGB. The application needs the Screen Recording
+	/// permission (System Settings &gt; Privacy &amp; Security): without it the first call shows the system prompt and
+	/// every call throws an <see cref="UnauthorizedAccessException"/> until the permission is granted and the
+	/// application restarted. A process without access to the window server (SSH, launch daemon) throws a
+	/// <see cref="PlatformNotSupportedException"/>.
+	/// </para>
+	/// <para>
+	/// Outside Windows only <see cref="CopyPixelOperation.SourceCopy"/> is supported: the other operations combine the
+	/// screen with the destination or with the brush of a GDI device context, and throw a
+	/// <see cref="NotSupportedException"/>. The copied pixels are opaque, the cursor is not captured, the parts of the
+	/// source that no monitor covers are black, and the target must be a <see cref="Bitmap"/> (of any non-indexed pixel
+	/// format: the pixels are converted). Other platforms (Android, iOS, browsers) throw a
+	/// <see cref="PlatformNotSupportedException"/>.
+	/// </para>
 	/// </remarks>
-	/// <exception cref="PlatformNotSupportedException">Not on Windows: there is no screen to copy from.</exception>
+	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
+	/// <exception cref="InvalidEnumArgumentException"><paramref name="copyPixelOperation"/> is not a member of
+	/// <see cref="CopyPixelOperation"/>.</exception>
+	/// <exception cref="NotSupportedException">Outside Windows: <paramref name="copyPixelOperation"/> is not
+	/// <see cref="CopyPixelOperation.SourceCopy"/>, or the target is not a <see cref="Bitmap"/>.</exception>
+	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: an unsupported platform, a Wayland
+	/// session, or a session without a display.</exception>
+	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
+	/// permission.</exception>
 	public void CopyFromScreen(int sourceX, int sourceY, int destinationX, int destinationY, Size blockRegionSize, CopyPixelOperation copyPixelOperation)
 	{
 		this.ThrowIfDisposed();
-		if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1))
+		if (Interop.Screen.ScreenCapture.BackendOverride is not null || !OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 		{
-			throw new PlatformNotSupportedException("CopyFromScreen needs a screen: it is supported only on Windows.");
+			this.CopyFromScreenManaged(sourceX, sourceY, destinationX, destinationY, blockRegionSize, copyPixelOperation);
+			return;
 		}
 
 		SystemDrawingCommon.Require("CopyFromScreen");
@@ -245,6 +324,27 @@ public sealed partial class Graphics
 		{
 			this.ReleaseHdc(hdc);
 		}
+	}
+
+	/// <summary>
+	/// The copy from the screen outside Windows: validates the operation, captures with the backend of the platform
+	/// and writes the pixels into the target bitmap.
+	/// </summary>
+	private void CopyFromScreenManaged(int sourceX, int sourceY, int destinationX, int destinationY, Size blockRegionSize, CopyPixelOperation copyPixelOperation)
+	{
+		// The validation of System.Drawing.Common first, then what the managed backends cannot do, both before
+		// looking at the session, so they do not depend on the machine.
+		Interop.Screen.ScreenCapture.ValidateOperation(copyPixelOperation);
+		Interop.Screen.ScreenCapture.ThrowIfUnsupported(copyPixelOperation);
+		if (this.image is not Bitmap bitmap || this.recorder is not null)
+		{
+			throw new NotSupportedException("CopyFromScreen outside Windows needs a Graphics that draws on a Bitmap.");
+		}
+
+		Interop.Screen.IScreenCaptureBackend backend = Interop.Screen.ScreenCapture.GetBackend();
+
+		// Device rows of a band of a page start at BandTop.
+		Interop.Screen.ScreenCapture.CopyToBitmap(backend, bitmap, sourceX, sourceY, destinationX, (long)destinationY - this.BandTop, blockRegionSize);
 	}
 
 	/// <summary>Copies from the screen to a device context through System.Drawing.Common.</summary>

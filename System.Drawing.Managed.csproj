@@ -37,6 +37,8 @@
     <Reference Include="System.Drawing" Aliases="sdc" />
     <!--.NET Framework runs on Windows: no CUPS printing.-->
     <Compile Remove="NET/System/Drawing/Printing/Native/Cups*.cs" />
+    <!--.NET Framework runs on Windows: CopyFromScreen uses GDI, not the X11 and macOS screen capture.-->
+    <Compile Remove="NET/System/Drawing/Interop/Screen/X11*.cs;NET/System/Drawing/Interop/Screen/Mac*.cs" />
     <!--HttpClient for SvgResolvers.Http (framework assembly, not a package).-->
     <Reference Include="System.Net.Http" />
     <!--Include .NET Framework specific packages-->

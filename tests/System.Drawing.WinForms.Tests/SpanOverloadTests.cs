@@ -9,7 +9,7 @@ namespace System.Drawing.WinForms.Tests;
 
 /// <summary>
 /// The System.Drawing.Common 9 span overloads draw and build exactly like the array ones, and the other WinForms
-/// members (Flush, GetContextInfo, TransformElements, CopyFromScreen).
+/// members (Flush, GetContextInfo, TransformElements; CopyFromScreen is in CopyFromScreenTests).
 /// </summary>
 public class SpanOverloadTests
 {
@@ -313,22 +313,6 @@ public class SpanOverloadTests
 		Assert.Equal(new PointF(36, 68), offset);
 		g.Restore(state);
 		g.EndContainer(container);
-	}
-
-	[Fact]
-	public void CopyFromScreenNeedsWindows()
-	{
-		Assert.Equal(0x00CC0020, (int)CopyPixelOperation.SourceCopy);
-		Assert.Equal(unchecked((int)0x80000000), (int)CopyPixelOperation.NoMirrorBitmap);
-		if (OperatingSystem.IsWindows())
-		{
-			return;
-		}
-
-		using Bitmap bitmap = new(4, 4);
-		using Graphics g = Graphics.FromImage(bitmap);
-		Assert.Throws<PlatformNotSupportedException>(() => g.CopyFromScreen(0, 0, 0, 0, new Size(4, 4)));
-		Assert.Throws<PlatformNotSupportedException>(() => g.CopyFromScreen(Point.Empty, Point.Empty, new Size(4, 4), CopyPixelOperation.SourceInvert));
 	}
 
 	private static int[] Render(Action<Graphics> draw)

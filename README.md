@@ -143,6 +143,38 @@ The System.Drawing.Common APIs WinForms needs, on every target (the .NET 9 ones 
   bitmap reused by its context (cleared each time), rendered with `SourceCopy` like GDI's `BitBlt`; the device
   context overloads are Windows-only.
 
+## Screen capture
+
+`Graphics.CopyFromScreen` (all four overloads) copies a block of the desktop into the target bitmap at the destination,
+in device pixels (the world transformation, page unit and clip do not apply; the part outside the bitmap is dropped,
+and an empty block copies nothing).
+
+| Platform | How | Source coordinates | `CopyPixelOperation` |
+|---|---|---|---|
+| Windows | GDI `BitBlt` through `GetHdc` and System.Drawing.Common (unchanged) | pixels of the virtual screen; monitors left of or above the primary one are negative | all |
+| Linux, FreeBSD (X11) | `XGetImage` of the root window, libX11.so.6 loaded at run time | physical pixels of the root window, which spans all monitors from (0, 0); never negative | `SourceCopy` |
+| macOS 14 and later | ScreenCaptureKit (`SCScreenshotManager`) | points of the global display space (`CGDisplayBounds`): (0, 0) is the upper-left corner of the main display, other displays may be negative | `SourceCopy` |
+| macOS 12, 13 | `CGWindowListCreateImage` | as above | `SourceCopy` |
+
+- **Retina.** On macOS one point becomes one pixel: a display with a backing scale factor of 2 is captured at its
+  physical resolution (2 x 2 pixels per point) and filtered down, so a 100 x 100 block is 100 x 100 points of the
+  screen (200 x 200 physical pixels) and fills 100 x 100 pixels of the bitmap, on any mix of displays. The colors are
+  converted to sRGB. X11 has no logical scaling: its coordinates are physical pixels.
+- **Permissions.** macOS needs the Screen Recording permission (System Settings > Privacy & Security > Screen & System
+  Audio Recording) for the application, or for the terminal or IDE that started it. Without it the first call shows
+  the system prompt and every call throws `UnauthorizedAccessException` until the permission is granted and the
+  application restarted.
+- **Unavailable capture** throws `PlatformNotSupportedException` with the reason: a Wayland session (`WAYLAND_DISPLAY`
+  set, or `XDG_SESSION_TYPE=wayland`) even with XWayland, which shows only the X11 windows and not the desktop; no
+  `DISPLAY` (console, SSH, services, containers); an X server that refuses the connection or a missing libX11; a macOS
+  process without access to the window server; Android, iOS and browsers.
+- **Outside Windows** only `SourceCopy` is supported: the other operations combine the screen with the destination or
+  with the brush of a GDI device context and throw `NotSupportedException` (before the session is looked at), as does
+  a `Graphics` that does not draw on a `Bitmap`. Values that are not `CopyPixelOperation` members throw
+  `InvalidEnumArgumentException` everywhere, as with System.Drawing.Common. The copied pixels are opaque and converted
+  to the pixel format of the bitmap; the cursor is not captured; what no monitor covers is black (as `BitBlt` gives
+  for the parts of the virtual screen between monitors of different sizes).
+
 ## Using SDM in WinForms and WPF applications
 
 Windows Forms and WPF applications get System.Drawing.Common from the Windows Desktop framework, other projects from
