@@ -63,7 +63,8 @@ internal static class EmfPlusObjectWriter
 				WriteLinearGradientBrushData(b, linear);
 				break;
 			default:
-				// An unknown brush type (none exists in SDM): a transparent solid colour.
+				// An unknown brush type: a transparent solid colour. SDM's only other brush, the SVG renderer's engine shader,
+				// never reaches a recording: the renderer gives a recording graphics GDI+ brushes (SvgPaintServer.CreateRecordingBrush).
 				b.U32(0);
 				b.Argb(Color.Transparent);
 				break;

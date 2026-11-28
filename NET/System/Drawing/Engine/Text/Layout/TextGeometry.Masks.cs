@@ -14,6 +14,7 @@ namespace System.Drawing.Engine.Text.Layout;
 internal sealed partial class TextGeometry
 {
 	private readonly List<GlyphPlacement> placements = new();
+
 	private readonly Polylines maskFigures = new();
 	private readonly Polylines maskBold = new();
 	private Rasterizer? maskRasterizer;
@@ -78,6 +79,10 @@ internal sealed partial class TextGeometry
 		HintingMode hinting = HintingMode.None;
 		GlyphMaskMode glyphMode = mode;
 		Matrix3x2 faceTransform = Matrix3x2.Identity;
+		GlyphMaskCache.Strike? strike = null;
+		Matrix3x2 strikeLinear = default;
+		float strikeBold = 0;
+		int hits = 0, misses = 0;
 		foreach (PlacedGlyph g in layout.Glyphs)
 		{
 			if (g.FaceIndex != lastFace)
@@ -94,6 +99,10 @@ internal sealed partial class TextGeometry
 				{
 					faceTransform *= new Matrix3x2(1, 0, -SyntheticStyle.ItalicShear, 1, 0, 0);
 				}
+
+				// The masks of this face run share one strike (the linear part does not depend on the glyph's position);
+				// it is looked up once here, and each glyph by an integer below.
+				strike = null;
 			}
 
 			Matrix3x2 transform = faceTransform * (Matrix3x2.CreateTranslation(g.X, g.Y) * toWorld);
@@ -150,11 +159,23 @@ internal sealed partial class TextGeometry
 				// The linear transformation maps the cached outline, which is already scaled: to its size bucket
 				// (unhinted, up to 128 ppem; the residual scale is 1 for every multiple of 1/4 px) or grid-fitted at the
 				// size. The key needs that size too, or "N" at 10 px and at 14 px share a mask.
-				float outlineSize = hinting != HintingMode.None ? pixelsPerEm : GlyphOutlineCache.GetSizeBucket(pixelsPerEm);
-				var key = new GlyphMaskKey(face.Face.Id, g.Glyph, linear, bold, subX, subY, glyphMode, hinting, outlineSize);
-				GlyphMask? mask = cache.TryGet(key);
-				if (mask is null)
+				if (strike is null || !linear.Equals(strikeLinear) || !bold.Equals(strikeBold))
 				{
+					float outlineSize = hinting != HintingMode.None ? pixelsPerEm : GlyphOutlineCache.GetSizeBucket(pixelsPerEm);
+					strike = cache.GetStrike(new GlyphStrikeKey(face.Face.Id, linear, bold, glyphMode, hinting, outlineSize));
+					strikeLinear = linear;
+					strikeBold = bold;
+				}
+
+				int glyphKey = GlyphStrikeKey.GlyphKey(g.Glyph, subX, subY);
+				GlyphMask? mask = cache.TryGet(strike, glyphKey);
+				if (mask is not null)
+				{
+					hits++;
+				}
+				else
+				{
+					misses++;
 					outline = GetOutline(face, g.Glyph, pixelsPerEm, hinting);
 					Matrix3x2 local = linear with { M31 = (float)subX / Sub, M32 = (float)subY / Sub };
 					mask = !outline.IsEmpty ? this.BuildMask(outline, local, bold, glyphMode)
@@ -162,7 +183,7 @@ internal sealed partial class TextGeometry
 						: GlyphMask.Empty;
 					if (mask is not null)
 					{
-						mask = cache.Add(key, mask);
+						mask = cache.Add(strike, glyphKey, mask);
 					}
 				}
 
@@ -172,6 +193,8 @@ internal sealed partial class TextGeometry
 					{
 						continue;
 					}
+
+					mask.Prefetch();
 
 					// Whole glyphs only: a glyph the layout rectangle clips is filled from its outline.
 					RectangleF ob = mask.OutlineBounds;
@@ -206,6 +229,11 @@ internal sealed partial class TextGeometry
 				outline.Replay(this.sink, transform);
 				this.sink.Finish();
 			}
+		}
+
+		if (hits + misses > 0)
+		{
+			cache.Record(hits, misses);
 		}
 
 		foreach (RectangleF r in layout.Decorations)

@@ -134,6 +134,44 @@ internal static class SvgPaintServer
 		return SvgPattern.Resolve(server, context.Warn) is { } pattern ? pattern.CreateShader(context) : null;
 	}
 
+	/// <summary>
+	/// Returns a GDI+ brush for a fill or stroke recorded into a metafile, whose records cannot hold an engine shader:
+	/// a gradient as a vector <see cref="Drawing2D.LinearGradientBrush"/> or <see cref="Drawing2D.PathGradientBrush"/>
+	/// when one paints it exactly over <paramref name="deviceBounds"/>, otherwise (patterns, focal radii, a visible
+	/// radial spread) a <see cref="TextureBrush"/> of the shader's raster over those bounds. Null: nothing to paint.
+	/// </summary>
+	/// <param name="server">The paint server element.</param>
+	/// <param name="context">The paint context.</param>
+	/// <param name="gradients">The cache of resolved gradients.</param>
+	/// <param name="deviceToWorld">The inverse of the world transform of the fill.</param>
+	/// <param name="deviceBounds">The device bounds of the painted shape (clipped).</param>
+	/// <returns>The brush, owned by the caller, or null.</returns>
+	public static Brush? CreateRecordingBrush(SvgElement server, in SvgPaintContext context, Dictionary<SvgElement, SvgGradient?> gradients, Matrix3x2 deviceToWorld, RectangleF deviceBounds)
+	{
+		if (!(deviceBounds.Width > 0f) || !(deviceBounds.Height > 0f))
+		{
+			return null;
+		}
+
+		if (!gradients.TryGetValue(server, out SvgGradient? gradient))
+		{
+			gradient = SvgGradient.Resolve(server, context.Warn);
+			gradients[server] = gradient;
+		}
+
+		if (gradient is not null)
+		{
+			Brush? brush = gradient.CreateRecordingBrush(context, deviceToWorld, deviceBounds, out bool nothing);
+			if (brush is not null || nothing)
+			{
+				return brush;
+			}
+		}
+
+		SvgSpanShader? shader = CreateShader(server, context, gradients);
+		return shader is null ? null : SvgShaderRaster.ToTextureBrush(shader, deviceBounds, deviceToWorld);
+	}
+
 	private static SvgPixelBuffer? RenderCore(SvgElement server, in SvgPaintContext context)
 	{
 		if (SvgGradient.Resolve(server, context.Warn) is { } gradient)

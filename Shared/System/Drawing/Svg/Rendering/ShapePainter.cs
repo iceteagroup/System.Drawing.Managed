@@ -161,7 +161,7 @@ internal sealed class ShapePainter
 		}
 
 		// Gradients and patterns are engine paint sources: no coverage layer.
-		using (SvgShaderBrush? serverBrush = this.CreateServerBrush(paint, style, state))
+		using (Brush? serverBrush = this.CreateServerBrush(paint, style, state, state.Transform, fillPath, 0f))
 		{
 			if (serverBrush != null)
 			{
@@ -248,7 +248,8 @@ internal sealed class ShapePainter
 			return;
 		}
 
-		using (SvgShaderBrush? serverBrush = this.CreateServerBrush(paint, style, state))
+		float strokeMargin = width * Math.Max(1f, style.StrokeMiterLimit);
+		using (Brush? serverBrush = this.CreateServerBrush(paint, style, state, strokeTransform, drawPath, strokeMargin))
 		{
 			if (serverBrush != null)
 			{
@@ -394,7 +395,13 @@ internal sealed class ShapePainter
 	/// Returns a brush that paints the paint server of <paramref name="paint"/> through the engine compositor, or null
 	/// when the server paints nothing (an invalid gradient or pattern, a reference cycle).
 	/// </summary>
-	private SvgShaderBrush? CreateServerBrush(in ResolvedPaint paint, ComputedStyle style, in RenderState state)
+	/// <remarks>
+	/// A graphics that records a metafile gets a GDI+ brush instead (<see cref="SvgPaintServer.CreateRecordingBrush"/>):
+	/// EMF+ records cannot hold an engine shader. <paramref name="worldTransform"/> is the transform the fill or stroke is
+	/// drawn with, <paramref name="path"/> its path in that space and <paramref name="margin"/> the
+	/// stroke's reach beyond them.
+	/// </remarks>
+	private Brush? CreateServerBrush(in ResolvedPaint paint, ComputedStyle style, in RenderState state, Matrix3x2 worldTransform, SvgPath path, float margin)
 	{
 		SvgElement server = paint.Server!;
 		if (state.Surface == null || !this.context.Enter(server))
@@ -415,6 +422,21 @@ internal sealed class ShapePainter
 			{
 				Tint = this.context.Tint,
 			};
+			if (state.Surface.Graphics.Recorder is not null)
+			{
+				RectangleF userBounds = path.GetBounds();
+				userBounds.Inflate(margin, margin);
+				RectangleF deviceBounds = DeviceBounds(userBounds, worldTransform);
+				if (!state.ClipBounds.IsEmpty)
+				{
+					deviceBounds.Intersect(state.ClipBounds);
+				}
+
+				return Matrix3x2.Invert(worldTransform, out Matrix3x2 deviceToWorld)
+					? SvgPaintServer.CreateRecordingBrush(server, paintContext, this.context.Gradients, deviceToWorld, deviceBounds)
+					: null;
+			}
+
 			SvgSpanShader? shader = SvgPaintServer.CreateShader(server, paintContext, this.context.Gradients);
 			return shader == null ? null : new SvgShaderBrush(shader);
 		}
@@ -422,6 +444,20 @@ internal sealed class ShapePainter
 		{
 			this.context.Exit(server);
 		}
+	}
+
+	/// <summary>The device bounds of a user-space rectangle under a transform (its four corners).</summary>
+	private static RectangleF DeviceBounds(RectangleF rect, Matrix3x2 transform)
+	{
+		Vector2 a = Vector2.Transform(new Vector2(rect.Left, rect.Top), transform);
+		Vector2 b = Vector2.Transform(new Vector2(rect.Right, rect.Top), transform);
+		Vector2 c = Vector2.Transform(new Vector2(rect.Right, rect.Bottom), transform);
+		Vector2 d = Vector2.Transform(new Vector2(rect.Left, rect.Bottom), transform);
+		float minX = MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X));
+		float minY = MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y));
+		float maxX = MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X));
+		float maxY = MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y));
+		return RectangleF.FromLTRB(MathF.Floor(minX) - 1, MathF.Floor(minY) - 1, MathF.Ceiling(maxX) + 1, MathF.Ceiling(maxY) + 1);
 	}
 
 	/// <summary>The content renderer of a pattern painted in <paramref name="state"/>.</summary>

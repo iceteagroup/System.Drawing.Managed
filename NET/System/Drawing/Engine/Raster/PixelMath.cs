@@ -5,6 +5,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 #if NET
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
 #endif
 
 namespace System.Drawing.Engine.Raster;
@@ -508,6 +510,108 @@ internal static class PixelMath
 
 		ref byte d0 = ref MemoryMarshal.GetReference(destination);
 		ref byte c0 = ref MemoryMarshal.GetReference(coverage);
+		bool opaque = solid >= 0xFF000000u;
+#if NET
+		// Glyph masks are a few pixels wide: the colour is widened once per mask, not once per row, and runs of full
+		// coverage of an opaque colour are stored as the colour (the blend gives exactly that: Scale(solid, 255) =
+		// solid, Scale(d, 0) = 0).
+		if (SimdMath.UseVector256 && Avx2.IsSupported)
+		{
+			SolidOverMaskAvx2(destination, stride, coverage, width, rowStart, rowEnd, solid, height);
+			return;
+		}
+
+		if (SimdMath.UseVector256)
+		{
+			(Vector256<ushort> sl, Vector256<ushort> sh) = Vector256.Widen(Vector256.Create(solid).AsByte());
+			(Vector128<ushort> sl128, Vector128<ushort> sh128) = Vector128.Widen(Vector128.Create(solid).AsByte());
+			Vector256<uint> solid256 = Vector256.Create(solid);
+			Vector128<uint> solid128 = Vector128.Create(solid);
+			Vector256<uint> spread = Vector256.Create(0x01010101u);
+			Vector128<uint> spread128 = Vector128.Create(0x01010101u);
+			for (int row = 0; row < height; row++)
+			{
+				int s = rowStart[row], e = rowEnd[row];
+				if (e <= s)
+				{
+					continue;
+				}
+
+				_ = destination.Slice((row * stride) + (s * 4), (e - s) * 4);
+				_ = coverage.Slice((row * width) + s, e - s);
+				ref uint d = ref Unsafe.As<byte, uint>(ref Unsafe.Add(ref d0, (row * stride) + (s * 4)));
+				ref byte c = ref Unsafe.Add(ref c0, (row * width) + s);
+				int n = e - s;
+				int i = 0;
+				for (; i <= n - 8; i += 8)
+				{
+					ulong cover = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref c, i));
+					if (cover == 0)
+					{
+						continue;
+					}
+
+					ref uint di = ref Unsafe.Add(ref d, i);
+					if (opaque && cover == ulong.MaxValue)
+					{
+						solid256.StoreUnsafe(ref di);
+						continue;
+					}
+
+					(Vector128<uint> a, Vector128<uint> b) = Vector128.Widen(Vector128.WidenLower(Vector128.CreateScalar(cover).AsByte()));
+					Vector256<byte> factor = (Vector256.Create(a, b) * spread).AsByte();
+					(Vector256<ushort> flo, Vector256<ushort> fhi) = Vector256.Widen(factor);
+					Vector256<byte> scaled = Vector256.Narrow(Scale16(sl, flo), Scale16(sh, fhi));
+					Vector256<byte> inv = opaque ? ~factor : ~(Vector256.ShiftRightLogical(scaled.AsUInt32(), 24) * spread).AsByte();
+					(flo, fhi) = Vector256.Widen(inv);
+					(ScaleVector(Vector256.LoadUnsafe(ref di).AsByte(), flo, fhi) + scaled).AsUInt32().StoreUnsafe(ref di);
+				}
+
+				for (; i <= n - 4; i += 4)
+				{
+					uint cover = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref c, i));
+					if (cover == 0)
+					{
+						continue;
+					}
+
+					ref uint di = ref Unsafe.Add(ref d, i);
+					if (opaque && cover == uint.MaxValue)
+					{
+						solid128.StoreUnsafe(ref di);
+						continue;
+					}
+
+					Vector128<byte> factor = (Vector128.WidenLower(Vector128.WidenLower(Vector128.CreateScalar(cover).AsByte())) * spread128).AsByte();
+					(Vector128<ushort> flo, Vector128<ushort> fhi) = Vector128.Widen(factor);
+					Vector128<byte> scaled = Vector128.Narrow(Scale16(sl128, flo), Scale16(sh128, fhi));
+					Vector128<byte> inv = opaque ? ~factor : ~(Vector128.ShiftRightLogical(scaled.AsUInt32(), 24) * spread128).AsByte();
+					(flo, fhi) = Vector128.Widen(inv);
+					(ScaleVector(Vector128.LoadUnsafe(ref di).AsByte(), flo, fhi) + scaled).AsUInt32().StoreUnsafe(ref di);
+				}
+
+				for (; i < n; i++)
+				{
+					uint cv = Unsafe.Add(ref c, i);
+					if (cv != 0)
+					{
+						ref uint di = ref Unsafe.Add(ref d, i);
+						di = opaque && cv == 255 ? solid : Over(di, Scale(solid, cv));
+					}
+				}
+			}
+
+			return;
+		}
+
+		if (SimdMath.UseVector128)
+		{
+			// ARM64 (AdvSimd), and x86 when the 256-bit paths are off.
+			SolidOverMask128(destination, stride, coverage, width, rowStart, rowEnd, solid, height);
+			return;
+		}
+#endif
+
 		for (int row = 0; row < height; row++)
 		{
 			int s = rowStart[row], e = rowEnd[row];
@@ -522,6 +626,278 @@ internal static class PixelMath
 			SolidOverCoverage(ref Unsafe.As<byte, uint>(ref Unsafe.Add(ref d0, (row * stride) + (s * 4))), ref Unsafe.Add(ref c0, (row * width) + s), e - s, solid);
 		}
 	}
+
+#if NET
+	/// <summary>
+	/// The AVX2 form of <see cref="SolidOverMask"/>: the same arithmetic per channel (the same bits), with the bytes
+	/// widened to 16-bit lanes and packed back inside each 128-bit lane (unpack and pack instructions), so no lane-crossing
+	/// permutation is needed, and the coverage spread to its pixel's four bytes with one shuffle.
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private static void SolidOverMaskAvx2(Span<byte> destination, int stride, ReadOnlySpan<byte> coverage, int width, ReadOnlySpan<short> rowStart, ReadOnlySpan<short> rowEnd, uint solid, int height)
+	{
+		// Glyph rows are short (one to three vectors): the bounds of the mask are checked once, each row's columns where
+		// the row is read, and the rows are walked with references.
+		_ = rowStart.Slice(0, height);
+		_ = rowEnd.Slice(0, height);
+		_ = coverage.Slice(0, width * height);
+		_ = destination.Slice(0, ((height - 1) * stride) + (width * 4));
+
+		ref byte dRow = ref MemoryMarshal.GetReference(destination);
+		ref byte cRow = ref MemoryMarshal.GetReference(coverage);
+		ref short starts = ref MemoryMarshal.GetReference(rowStart);
+		ref short ends = ref MemoryMarshal.GetReference(rowEnd);
+		bool opaque = solid >= 0xFF000000u;
+		Vector256<byte> zero = Vector256<byte>.Zero;
+		Vector256<ushort> half = Vector256.Create((ushort)128);
+		Vector256<byte> solidBytes = Vector256.Create(solid).AsByte();
+
+		// The colour in 16-bit lanes: unpacking either half of a broadcast pixel gives the same four channels twice.
+		Vector256<ushort> solidWords = Avx2.UnpackLow(solidBytes, zero).AsUInt16();
+		Vector256<uint> solid256 = Vector256.Create(solid);
+
+		// Coverage byte i of eight (both lanes hold all eight) to the four bytes of pixel i: pixels 0-3 in the low lane,
+		// 4-7 in the high lane, as they are in memory.
+		Vector256<byte> spread = Vector256.Create(
+			Vector128.Create((byte)0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3),
+			Vector128.Create((byte)4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7));
+
+		// The alpha byte of each pixel to its four bytes (the inverse alpha of a translucent colour).
+		Vector128<byte> alphaLane = Vector128.Create((byte)3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15);
+		Vector256<byte> alphas = Vector256.Create(alphaLane, alphaLane);
+
+		for (int row = 0; row < height; row++, dRow = ref Unsafe.Add(ref dRow, stride), cRow = ref Unsafe.Add(ref cRow, width))
+		{
+			int s = Unsafe.Add(ref starts, row), e = Unsafe.Add(ref ends, row);
+			if (e <= s)
+			{
+				continue;
+			}
+
+			if ((uint)s > (uint)width || (uint)e > (uint)width)
+			{
+				throw new ArgumentOutOfRangeException(nameof(rowEnd));
+			}
+
+			ref uint d = ref Unsafe.As<byte, uint>(ref Unsafe.Add(ref dRow, s * 4));
+			ref byte c = ref Unsafe.Add(ref cRow, s);
+			int n = e - s;
+			int i = 0;
+			for (; i <= n - 8; i += 8)
+			{
+				ulong cover = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref c, i));
+				if (cover == 0)
+				{
+					continue;
+				}
+
+				ref uint di = ref Unsafe.Add(ref d, i);
+				if (opaque && cover == ulong.MaxValue)
+				{
+					solid256.StoreUnsafe(ref di);
+					continue;
+				}
+
+				Vector256<byte> factor = Avx2.Shuffle(Vector256.Create(cover).AsByte(), spread);
+				Vector256<byte> dst = Vector256.LoadUnsafe(ref di).AsByte();
+				Blend8(ref di, dst, factor, solidWords, alphas, zero, half, opaque);
+			}
+
+			if (i <= n - 4)
+			{
+				// Four pixels (rows are widened to whole vectors of four): the same arithmetic in the low lane.
+				uint cover = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref c, i));
+				if (cover != 0)
+				{
+					ref uint di = ref Unsafe.Add(ref d, i);
+					if (opaque && cover == uint.MaxValue)
+					{
+						Vector128.Create(solid).StoreUnsafe(ref di);
+					}
+					else
+					{
+						Vector256<byte> factor = Avx2.Shuffle(Vector256.Create((ulong)cover).AsByte(), spread);
+						Vector256<byte> dst = Vector128.LoadUnsafe(ref di).AsByte().ToVector256Unsafe();
+						Vector256<byte> result = Blend8Value(dst, factor, solidWords, alphas, zero, half, opaque);
+						result.GetLower().AsUInt32().StoreUnsafe(ref di);
+					}
+				}
+
+				i += 4;
+			}
+
+			if (i < n)
+			{
+				SolidOverCoverage(ref Unsafe.Add(ref d, i), ref Unsafe.Add(ref c, i), n - i, solid);
+			}
+		}
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static void Blend8(ref uint di, Vector256<byte> dst, Vector256<byte> factor, Vector256<ushort> solidWords, Vector256<byte> alphas, Vector256<byte> zero, Vector256<ushort> half, bool opaque)
+		=> Blend8Value(dst, factor, solidWords, alphas, zero, half, opaque).AsUInt32().StoreUnsafe(ref di);
+
+	/// <summary>Source over for eight pixels: <c>Scale(d, 255 - a) + Scale(solid, f)</c> per channel, in 16-bit lanes.</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static Vector256<byte> Blend8Value(Vector256<byte> dst, Vector256<byte> factor, Vector256<ushort> solidWords, Vector256<byte> alphas, Vector256<byte> zero, Vector256<ushort> half, bool opaque)
+	{
+		Vector256<ushort> fLo = Avx2.UnpackLow(factor, zero).AsUInt16();
+		Vector256<ushort> fHi = Avx2.UnpackHigh(factor, zero).AsUInt16();
+		Vector256<byte> scaled = Avx2.PackUnsignedSaturate(Mul255Lanes(solidWords, fLo, half).AsInt16(), Mul255Lanes(solidWords, fHi, half).AsInt16());
+		Vector256<byte> inv = opaque ? ~factor : ~Avx2.Shuffle(scaled, alphas);
+		Vector256<ushort> rLo = Mul255Lanes(Avx2.UnpackLow(dst, zero).AsUInt16(), Avx2.UnpackLow(inv, zero).AsUInt16(), half);
+		Vector256<ushort> rHi = Mul255Lanes(Avx2.UnpackHigh(dst, zero).AsUInt16(), Avx2.UnpackHigh(inv, zero).AsUInt16(), half);
+		return Avx2.PackUnsignedSaturate(rLo.AsInt16(), rHi.AsInt16()) + scaled;
+	}
+
+	/// <summary>round(v · f / 255) per 16-bit lane, exactly as <see cref="Scale16(Vector256{ushort}, Vector256{ushort})"/>.</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static Vector256<ushort> Mul255Lanes(Vector256<ushort> v, Vector256<ushort> f, Vector256<ushort> half)
+	{
+		Vector256<ushort> t = (v * f) + half;
+		return Vector256.ShiftRightLogical(t + Vector256.ShiftRightLogical(t, 8), 8);
+	}
+
+	/// <summary>
+	/// The 128-bit form of <see cref="SolidOverMask"/>, which is what ARM64 runs: the same arithmetic per channel (the
+	/// same bits) as the AVX2 form, four pixels per vector. The colour is set up once per mask, the bounds of the mask are
+	/// checked once, and runs of full coverage of an opaque colour are stored as the colour. On ARM64 the products are
+	/// widening multiplications of the bytes and the division by 255 is a rounding shift and a rounding narrowing addition
+	/// (<see cref="Scale8"/>); elsewhere the portable <see cref="Vector128"/> operations.
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private static void SolidOverMask128(Span<byte> destination, int stride, ReadOnlySpan<byte> coverage, int width, ReadOnlySpan<short> rowStart, ReadOnlySpan<short> rowEnd, uint solid, int height)
+	{
+		// As in the AVX2 form: the bounds of the mask are checked once, each row's columns where the row is read.
+		_ = rowStart.Slice(0, height);
+		_ = rowEnd.Slice(0, height);
+		_ = coverage.Slice(0, width * height);
+		_ = destination.Slice(0, ((height - 1) * stride) + (width * 4));
+
+		ref byte dRow = ref MemoryMarshal.GetReference(destination);
+		ref byte cRow = ref MemoryMarshal.GetReference(coverage);
+		ref short starts = ref MemoryMarshal.GetReference(rowStart);
+		ref short ends = ref MemoryMarshal.GetReference(rowEnd);
+		bool opaque = solid >= 0xFF000000u;
+		Vector128<uint> solid128 = Vector128.Create(solid);
+		Vector128<byte> solidBytes = solid128.AsByte();
+
+		// Coverage byte i of eight to the four bytes of pixel i: pixels 0-3, then pixels 4-7.
+		Vector128<byte> spreadLow = Vector128.Create((byte)0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3);
+		Vector128<byte> spreadHigh = Vector128.Create((byte)4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7);
+
+		// The alpha byte of each pixel to its four bytes (the inverse alpha of a translucent colour).
+		Vector128<byte> alphas = Vector128.Create((byte)3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15);
+
+		for (int row = 0; row < height; row++, dRow = ref Unsafe.Add(ref dRow, stride), cRow = ref Unsafe.Add(ref cRow, width))
+		{
+			int s = Unsafe.Add(ref starts, row), e = Unsafe.Add(ref ends, row);
+			if (e <= s)
+			{
+				continue;
+			}
+
+			if ((uint)s > (uint)width || (uint)e > (uint)width)
+			{
+				throw new ArgumentOutOfRangeException(nameof(rowEnd));
+			}
+
+			ref uint d = ref Unsafe.As<byte, uint>(ref Unsafe.Add(ref dRow, s * 4));
+			ref byte c = ref Unsafe.Add(ref cRow, s);
+			int n = e - s;
+			int i = 0;
+			for (; i <= n - 8; i += 8)
+			{
+				// Eight pixels at a time, so runs of no coverage and of full coverage cost one test.
+				ulong cover = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref c, i));
+				if (cover == 0)
+				{
+					continue;
+				}
+
+				ref uint di = ref Unsafe.Add(ref d, i);
+				ref uint di4 = ref Unsafe.Add(ref di, 4);
+				if (opaque && cover == ulong.MaxValue)
+				{
+					solid128.StoreUnsafe(ref di);
+					solid128.StoreUnsafe(ref di4);
+					continue;
+				}
+
+				Vector128<byte> covers = Vector128.CreateScalar(cover).AsByte();
+				Vector128<byte> lo = BlendMask4(Vector128.LoadUnsafe(ref di).AsByte(), SimdMath.Shuffle(covers, spreadLow), solidBytes, alphas, opaque);
+				Vector128<byte> hi = BlendMask4(Vector128.LoadUnsafe(ref di4).AsByte(), SimdMath.Shuffle(covers, spreadHigh), solidBytes, alphas, opaque);
+				lo.AsUInt32().StoreUnsafe(ref di);
+				hi.AsUInt32().StoreUnsafe(ref di4);
+			}
+
+			if (i <= n - 4)
+			{
+				uint cover = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref c, i));
+				if (cover != 0)
+				{
+					ref uint di = ref Unsafe.Add(ref d, i);
+					if (opaque && cover == uint.MaxValue)
+					{
+						solid128.StoreUnsafe(ref di);
+					}
+					else
+					{
+						Vector128<byte> factor = SimdMath.Shuffle(Vector128.CreateScalar(cover).AsByte(), spreadLow);
+						BlendMask4(Vector128.LoadUnsafe(ref di).AsByte(), factor, solidBytes, alphas, opaque).AsUInt32().StoreUnsafe(ref di);
+					}
+				}
+
+				i += 4;
+			}
+
+			for (; i < n; i++)
+			{
+				uint cv = Unsafe.Add(ref c, i);
+				if (cv != 0)
+				{
+					ref uint di = ref Unsafe.Add(ref d, i);
+					di = opaque && cv == 255 ? solid : Over(di, Scale(solid, cv));
+				}
+			}
+		}
+	}
+
+	/// <summary>Source over for four pixels: <c>Scale(d, 255 - a) + Scale(solid, f)</c> per channel.</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static Vector128<byte> BlendMask4(Vector128<byte> dst, Vector128<byte> factor, Vector128<byte> solidBytes, Vector128<byte> alphas, bool opaque)
+	{
+		Vector128<byte> scaled = Scale8(solidBytes, factor);
+
+		// For an opaque colour the scaled alpha is the coverage itself (Scale(255, c) = c).
+		Vector128<byte> inv = opaque ? ~factor : ~SimdMath.Shuffle(scaled, alphas);
+		return Scale8(dst, inv) + scaled;
+	}
+
+	/// <summary>
+	/// round(v · f / 255) per byte, as <see cref="Mul255"/>. On ARM64 the bytes are multiplied into 16-bit products p
+	/// (UMULL, UMULL2) and divided with two instructions per half: q = (p + 128) >> 8 (URSHR), then
+	/// (p + q + 128) >> 8 narrowed to bytes (RADDHN), which is (t + (t >> 8)) >> 8 for t = p + 128. No sum leaves 16 bits
+	/// (p is at most 255 · 255).
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	internal static Vector128<byte> Scale8(Vector128<byte> v, Vector128<byte> f)
+	{
+		if (AdvSimd.IsSupported)
+		{
+			Vector128<ushort> lo = AdvSimd.MultiplyWideningLower(v.GetLower(), f.GetLower());
+			Vector128<ushort> hi = AdvSimd.MultiplyWideningUpper(v, f);
+			return AdvSimd.AddRoundedHighNarrowingUpper(
+				AdvSimd.AddRoundedHighNarrowingLower(lo, AdvSimd.ShiftRightLogicalRounded(lo, 8)),
+				hi,
+				AdvSimd.ShiftRightLogicalRounded(hi, 8));
+		}
+
+		(Vector128<ushort> vlo, Vector128<ushort> vhi) = Vector128.Widen(v);
+		(Vector128<ushort> flo, Vector128<ushort> fhi) = Vector128.Widen(f);
+		return Vector128.Narrow(Scale16(vlo, flo), Scale16(vhi, fhi));
+	}
+#endif
 
 	/// <summary>
 	/// <c>d[i] = Over(d[i], Scale(solid, c[i]))</c> for <paramref name="n"/> pixels (coverage 0 leaves a pixel as it is):

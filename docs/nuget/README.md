@@ -46,6 +46,9 @@ g.DrawImage(icon, new Rectangle(0, 0, 64, 64));
 - **Printing:** `PrintDocument` with Windows and CUPS printers, preview, and PDF output.
 - **Browser-accurate text:** measures text exactly as Chrome or Firefox lays it out (`TextLayoutMode.Css`).
 - **Effects:** fast Gaussian blur, drop shadows and opacity masks (`ImageEffects`).
+- **MCP server for AI agents:** `tools/mcp/systemdrawing-nt.dll` in this package lets an agent load, draw, edit and
+  save images in every format above. Run it with `dotnet <package folder>/tools/mcp/systemdrawing-nt.dll --root <folder>`
+  (.NET 10 or later).
 
 Website: [system-drawing.org](https://system-drawing.org) · Source: [GitHub](https://github.com/iceteagroup/system.drawing.managed)
 · License: [MIT](https://github.com/iceteagroup/system.drawing.managed/blob/4.2/LICENSE.txt) (`LICENSE.txt` in the package)

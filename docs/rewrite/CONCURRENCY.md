@@ -272,7 +272,7 @@ by time:
   | `LargeArrayPool<T>` (all large scratch, bitmap memory, JPEG planes and coefficient chunks) | 10 s (`LargeArrayPool.MinIdleMilliseconds`, `AppContext` data `System.Drawing.Managed.PoolIdleMilliseconds`, at least 1 s) | per array; the same value as the Gen2 rule |
   | Stroker shared slots (2 × up to 12 MB) | 10 s | per slot |
   | SVG filter `BufferPool` (64 MB) | 10 s since the last array was given back | whole pool (it already cleared all at once after Gen2); .NET only, net48 keeps the Gen2 rule |
-  | Glyph outline cache (32 MB) and glyph mask cache (8 MB), shared instances | 60 s | per entry, from the least recently used end; a hit stamps the entry with the clock of the last sweep (a volatile read, no clock call per glyph) |
+  | Glyph outline cache (32 MB) and glyph mask cache (32 MB, `AppContext` data `System.Drawing.Managed.GlyphMaskCacheBytes`), shared instances | 60 s | per entry (the outline cache from its least recently used end); a hit stamps the entry with the clock of the last sweep (a volatile read, no clock call per glyph) |
 
   So an idle process holds no pooled arrays 10-15 s after its last request, and no cached glyphs 60-65 s after its
   last text.
@@ -374,9 +374,22 @@ with 16 threads comparing every result with the single-threaded one). The releas
 interpreter per font between threads and drew wrong or broken glyphs under load.
 
 Each face keeps at most 24 snapshots (LRU, under a lock per face); hinted outlines go to the sharded outline cache
-(32 MB) under (face, glyph, exact size, mode) and glyph masks to the mask cache (8 MB) with the hinting mode and size
+(32 MB) under (face, glyph, exact size, mode) and glyph masks to the mask cache (32 MB) with the hinting mode and size
 in the key. Limits per glyph: 400 000 instructions (all components together), 64 nested calls, the `maxp` stack plus
 256 entries (at most 16 384); per snapshot 2 000 000 instructions. Any failure draws that glyph unhinted.
+
+### Glyph mask cache
+
+The mask cache (`GlyphMaskCache`) groups masks in strikes (face, transformation, bold, mode, hinting, outline size).
+Text looks its strike up once per run of glyphs, under the lock of the strike's shard, and then each glyph without a
+lock: a strike is an open-addressing table of mask references, and a cached mask is its own entry (its key, reference
+flag and clock links are fields of `GlyphMask`). Writers (adding, evicting, the idle sweep) hold the shard lock and
+publish slots and rebuilt tables with volatile writes; a reader that races with them finds the mask, or misses and
+builds it, and `Add` returns the mask cached meanwhile. A mask evicted while a reader holds it stays valid (masks are
+immutable once built). Marking a mask used (the CLOCK reference flag and the coarse idle stamp) is a plain write;
+a lost write only makes the mask a little more likely to be evicted. Hit and miss statistics are counted per text
+run and kept per thread, so drawing text writes no shared counter. The byte cap (32 MB by default) is global; a shard
+over it evicts from its own masks.
 
 ### 11-13. Font index and font caches
 

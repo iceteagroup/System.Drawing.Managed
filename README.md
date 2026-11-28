@@ -797,7 +797,10 @@ last burst back to the operating system. To turn that collection off, set in `ru
 ```
 
 The threshold is `System.Drawing.Managed.CollectAfterIdleReleaseBytes`, the pool budget
-`System.Drawing.Managed.MaxPooledBytes`, the idle time `System.Drawing.Managed.PoolIdleMilliseconds`. Details:
+`System.Drawing.Managed.MaxPooledBytes`, the idle time `System.Drawing.Managed.PoolIdleMilliseconds`.
+Drawn text keeps its rasterized glyphs in a cache of at most 32 MB (enough for text in many sizes and sub-pixel
+positions, such as zooming or animations; only what is used is held), dropped 60 s after their last use:
+`System.Drawing.Managed.GlyphMaskCacheBytes` sets the limit in bytes. Details:
 `docs/rewrite/CONCURRENCY.md`.
 
 ## Android and iOS (Mono)

@@ -103,6 +103,16 @@
       <file src=".\bin\Release\net11.0\System.Drawing.Managed.dll" target="lib/net11.0" />
       <file src=".\bin\Release\net11.0\System.Drawing.Managed.xml" target="lib/net11.0" />
 
+      <!--
+        The MCP server (tools/Mcp): systemdrawing-nt.dll and its dependencies, published by the build with
+        -p:SdmPackageLayout=true into bin\Release\mcp. It is not a library asset (nothing under tools/ is referenced by
+        projects) and it carries no copy of System.Drawing.Managed: it loads lib/netX.0 of this package.
+        Run it with: dotnet <package folder>/tools/mcp/systemdrawing-nt.dll (options: tools/Mcp/README.md).
+      -->
+      <file src=".\bin\Release\mcp\*.dll" target="tools/mcp/" />
+      <file src=".\bin\Release\mcp\*.json" target="tools/mcp/" />
+      <file src=".\bin\Release\mcp\runtimes\**" target="tools/mcp/runtimes/" />
+
       <!-- Localized resources (satellite assemblies, one folder per culture). -->
       <file src=".\bin\Release\net48\**\System.Drawing.Managed.resources.dll" target="lib/net48" />
       <file src=".\bin\Release\net8.0\**\System.Drawing.Managed.resources.dll" target="lib/net8.0" />

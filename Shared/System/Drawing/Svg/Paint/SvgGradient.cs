@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Drawing2D;
 using System.Drawing.Svg.Dom;
 using System.Drawing.Svg.Filters;
 using System.Drawing.Svg.Styling;
@@ -296,6 +297,207 @@ internal sealed class SvgGradient
 			default:
 				return null;
 		}
+	}
+
+	/// <summary>
+	/// Returns the gradient as a GDI+ brush for a metafile recording (whose records cannot hold an engine shader): a
+	/// <see cref="LinearGradientBrush"/> or a <see cref="PathGradientBrush"/>, so the gradient stays vectors, or a
+	/// <see cref="SolidBrush"/>. Returns null when no GDI+ brush paints the gradient over
+	/// <paramref name="deviceBounds"/> as the shader does (a focal radius, or a radial gradient whose spread shows
+	/// outside its circle there); the caller then records the shader's raster.
+	/// </summary>
+	/// <param name="context">The paint context (as for <see cref="CreateShader"/>).</param>
+	/// <param name="deviceToWorld">The inverse of the world transform of the fill (device pixels to brush space).</param>
+	/// <param name="deviceBounds">The device bounds of the painted shape.</param>
+	/// <param name="paintsNothing">Set when the gradient paints nothing (no brush is needed either).</param>
+	/// <returns>The brush, owned by the caller, or null.</returns>
+	/// <remarks>
+	/// Stops of the same opacity in sRGB map directly to blend entries; other intervals (linearRGB, or opacity changes,
+	/// which SVG blends unpremultiplied) are sampled 16 times. A linear gradient with pad
+	/// spread is stretched over the bounds (GDI+ tiles beyond the ends of a linear gradient) with the end colours
+	/// repeated; reflect and repeat map to TileFlipX and Tile. A radial gradient is a path gradient over its circle with
+	/// the focal point as centre point (both interpolate along the rays from the focal point, as SVG 1.1 defines); a
+	/// path gradient paints nothing outside its path, which is the pad spread only when the circle covers the bounds or
+	/// the last stop is transparent.
+	/// </remarks>
+	public Brush? CreateRecordingBrush(in SvgPaintContext context, Matrix3x2 deviceToWorld, RectangleF deviceBounds, out bool paintsNothing)
+	{
+		paintsNothing = false;
+		SetupKind kind = this.Prepare(context, out Setup setup);
+		if (kind == SetupKind.None)
+		{
+			paintsNothing = true;
+			return null;
+		}
+
+		Color tint = context.Tint;
+		float opacity = Math.Min(1f, Math.Max(0f, context.Opacity));
+		if (kind == SetupKind.Solid)
+		{
+			Color solid = SvgTint.Apply(setup.Solid, tint);
+			return new SolidBrush(Color.FromArgb((int)Math.Round(solid.A * opacity), solid.R, solid.G, solid.B));
+		}
+
+		if (!Matrix3x2.Invert(setup.Inverse, out Matrix3x2 toDevice))
+		{
+			return null;
+		}
+
+		// The corners of the shape's bounds in gradient space.
+		Span<Vector2> corners = stackalloc Vector2[4];
+		corners[0] = Vector2.Transform(new Vector2(deviceBounds.Left, deviceBounds.Top), setup.Inverse);
+		corners[1] = Vector2.Transform(new Vector2(deviceBounds.Right, deviceBounds.Top), setup.Inverse);
+		corners[2] = Vector2.Transform(new Vector2(deviceBounds.Right, deviceBounds.Bottom), setup.Inverse);
+		corners[3] = Vector2.Transform(new Vector2(deviceBounds.Left, deviceBounds.Bottom), setup.Inverse);
+		SvgGradientColorTable table = new(this.Offsets, SvgTint.Apply(this.Colors, tint), this.LinearRgb, opacity);
+		using Matrix transform = new(toDevice * deviceToWorld);
+
+		if (kind == SetupKind.Linear)
+		{
+			double lo = 0, hi = 1;
+			WrapMode wrap = this.Spread switch
+			{
+				SvgSpreadMethod.Reflect => WrapMode.TileFlipX,
+				SvgSpreadMethod.Repeat => WrapMode.Tile,
+				_ => WrapMode.Tile,
+			};
+			if (this.Spread == SvgSpreadMethod.Pad)
+			{
+				foreach (Vector2 c in corners)
+				{
+					double t = ((c.X - setup.X1) * setup.Ux) + ((c.Y - setup.Y1) * setup.Uy);
+					lo = Math.Min(lo, t);
+					hi = Math.Max(hi, t);
+				}
+			}
+
+			if (!(hi - lo < 1e6))
+			{
+				return null;
+			}
+
+			// The gradient vector is d = U / |U|^2 (U = d / |d|^2).
+			double len2 = (setup.Ux * setup.Ux) + (setup.Uy * setup.Uy);
+			double dx = setup.Ux / len2, dy = setup.Uy / len2;
+			PointF start = new((float)(setup.X1 + (lo * dx)), (float)(setup.Y1 + (lo * dy)));
+			PointF end = new((float)(setup.X1 + (hi * dx)), (float)(setup.Y1 + (hi * dy)));
+			ColorBlend blend = this.SampleBlend(table, lo, hi, reverse: false, tint, opacity);
+			LinearGradientBrush linear = new(start, end, blend.Colors[0], blend.Colors[blend.Colors.Length - 1])
+			{
+				InterpolationColors = blend,
+				WrapMode = wrap,
+				GammaCorrection = false,
+			};
+			linear.MultiplyTransform(transform, MatrixOrder.Append);
+			return linear;
+		}
+
+		if (setup.Fr > 0f)
+		{
+			return null;
+		}
+
+		bool covered = true;
+		foreach (Vector2 c in corners)
+		{
+			float ddx = c.X - setup.Cx, ddy = c.Y - setup.Cy;
+			covered &= (ddx * ddx) + (ddy * ddy) <= setup.R * setup.R;
+		}
+
+		if (!covered && !(this.Spread == SvgSpreadMethod.Pad && this.Colors[this.Colors.Length - 1].A == 0))
+		{
+			return null;
+		}
+
+		// The circle and the focal point in brush (world) space: a path is flattened before the brush transform applies,
+		// so a circle in gradient space (radius 0.5 in objectBoundingBox units) would become a polygon.
+		using GraphicsPath circle = new();
+		circle.AddEllipse(setup.Cx - setup.R, setup.Cy - setup.R, 2 * setup.R, 2 * setup.R);
+		circle.Transform(transform);
+		Vector2 focal = Vector2.Transform(new Vector2(setup.Fx, setup.Fy), toDevice * deviceToWorld);
+		return new PathGradientBrush(circle)
+		{
+			CenterPoint = new PointF(focal.X, focal.Y),
+			InterpolationColors = this.SampleBlend(table, 0, 1, reverse: true, tint, opacity),
+			WrapMode = WrapMode.Clamp,
+		};
+	}
+
+	/// <summary>
+	/// The colour blend of the gradient for gradient parameters lo..hi mapped to blend positions 0..1 (reversed: 1..0,
+	/// for path gradients, whose blend runs from the edge to the centre): the stop colours (a hard stop as two entries
+	/// 1e-5 apart) and 15 samples of the colour table inside each interval that GDI+ would blend differently (in
+	/// linearRGB, or between stops of different opacity).
+	/// </summary>
+	private ColorBlend SampleBlend(SvgGradientColorTable table, double lo, double hi, bool reverse, Color tint, float opacity)
+	{
+		Color[] stops = SvgTint.Apply(this.Colors, tint);
+		List<double> ts = new();
+		List<Color> colors = new();
+		float[] px = new float[4];
+		for (int i = 0; i < stops.Length; i++)
+		{
+			double t = Math.Min(1f, Math.Max(0f, this.Offsets[i]));
+			// GDI+ blends premultiplied between blend entries; SVG blends unpremultiplied (a transparent stop still pulls the
+			// hue towards its colour) and maybe in linearRGB: sample such intervals.
+			if (i > 0 && (this.LinearRgb || stops[i].A != stops[i - 1].A))
+			{
+				double t0 = ts[ts.Count - 1];
+				for (int k = 1; k < 16 && t > t0; k++)
+				{
+					double tk = t0 + ((t - t0) * k / 16.0);
+					table.Write(tk, px, 0);
+					float a = px[3];
+					ts.Add(tk);
+					colors.Add(a > 0 ? Color.FromArgb(ToByte(a), ToByte(px[0] / a), ToByte(px[1] / a), ToByte(px[2] / a)) : Color.Transparent);
+				}
+			}
+
+			if (ts.Count > 0 && t <= ts[ts.Count - 1])
+			{
+				t = ts[ts.Count - 1] + 1e-5;
+			}
+
+			ts.Add(t);
+			Color c = stops[i];
+			colors.Add(Color.FromArgb((int)Math.Round(c.A * opacity), c.R, c.G, c.B));
+		}
+
+		double range = hi - lo;
+		List<float> positions = ts.Select(t => (float)((t - lo) / range)).ToList();
+
+		// the pad spread (and stops that do not reach 0 or 1): the end colours over the rest of 0..1.
+		if (positions[0] > 0)
+		{
+			positions.Insert(0, 0);
+			colors.Insert(0, colors[0]);
+		}
+
+		if (positions[positions.Count - 1] < 1)
+		{
+			positions.Add(1);
+			colors.Add(colors[colors.Count - 1]);
+		}
+
+		for (int i = 1; i < positions.Count; i++)
+		{
+			positions[i] = Math.Min(1f, Math.Max(positions[i], positions[i - 1]));
+		}
+
+		positions[positions.Count - 1] = 1;
+		if (reverse)
+		{
+			positions.Reverse();
+			colors.Reverse();
+			for (int i = 0; i < positions.Count; i++)
+			{
+				positions[i] = 1 - positions[i];
+			}
+		}
+
+		return new ColorBlend { Positions = positions.ToArray(), Colors = colors.ToArray() };
+
+		static int ToByte(float v) => (int)Math.Round(Math.Min(1f, Math.Max(0f, v)) * 255);
 	}
 
 	private SvgGradientLut GetLut(float opacity, Color tint)

@@ -2,6 +2,7 @@
 
 using System.Drawing.Engine.Text.Layout;
 using System.Drawing.Engine.Text.OpenType;
+using System.Drawing.Engine.Text.OpenType.Hinting;
 using System.Numerics;
 using Xunit;
 
@@ -128,6 +129,87 @@ public class GlyphMaskCacheTests
 		var mask = new GlyphMask(c, 4, 3, -1, -2);
 		Assert.Equal(new short[] { 0, 1, 0 }, mask.RowStart);
 		Assert.Equal(new short[] { 0, 3, 0 }, mask.RowEnd);
+	}
+
+	[Fact]
+	public void StrikesFindTheirGlyphsByIntegerAcrossRebuildsAndRemovals()
+	{
+		var cache = new GlyphMaskCache(64L << 20);
+		var strikeKey = new GlyphStrikeKey(3, Matrix3x2.CreateScale(14), 0, GlyphMaskMode.BoxFilter, HintingMode.None, 14);
+		GlyphMaskCache.Strike strike = cache.GetStrike(strikeKey);
+		var masks = new Dictionary<int, GlyphMask>();
+		for (int g = 0; g < 500; g++)
+		{
+			int key = GlyphStrikeKey.GlyphKey(g, (byte)(g % 8), (byte)((g / 8) % 8));
+			masks[key] = cache.Add(strike, key, Mask(3, 3));
+		}
+
+		foreach (KeyValuePair<int, GlyphMask> pair in masks)
+		{
+			Assert.Same(pair.Value, cache.TryGet(strike, pair.Key));
+		}
+
+		// The integer key and the full key reach the same mask.
+		var full = new GlyphMaskKey(3, 7, Matrix3x2.CreateScale(14), 0, 7, 0, GlyphMaskMode.BoxFilter, HintingMode.None, 14);
+		Assert.Same(masks[GlyphStrikeKey.GlyphKey(7, 7, 0)], cache.TryGet(full));
+		Assert.Null(cache.TryGet(strike, GlyphStrikeKey.GlyphKey(600, 0, 0)));
+		Assert.Equal(500, cache.Count);
+	}
+
+	[Fact]
+	public void AMaskIsCachedOnceAndTheSharedEmptyMaskAsACopy()
+	{
+		var cache = new GlyphMaskCache(1 << 20);
+		var a = new GlyphMaskKey(1, 1, Matrix3x2.Identity, 0, 0, 0, GlyphMaskMode.BoxFilter);
+		var b = new GlyphMaskKey(1, 2, Matrix3x2.Identity, 0, 0, 0, GlyphMaskMode.BoxFilter);
+		GlyphMask mask = Mask(4, 4);
+		Assert.Same(mask, cache.Add(a, mask));
+
+		// The same mask object for another key (a mask is its own cache entry): cached as a copy of the same pixels.
+		GlyphMask copy = cache.Add(b, mask);
+		Assert.NotSame(mask, copy);
+		Assert.Equal(mask.Width, copy.Width);
+		Assert.Same(mask, cache.TryGet(a));
+		Assert.Same(copy, cache.TryGet(b));
+
+		GlyphMask empty1 = cache.Add(new GlyphMaskKey(1, 3, Matrix3x2.Identity, 0, 0, 0, GlyphMaskMode.BoxFilter), GlyphMask.Empty);
+		GlyphMask empty2 = cache.Add(new GlyphMaskKey(1, 4, Matrix3x2.Identity, 0, 0, 0, GlyphMaskMode.BoxFilter), GlyphMask.Empty);
+		Assert.NotSame(GlyphMask.Empty, empty1);
+		Assert.NotSame(empty1, empty2);
+		Assert.Equal(0, empty1.Width);
+	}
+
+	[Fact]
+	public void ClearAndIdleSweepDropMasksAndStrikesKeepWorking()
+	{
+		var cache = new GlyphMaskCache(1 << 20);
+		var strikeKey = new GlyphStrikeKey(5, Matrix3x2.Identity, 0, GlyphMaskMode.ExactArea, HintingMode.None, 0);
+		GlyphMaskCache.Strike strike = cache.GetStrike(strikeKey);
+		cache.Add(strike, 1, Mask(2, 2));
+		cache.Clear();
+		Assert.Equal(0, cache.Count);
+		Assert.Equal(0, cache.SizeBytes);
+
+		// A strike dropped while held is replaced on the next use.
+		Assert.Null(cache.TryGet(strike, 1));
+		GlyphMask again = cache.Add(strike, 1, Mask(2, 2));
+		Assert.Same(again, cache.TryGet(cache.GetStrike(strikeKey), 1));
+		Assert.False(cache.SweepIdle(long.MaxValue));
+		Assert.Equal(0, cache.Count);
+		Assert.Equal(0, cache.SizeBytes);
+	}
+
+	[Fact]
+	public void HitsAndMissesAreCounted()
+	{
+		var cache = new GlyphMaskCache(1 << 20);
+		var key = new GlyphMaskKey(1, 1, Matrix3x2.Identity, 0, 0, 0, GlyphMaskMode.BoxFilter);
+		Assert.Null(cache.TryGet(key));
+		cache.Add(key, Mask(2, 2));
+		Assert.NotNull(cache.TryGet(key));
+		cache.Record(3, 1);
+		Assert.Equal(4, cache.Hits);
+		Assert.Equal(2, cache.Misses);
 	}
 
 	private static GlyphMask Mask(int w, int h) => new GlyphMask(new byte[w * h], w, h, 0, 0);
