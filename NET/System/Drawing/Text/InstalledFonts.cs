@@ -39,6 +39,12 @@ internal static class InstalledFonts
 	// Weakly keyed by the face: the faces of a private font collection (and their layout faces) are collected with it.
 	private static readonly ConditionalWeakTable<OpenTypeFace, LayoutFace?[]> LayoutFaces = new();
 
+	static InstalledFonts()
+	{
+		// The OpenType SVG glyphs are drawn with SDM's SVG renderer (the text engine does not reference it).
+		SvgGlyphTable.Renderer ??= SvgGlyphRenderer.Instance;
+	}
+
 	/// <summary>Gets the index of the installed fonts.</summary>
 	public static FontCollectionIndex Index => LazyIndex.Value;
 

@@ -19,8 +19,8 @@ public sealed class ScreenCaptureCollection
 
 /// <summary>
 /// <c>Graphics.CopyFromScreen</c>: the four overloads, the validation, where the pixels land in the target, the
-/// operations the X11 and macOS backends reject, unavailable capture (Wayland, no display), the X11 pixel formats,
-/// and a live capture on the platform the tests run on.
+/// operations the managed backends reject, the choice of the backend (provider, X11, Wayland), unavailable capture (no
+/// display), the X11 pixel formats, and a live capture on the platform the tests run on.
 /// </summary>
 /// <remarks>
 /// A fake backend (<see cref="ScreenCapture.BackendOverride"/>) replaces the platform's, Windows included: those tests
@@ -50,7 +50,11 @@ public sealed class CopyFromScreenTests : IDisposable
 		return data;
 	}
 
-	public void Dispose() => ScreenCapture.BackendOverride = null;
+	public void Dispose()
+	{
+		ScreenCapture.BackendOverride = null;
+		ScreenCaptureProvider.Current = null;
+	}
 
 	[Fact]
 	public void TheOverloadsForwardTheCoordinatesAndTheOperation()
@@ -354,7 +358,7 @@ public sealed class CopyFromScreenTests : IDisposable
 		X11Session session = X11Session.Detect(Environment(("WAYLAND_DISPLAY", "wayland-0"), ("DISPLAY", ":0"), ("XDG_SESSION_TYPE", "wayland")));
 		Assert.Equal(X11SessionKind.Wayland, session.Kind);
 		Assert.Contains("WAYLAND_DISPLAY=wayland-0", session.Message, StringComparison.Ordinal);
-		Assert.Contains("XWayland", session.Message, StringComparison.Ordinal);
+		Assert.Contains("portal", session.Message, StringComparison.Ordinal);
 
 		// The login manager's session type alone is enough.
 		session = X11Session.Detect(Environment(("DISPLAY", ":1"), ("XDG_SESSION_TYPE", "Wayland")));
@@ -389,7 +393,7 @@ public sealed class CopyFromScreenTests : IDisposable
 	}
 
 	[Fact]
-	public void CaptureIsUnavailableWithoutAnX11Desktop()
+	public void CaptureIsUnavailableWithoutADesktop()
 	{
 		if (!OperatingSystem.IsLinux() && !OperatingSystem.IsFreeBSD())
 		{
@@ -399,13 +403,15 @@ public sealed class CopyFromScreenTests : IDisposable
 
 		using Bitmap bitmap = Filled(8, 8, PixelFormat.Format32bppArgb);
 		using Graphics g = Graphics.FromImage(bitmap);
-		string?[] saved = [Get("WAYLAND_DISPLAY"), Get("XDG_SESSION_TYPE"), Get("DISPLAY")];
+		string?[] saved = [Get("WAYLAND_DISPLAY"), Get("XDG_SESSION_TYPE"), Get("DISPLAY"), Get("DBUS_SESSION_BUS_ADDRESS")];
 		try
 		{
+			// Wayland goes to the desktop portal, over a session bus that does not exist here.
 			Set("WAYLAND_DISPLAY", "wayland-test");
 			Set("DISPLAY", ":0");
+			Set("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/sdm-test-bus");
 			PlatformNotSupportedException e = Assert.Throws<PlatformNotSupportedException>(() => g.CopyFromScreen(0, 0, 0, 0, new Size(4, 4)));
-			Assert.Contains("Wayland", e.Message, StringComparison.Ordinal);
+			Assert.Matches("D-Bus|GIO", e.Message);
 
 			Set("WAYLAND_DISPLAY", null);
 			Set("XDG_SESSION_TYPE", null);
@@ -424,6 +430,7 @@ public sealed class CopyFromScreenTests : IDisposable
 			Set("WAYLAND_DISPLAY", saved[0]);
 			Set("XDG_SESSION_TYPE", saved[1]);
 			Set("DISPLAY", saved[2]);
+			Set("DBUS_SESSION_BUS_ADDRESS", saved[3]);
 		}
 
 		static string? Get(string name) => System.Environment.GetEnvironmentVariable(name);

@@ -120,7 +120,7 @@ internal sealed partial class TextGeometry
 			}
 
 			float bold = face.SimulateBold ? SyntheticStyle.GetBoldOffset(em) * deviceScale : 0;
-			if (TryGetLayers(face, g.Glyph, out ReadOnlySpan<ColorLayer> layers))
+			if (this.TryGetLayers(face, g.Glyph, out ReadOnlySpan<ColorLayer> layers))
 			{
 				// A layered color glyph: its layers as colored masks, else as colored contours.
 				if (Math.Abs(device.M31) < 1 << 24 && Math.Abs(device.M32) < 1 << 24)
@@ -146,8 +146,11 @@ internal sealed partial class TextGeometry
 				continue;
 			}
 
-			GlyphOutline? outline = null;
-			if (Math.Abs(device.M31) < 1 << 24 && Math.Abs(device.M32) < 1 << 24)
+			// A painted color glyph (COLR version 1, SVG): its image as a color mask, else resampled. One that takes the
+			// text color is resampled (the mask cache does not key on the color).
+			bool painted = this.GetPaintedGlyph(face, g.Glyph, pixelsPerEm) is not null;
+			GlyphOutline? outline = painted ? GlyphOutline.Empty : null;
+			if (Math.Abs(device.M31) < 1 << 24 && Math.Abs(device.M32) < 1 << 24 && !(painted && this.IsVariablePaint(face, g.Glyph)))
 			{
 				long qx = (long)Math.Round(device.M31 * (double)Sub);
 				long qy = (long)Math.Round(device.M32 * (double)Sub);
@@ -176,10 +179,10 @@ internal sealed partial class TextGeometry
 				else
 				{
 					misses++;
-					outline = GetOutline(face, g.Glyph, pixelsPerEm, hinting);
+					outline ??= GetOutline(face, g.Glyph, pixelsPerEm, hinting);
 					Matrix3x2 local = linear with { M31 = (float)subX / Sub, M32 = (float)subY / Sub };
 					mask = !outline.IsEmpty ? this.BuildMask(outline, local, bold, glyphMode)
-						: HasColorBitmap(face, g.Glyph, pixelsPerEm) ? BuildColorMask(face, g.Glyph, pixelsPerEm, subX, subY, toWorld)
+						: painted || HasColorBitmap(face, g.Glyph, pixelsPerEm) ? this.BuildColorMask(face, g.Glyph, pixelsPerEm, subX, subY, toWorld)
 						: GlyphMask.Empty;
 					if (mask is not null)
 					{
@@ -268,10 +271,10 @@ internal sealed partial class TextGeometry
 	/// resampled to the device pixels at the glyph's sub-pixel position, placed by its bearings. Null when the glyph is
 	/// drawn by resampling instead (synthetic italic, a mirrored or scaled layout, an image larger than a mask).
 	/// </summary>
-	private static GlyphMask? BuildColorMask(LayoutFace face, int glyph, float pixelsPerEm, byte subX, byte subY, in Matrix3x2 toWorld)
+	private GlyphMask? BuildColorMask(LayoutFace face, int glyph, float pixelsPerEm, byte subX, byte subY, in Matrix3x2 toWorld)
 	{
 		if (face.SimulateItalic || toWorld.M11 != 1 || toWorld.M22 != 1
-			|| face.Face.Bitmaps?.GetGlyph(glyph, pixelsPerEm, true) is not { Pixels: { } pixels } bitmap)
+			|| this.GetColorBitmap(face, glyph, pixelsPerEm) is not { Pixels: { } pixels } bitmap)
 		{
 			return null;
 		}
@@ -282,7 +285,7 @@ internal sealed partial class TextGeometry
 		}
 
 		const int Sub = GlyphMaskCache.Subpixels;
-		float sx = pixelsPerEm / bitmap.Strike.PixelsPerEmX, sy = pixelsPerEm / bitmap.Strike.PixelsPerEmY;
+		float sx = pixelsPerEm / bitmap.PixelsPerEmX, sy = pixelsPerEm / bitmap.PixelsPerEmY;
 		float offsetX = ((float)subX / Sub) + (bitmap.BearingX * sx);
 		float offsetY = ((float)subY / Sub) - (bitmap.BearingY * sy);
 		uint[]? scaled = ColorGlyphScaler.Scale(pixels, bitmap.Width, bitmap.Height, sx, sy, offsetX, offsetY, GlyphMaskCache.MaxMaskSide, out int left, out int top, out int width, out int height);

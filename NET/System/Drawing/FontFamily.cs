@@ -19,6 +19,7 @@ namespace System.Drawing
 		private LocalizedName? localizedName;
 		private static (FontFamily[] Families, int Version)? installedFamilies;
 		private readonly LayoutFace?[] layoutFaces = new LayoutFace?[4];
+		private GdiFontMetrics?[]? metrics;
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="FontFamily"/> class.
@@ -201,7 +202,7 @@ namespace System.Drawing
 		/// <param name="style">A <see cref="FontStyle"/> that contains style information for the font.</param>
 		/// <returns>The cell ascent for this <see cref="FontFamily"/> that uses the specified <see cref="FontStyle"/>.</returns>
 		public int GetCellAscent(FontStyle style)
-			=> this.GetLayoutFace(style).Metrics.CellAscent;
+			=> this.GetMetrics(style).CellAscent;
 
 		/// <summary>
 		/// Returns the cell descent, in design units, of the <see cref="FontFamily"/> of the specified style.
@@ -209,7 +210,7 @@ namespace System.Drawing
 		/// <param name="style">A <see cref="FontStyle"/> that contains style information for the font.</param>
 		/// <returns>The cell descent for this <see cref="FontFamily"/> that uses the specified <see cref="FontStyle"/>.</returns>
 		public int GetCellDescent(FontStyle style)
-			=> this.GetLayoutFace(style).Metrics.CellDescent;
+			=> this.GetMetrics(style).CellDescent;
 
 		/// <summary>
 		/// Returns the height, in design units, of the <see cref="FontFamily"/> of the specified style.
@@ -217,7 +218,7 @@ namespace System.Drawing
 		/// <param name="style">A <see cref="FontStyle"/> that contains style information for the font.</param>
 		/// <returns>The height for this <see cref="FontFamily"/> that uses the specified <see cref="FontStyle"/>.</returns>
 		public int GetEmHeight(FontStyle style)
-			=> this.GetLayoutFace(style).Metrics.EmHeight;
+			=> this.GetMetrics(style).EmHeight;
 
 		/// <summary>
 		/// Returns the line spacing, in design units, of the <see cref="FontFamily"/> of the specified style.
@@ -226,7 +227,7 @@ namespace System.Drawing
 		/// <param name="style">The <see cref="FontStyle" /> to apply.</param>
 		/// <returns>The distance between two consecutive lines of text.</returns>
 		public int GetLineSpacing(FontStyle style)
-			=> this.GetLayoutFace(style).Metrics.LineSpacing;
+			=> this.GetMetrics(style).LineSpacing;
 
 		/// <summary>
 		/// Returns the name, in the specified language, of this <see cref="FontFamily"/>.
@@ -245,9 +246,11 @@ namespace System.Drawing
 			}
 
 			// A family whose name is not one of the file's family names (a named instance of a variable font, named from
-			// the instance) has no localized names.
-			NameTable names = this.GetLayoutFace(FontStyle.Regular).Face.Names;
-			if (!names.GetAllNames(NameIds.FamilyName).Contains(this.CanonicalName, StringComparer.OrdinalIgnoreCase))
+			// the instance) has no localized names. The name table comes from the index (read when the fonts were indexed),
+			// not from the loaded face: Name (the current UI language) on every family of a font list or dialog loaded
+			// every font file whole (566 installed fonts: 560 MB).
+			NameTable? names = this.Index.Match(this.CanonicalName, FontStyleFlags.Regular)?.Face.Names;
+			if (names is null || !names.GetAllNames(NameIds.FamilyName).Contains(this.CanonicalName, StringComparer.OrdinalIgnoreCase))
 			{
 				return this.CanonicalName;
 			}
@@ -318,7 +321,49 @@ namespace System.Drawing
 			return face;
 		}
 
+		/// <summary>
+		/// Returns the GDI metrics of the face of <see cref="GetLayoutFace"/>, from the font index when it has them, without
+		/// loading the face: GetEmHeight or Font.Height on every family of a font list loaded every face.
+		/// </summary>
+		/// <param name="style">The style.</param>
+		/// <returns>The metrics.</returns>
+		internal GdiFontMetrics GetMetrics(FontStyle style)
+		{
+			int key = (int)(style & (FontStyle.Bold | FontStyle.Italic));
+			if (this.layoutFaces[key] is { } face)
+			{
+				return face.Metrics;
+			}
+
+			GdiFontMetrics?[] cache = this.metrics ??= new GdiFontMetrics?[4];
+			if (cache[key] is { } cached)
+			{
+				return cached;
+			}
+
+			GdiFontMetrics result = this.MatchLayoutFace((FontStyleFlags)key)?.Face.Metrics ?? this.GetLayoutFace(style).Metrics;
+			cache[key] = result;
+			return result;
+		}
+
 		private LayoutFace ResolveLayoutFace(FontStyleFlags style)
+		{
+			FontMatch? match = this.MatchLayoutFace(style);
+			LayoutFace? face = match is null ? null : InstalledFonts.GetLayoutFace(match);
+			if (face is null)
+			{
+				// The font file cannot be loaded (removed or malformed since it was indexed): use the default font.
+				match = InstalledFonts.Index.Match("Arial", style)
+					?? InstalledFonts.Index.Match(InstalledFonts.EmbeddedFamily, style)
+					?? InstalledFonts.Index.MatchWithFallback("Arial", style);
+				face = match is null ? null : InstalledFonts.GetLayoutFace(match);
+			}
+
+			return face ?? throw new ArgumentException("Font family not found.");
+		}
+
+		// The face drawing the family in style: a metric-compatible family's face rather than a simulated style.
+		private FontMatch? MatchLayoutFace(FontStyleFlags style)
 		{
 			FontMatch? match = this.Index.Match(this.CanonicalName, style);
 			if (match is not null && (match.SimulateBold || match.SimulateItalic))
@@ -334,17 +379,7 @@ namespace System.Drawing
 				}
 			}
 
-			LayoutFace? face = match is null ? null : InstalledFonts.GetLayoutFace(match);
-			if (face is null)
-			{
-				// The font file cannot be loaded (removed or malformed since it was indexed): use the default font.
-				match = InstalledFonts.Index.Match("Arial", style)
-					?? InstalledFonts.Index.Match(InstalledFonts.EmbeddedFamily, style)
-					?? InstalledFonts.Index.MatchWithFallback("Arial", style);
-				face = match is null ? null : InstalledFonts.GetLayoutFace(match);
-			}
-
-			return face ?? throw new ArgumentException("Font family not found.");
+			return match;
 		}
 
 		/// <summary>

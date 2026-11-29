@@ -88,7 +88,7 @@ public static class FontRegistry
 		IReadOnlyList<FontFaceInfo> faces;
 		try
 		{
-			faces = FontInfoReader.ReadFile(full);
+			faces = FontInfoReader.ReadFile(full, map: false);
 		}
 		catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or (IOException and not FileNotFoundException))
 		{
@@ -147,7 +147,7 @@ public static class FontRegistry
 			IReadOnlyList<FontFaceInfo> faces;
 			try
 			{
-				faces = FontInfoReader.ReadFile(Path.GetFullPath(file));
+				faces = FontInfoReader.ReadFile(Path.GetFullPath(file), map: false);
 			}
 			catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException or UnauthorizedAccessException)
 			{

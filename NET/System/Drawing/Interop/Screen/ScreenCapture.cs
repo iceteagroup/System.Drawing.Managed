@@ -70,21 +70,32 @@ internal static class ScreenCapture
 	}
 
 	/// <summary>
-	/// Returns the backend of the current platform: X11 on Linux and FreeBSD, ScreenCaptureKit (or the CoreGraphics
-	/// window list before macOS 14) on macOS.
+	/// Returns the backend of the current platform: the test override, else <see cref="ScreenCaptureProvider.Current"/>,
+	/// else X11 or the Wayland desktop portal on Linux and FreeBSD, ScreenCaptureKit (or the CoreGraphics window list
+	/// before macOS 14) on macOS.
 	/// </summary>
 	/// <returns>The backend.</returns>
-	/// <exception cref="PlatformNotSupportedException">The platform has no screen capture, or the session has no
-	/// desktop that can be captured (Wayland, no display).</exception>
-	internal static IScreenCaptureBackend GetBackend()
+	/// <exception cref="PlatformNotSupportedException">The platform has no screen capture and no provider is set, or the
+	/// session has no desktop that can be captured (no display).</exception>
+	internal static IScreenCaptureBackend GetBackend() => GetBackend(Environment.GetEnvironmentVariable);
+
+	/// <summary>Returns the backend, reading the session from <paramref name="environment"/>.</summary>
+	/// <param name="environment">Reads an environment variable.</param>
+	/// <returns>The backend.</returns>
+	internal static IScreenCaptureBackend GetBackend(Func<string, string?> environment)
 	{
 		if (BackendOverride is { } backend)
 		{
 			return backend;
 		}
 
+		if (ScreenCaptureProvider.Current is { } provider)
+		{
+			return new ScreenCaptureProvider.Backend(provider);
+		}
+
 #if NETFRAMEWORK
-		throw new PlatformNotSupportedException("CopyFromScreen is not supported on this platform.");
+		throw new PlatformNotSupportedException(NoCaptureMessage());
 #else
 		if (OperatingSystem.IsMacOS())
 		{
@@ -93,14 +104,16 @@ internal static class ScreenCapture
 
 		if (OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD())
 		{
-			X11Session session = X11Session.Detect(Environment.GetEnvironmentVariable);
-			return session.Kind == X11SessionKind.X11
-				? new X11ScreenCapture(session.Display!)
-				: throw new PlatformNotSupportedException(session.Message);
+			X11Session session = X11Session.Detect(environment);
+			return session.Kind switch
+			{
+				X11SessionKind.X11 => new X11ScreenCapture(session.Display!),
+				X11SessionKind.Wayland => new WaylandPortalCapture(environment("DBUS_SESSION_BUS_ADDRESS")),
+				_ => throw new PlatformNotSupportedException(session.Message),
+			};
 		}
 
-		throw new PlatformNotSupportedException(
-			$"CopyFromScreen is not supported on {RuntimeInformation.OSDescription}: screen capture is available on Windows, Linux and FreeBSD with an X11 session, and macOS.");
+		throw new PlatformNotSupportedException(NoCaptureMessage());
 #endif
 	}
 
@@ -158,6 +171,13 @@ internal static class ScreenCapture
 			ArrayPool<uint>.Shared.Return(pixels);
 		}
 	}
+
+	/// <summary>Returns the message of a platform without screen capture (Android, iOS, browsers) and no provider.</summary>
+	/// <returns>The message.</returns>
+	private static string NoCaptureMessage()
+		=> $"CopyFromScreen has no screen capture on {RuntimeInformation.OSDescription}: the operating system gives applications no access "
+			+ "to the screen. A host that draws the application's windows (WinForms-NT) supplies them through "
+			+ "System.Drawing.ScreenCaptureProvider.Current; Windows, macOS, and Linux and FreeBSD (X11 or Wayland) capture the screen themselves.";
 
 	/// <summary>Writes opaque 32 bpp pixels into a rectangle of a bitmap of any (non-indexed) pixel format.</summary>
 	/// <param name="target">The bitmap.</param>

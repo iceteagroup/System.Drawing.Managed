@@ -1,0 +1,1374 @@
+{
+"families": {
+"sans": {
+"name": "Cmp Sans",
+"file": "sans-r.ttf"
+},
+"serif": {
+"name": "Cmp Serif",
+"file": "serif-r.ttf"
+},
+"carlito": {
+"name": "Cmp Carlito",
+"file": "carlito-r.ttf"
+},
+"caladea": {
+"name": "Cmp Caladea",
+"file": "caladea-r.ttf"
+},
+"dejavu": {
+"name": "Cmp DejaVu",
+"file": "dejavu-r.ttf"
+},
+"cjk": {
+"name": "Cmp CJK",
+"file": "cjk-r.ttf"
+},
+"var": {
+"name": "Cmp Var",
+"file": "var-r.ttf"
+}
+},
+"cases": [
+{
+"id": "letter-spacing-0",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"letter-spacing": "1px"
+}
+},
+{
+"id": "letter-spacing-1",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"letter-spacing": "1px"
+}
+},
+{
+"id": "letter-spacing-2",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"letter-spacing": "1px"
+}
+},
+{
+"id": "letter-spacing-3",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"letter-spacing": "2.5px"
+}
+},
+{
+"id": "letter-spacing-4",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"letter-spacing": "2.5px"
+}
+},
+{
+"id": "letter-spacing-5",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"letter-spacing": "2.5px"
+}
+},
+{
+"id": "letter-spacing-6",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"letter-spacing": "-0.5px"
+}
+},
+{
+"id": "letter-spacing-7",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"letter-spacing": "-0.5px"
+}
+},
+{
+"id": "letter-spacing-8",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"letter-spacing": "-0.5px"
+}
+},
+{
+"id": "letter-spacing-9",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"letter-spacing": "0.1em"
+}
+},
+{
+"id": "letter-spacing-10",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"letter-spacing": "0.1em"
+}
+},
+{
+"id": "letter-spacing-11",
+"kind": "letter-spacing",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"letter-spacing": "0.1em"
+}
+},
+{
+"id": "word-spacing-12",
+"kind": "word-spacing",
+"family": "sans",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"word-spacing": "4px"
+}
+},
+{
+"id": "word-spacing-13",
+"kind": "word-spacing",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"word-spacing": "4px"
+}
+},
+{
+"id": "word-spacing-14",
+"kind": "word-spacing",
+"family": "sans",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"word-spacing": "-1px"
+}
+},
+{
+"id": "word-spacing-15",
+"kind": "word-spacing",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"word-spacing": "-1px"
+}
+},
+{
+"id": "word-spacing-16",
+"kind": "word-spacing",
+"family": "sans",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"word-spacing": "0.5em"
+}
+},
+{
+"id": "word-spacing-17",
+"kind": "word-spacing",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"word-spacing": "0.5em"
+}
+},
+{
+"id": "spacing-18",
+"kind": "spacing",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 200,
+"style": {
+"letter-spacing": "1px",
+"word-spacing": "3px"
+}
+},
+{
+"id": "letter-spacing-19",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"letter-spacing": "1px"
+}
+},
+{
+"id": "letter-spacing-20",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"letter-spacing": "1px"
+}
+},
+{
+"id": "letter-spacing-21",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"letter-spacing": "1px"
+}
+},
+{
+"id": "letter-spacing-22",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"letter-spacing": "2.5px"
+}
+},
+{
+"id": "letter-spacing-23",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"letter-spacing": "2.5px"
+}
+},
+{
+"id": "letter-spacing-24",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"letter-spacing": "2.5px"
+}
+},
+{
+"id": "letter-spacing-25",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"letter-spacing": "-0.5px"
+}
+},
+{
+"id": "letter-spacing-26",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"letter-spacing": "-0.5px"
+}
+},
+{
+"id": "letter-spacing-27",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"letter-spacing": "-0.5px"
+}
+},
+{
+"id": "letter-spacing-28",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"letter-spacing": "0.1em"
+}
+},
+{
+"id": "letter-spacing-29",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"letter-spacing": "0.1em"
+}
+},
+{
+"id": "letter-spacing-30",
+"kind": "letter-spacing",
+"family": "carlito",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"letter-spacing": "0.1em"
+}
+},
+{
+"id": "word-spacing-31",
+"kind": "word-spacing",
+"family": "carlito",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"word-spacing": "4px"
+}
+},
+{
+"id": "word-spacing-32",
+"kind": "word-spacing",
+"family": "carlito",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"word-spacing": "4px"
+}
+},
+{
+"id": "word-spacing-33",
+"kind": "word-spacing",
+"family": "carlito",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"word-spacing": "-1px"
+}
+},
+{
+"id": "word-spacing-34",
+"kind": "word-spacing",
+"family": "carlito",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"word-spacing": "-1px"
+}
+},
+{
+"id": "word-spacing-35",
+"kind": "word-spacing",
+"family": "carlito",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"word-spacing": "0.5em"
+}
+},
+{
+"id": "word-spacing-36",
+"kind": "word-spacing",
+"family": "carlito",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 180,
+"style": {
+"word-spacing": "0.5em"
+}
+},
+{
+"id": "spacing-37",
+"kind": "spacing",
+"family": "carlito",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 200,
+"style": {
+"letter-spacing": "1px",
+"word-spacing": "3px"
+}
+},
+{
+"id": "word-break-38",
+"kind": "word-break",
+"family": "sans",
+"size": 16,
+"text": "Supercalifragilisticexpialidocious antidisestablishmentarianism",
+"width": 60,
+"style": {
+"word-break": "break-all"
+}
+},
+{
+"id": "word-break-39",
+"kind": "word-break",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 60,
+"style": {
+"word-break": "break-all"
+}
+},
+{
+"id": "word-break-40",
+"kind": "word-break",
+"family": "cjk",
+"size": 16,
+"text": "日本語のテキストを折り返す 漢字とかな",
+"width": 60,
+"style": {
+"word-break": "keep-all"
+}
+},
+{
+"id": "word-break-41",
+"kind": "word-break",
+"family": "cjk",
+"size": 16,
+"text": "日本語のテキストを折り返す 漢字とかな",
+"width": 60,
+"style": {
+"word-break": "break-all"
+}
+},
+{
+"id": "word-break-42",
+"kind": "word-break",
+"family": "sans",
+"size": 16,
+"text": "Supercalifragilisticexpialidocious antidisestablishmentarianism",
+"width": 90,
+"style": {
+"word-break": "break-all"
+}
+},
+{
+"id": "word-break-43",
+"kind": "word-break",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 90,
+"style": {
+"word-break": "break-all"
+}
+},
+{
+"id": "word-break-44",
+"kind": "word-break",
+"family": "cjk",
+"size": 16,
+"text": "日本語のテキストを折り返す 漢字とかな",
+"width": 90,
+"style": {
+"word-break": "keep-all"
+}
+},
+{
+"id": "word-break-45",
+"kind": "word-break",
+"family": "cjk",
+"size": 16,
+"text": "日本語のテキストを折り返す 漢字とかな",
+"width": 90,
+"style": {
+"word-break": "break-all"
+}
+},
+{
+"id": "word-break-46",
+"kind": "word-break",
+"family": "sans",
+"size": 16,
+"text": "Supercalifragilisticexpialidocious antidisestablishmentarianism",
+"width": 140,
+"style": {
+"word-break": "break-all"
+}
+},
+{
+"id": "word-break-47",
+"kind": "word-break",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 140,
+"style": {
+"word-break": "break-all"
+}
+},
+{
+"id": "word-break-48",
+"kind": "word-break",
+"family": "cjk",
+"size": 16,
+"text": "日本語のテキストを折り返す 漢字とかな",
+"width": 140,
+"style": {
+"word-break": "keep-all"
+}
+},
+{
+"id": "word-break-49",
+"kind": "word-break",
+"family": "cjk",
+"size": 16,
+"text": "日本語のテキストを折り返す 漢字とかな",
+"width": 140,
+"style": {
+"word-break": "break-all"
+}
+},
+{
+"id": "hyphens-50",
+"kind": "hyphens",
+"family": "sans",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 50,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-51",
+"kind": "hyphens",
+"family": "sans",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 50,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-52",
+"kind": "hyphens",
+"family": "sans",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 70,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-53",
+"kind": "hyphens",
+"family": "sans",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 70,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-54",
+"kind": "hyphens",
+"family": "sans",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 100,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-55",
+"kind": "hyphens",
+"family": "sans",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 100,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-56",
+"kind": "hyphens",
+"family": "sans",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 150,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-57",
+"kind": "hyphens",
+"family": "sans",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 150,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-58",
+"kind": "hyphens",
+"family": "dejavu",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 50,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-59",
+"kind": "hyphens",
+"family": "dejavu",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 50,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-60",
+"kind": "hyphens",
+"family": "dejavu",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 70,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-61",
+"kind": "hyphens",
+"family": "dejavu",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 70,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-62",
+"kind": "hyphens",
+"family": "dejavu",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 100,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-63",
+"kind": "hyphens",
+"family": "dejavu",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 100,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-64",
+"kind": "hyphens",
+"family": "dejavu",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 150,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-65",
+"kind": "hyphens",
+"family": "dejavu",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 150,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-66",
+"kind": "hyphens",
+"family": "serif",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 50,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-67",
+"kind": "hyphens",
+"family": "serif",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 50,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-68",
+"kind": "hyphens",
+"family": "serif",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 70,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-69",
+"kind": "hyphens",
+"family": "serif",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 70,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-70",
+"kind": "hyphens",
+"family": "serif",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 100,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-71",
+"kind": "hyphens",
+"family": "serif",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 100,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "hyphens-72",
+"kind": "hyphens",
+"family": "serif",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 150,
+"style": {
+"hyphens": "manual"
+}
+},
+{
+"id": "hyphens-73",
+"kind": "hyphens",
+"family": "serif",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 150,
+"style": {
+"hyphens": "none"
+}
+},
+{
+"id": "features-74",
+"kind": "features",
+"family": "carlito",
+"size": 20,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"font-feature-settings": "\"liga\" 0"
+}
+},
+{
+"id": "features-75",
+"kind": "features",
+"family": "carlito",
+"size": 20,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"font-feature-settings": "\"liga\" 1"
+}
+},
+{
+"id": "features-76",
+"kind": "features",
+"family": "carlito",
+"size": 20,
+"text": "office affine fluffy",
+"width": null,
+"style": {
+"font-feature-settings": "\"dlig\" 1"
+}
+},
+{
+"id": "features-77",
+"kind": "features",
+"family": "carlito",
+"size": 20,
+"text": "0123456789 1111",
+"width": null,
+"style": {
+"font-feature-settings": "\"onum\" 1"
+}
+},
+{
+"id": "features-78",
+"kind": "features",
+"family": "carlito",
+"size": 20,
+"text": "0123456789 1111",
+"width": null,
+"style": {
+"font-feature-settings": "\"pnum\" 1"
+}
+},
+{
+"id": "features-79",
+"kind": "features",
+"family": "carlito",
+"size": 20,
+"text": "0123456789 1111",
+"width": null,
+"style": {
+"font-feature-settings": "\"tnum\" 1"
+}
+},
+{
+"id": "features-80",
+"kind": "features",
+"family": "caladea",
+"size": 20,
+"text": "0123456789 1111",
+"width": null,
+"style": {
+"font-feature-settings": "\"tnum\" 1"
+}
+},
+{
+"id": "features-81",
+"kind": "features",
+"family": "caladea",
+"size": 20,
+"text": "0123456789 1111",
+"width": null,
+"style": {
+"font-feature-settings": "\"tnum\" 0"
+}
+},
+{
+"id": "features-82",
+"kind": "features",
+"family": "sans",
+"size": 20,
+"text": "x2 H2O",
+"width": null,
+"style": {
+"font-feature-settings": "\"sups\" 1"
+}
+},
+{
+"id": "features-83",
+"kind": "features",
+"family": "sans",
+"size": 20,
+"text": "x2 H2O",
+"width": null,
+"style": {
+"font-feature-settings": "\"subs\" 1"
+}
+},
+{
+"id": "features-84",
+"kind": "features",
+"family": "dejavu",
+"size": 20,
+"text": "office affine",
+"width": null,
+"style": {
+"font-feature-settings": "\"liga\" 0"
+}
+},
+{
+"id": "features-85",
+"kind": "features",
+"family": "dejavu",
+"size": 20,
+"text": "office affine",
+"width": null,
+"style": {
+"font-feature-settings": "\"salt\" 1"
+}
+},
+{
+"id": "features-86",
+"kind": "features",
+"family": "sans",
+"size": 20,
+"text": "AVAVA To Ty",
+"width": null,
+"style": {
+"font-feature-settings": "\"kern\" 0"
+}
+},
+{
+"id": "features-87",
+"kind": "features",
+"family": "sans",
+"size": 20,
+"text": "AVAVA To Ty",
+"width": null,
+"style": {
+"font-feature-settings": "\"kern\" 1"
+}
+},
+{
+"id": "variations-88",
+"kind": "variations",
+"family": "var",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"font-variation-settings": "\"wdth\" 100"
+}
+},
+{
+"id": "variations-89",
+"kind": "variations",
+"family": "var",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 220,
+"style": {
+"font-variation-settings": "\"wdth\" 100"
+}
+},
+{
+"id": "variations-90",
+"kind": "variations",
+"family": "var",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"font-variation-settings": "\"wdth\" 112.5"
+}
+},
+{
+"id": "variations-91",
+"kind": "variations",
+"family": "var",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 220,
+"style": {
+"font-variation-settings": "\"wdth\" 112.5"
+}
+},
+{
+"id": "variations-92",
+"kind": "variations",
+"family": "var",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"font-variation-settings": "\"wdth\" 130"
+}
+},
+{
+"id": "variations-93",
+"kind": "variations",
+"family": "var",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 220,
+"style": {
+"font-variation-settings": "\"wdth\" 130"
+}
+},
+{
+"id": "variations-94",
+"kind": "variations",
+"family": "var",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"font-variation-settings": "\"wdth\" 150"
+}
+},
+{
+"id": "variations-95",
+"kind": "variations",
+"family": "var",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 220,
+"style": {
+"font-variation-settings": "\"wdth\" 150"
+}
+},
+{
+"id": "variations-96",
+"kind": "variations",
+"family": "var",
+"size": 16,
+"text": "The quick brown fox jumps over the lazy dog",
+"width": null,
+"style": {
+"font-variation-settings": "\"wdth\" 80"
+}
+},
+{
+"id": "variations-97",
+"kind": "variations",
+"family": "var",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 220,
+"style": {
+"font-variation-settings": "\"wdth\" 80"
+}
+},
+{
+"id": "justify-98",
+"kind": "justify",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 150,
+"style": {
+"text-align": "justify",
+"text-justify": "auto"
+}
+},
+{
+"id": "justify-99",
+"kind": "justify",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 150,
+"style": {
+"text-align": "justify",
+"text-justify": "inter-word"
+}
+},
+{
+"id": "justify-100",
+"kind": "justify",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 150,
+"style": {
+"text-align": "justify",
+"text-justify": "inter-character"
+}
+},
+{
+"id": "justify-101",
+"kind": "justify",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 230,
+"style": {
+"text-align": "justify",
+"text-justify": "auto"
+}
+},
+{
+"id": "justify-102",
+"kind": "justify",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 230,
+"style": {
+"text-align": "justify",
+"text-justify": "inter-word"
+}
+},
+{
+"id": "justify-103",
+"kind": "justify",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 230,
+"style": {
+"text-align": "justify",
+"text-justify": "inter-character"
+}
+},
+{
+"id": "justify-104",
+"kind": "justify",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.\nShort last line.\nAnother paragraph that wraps over two lines here.",
+"width": 190,
+"style": {
+"text-align": "justify"
+}
+},
+{
+"id": "justify-105",
+"kind": "justify",
+"family": "sans",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 90,
+"style": {
+"text-align": "justify",
+"hyphens": "manual"
+}
+},
+{
+"id": "justify-106",
+"kind": "justify",
+"family": "sans",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 200,
+"style": {
+"text-align": "justify",
+"letter-spacing": "1px"
+}
+},
+{
+"id": "justify-107",
+"kind": "justify",
+"family": "serif",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 150,
+"style": {
+"text-align": "justify",
+"text-justify": "auto"
+}
+},
+{
+"id": "justify-108",
+"kind": "justify",
+"family": "serif",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 150,
+"style": {
+"text-align": "justify",
+"text-justify": "inter-word"
+}
+},
+{
+"id": "justify-109",
+"kind": "justify",
+"family": "serif",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 150,
+"style": {
+"text-align": "justify",
+"text-justify": "inter-character"
+}
+},
+{
+"id": "justify-110",
+"kind": "justify",
+"family": "serif",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 230,
+"style": {
+"text-align": "justify",
+"text-justify": "auto"
+}
+},
+{
+"id": "justify-111",
+"kind": "justify",
+"family": "serif",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 230,
+"style": {
+"text-align": "justify",
+"text-justify": "inter-word"
+}
+},
+{
+"id": "justify-112",
+"kind": "justify",
+"family": "serif",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 230,
+"style": {
+"text-align": "justify",
+"text-justify": "inter-character"
+}
+},
+{
+"id": "justify-113",
+"kind": "justify",
+"family": "serif",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.\nShort last line.\nAnother paragraph that wraps over two lines here.",
+"width": 190,
+"style": {
+"text-align": "justify"
+}
+},
+{
+"id": "justify-114",
+"kind": "justify",
+"family": "serif",
+"size": 16,
+"text": "Hy­phen­ation in inter­national co­operation is in­com­pre­hen­si­ble",
+"width": 90,
+"style": {
+"text-align": "justify",
+"hyphens": "manual"
+}
+},
+{
+"id": "justify-115",
+"kind": "justify",
+"family": "serif",
+"size": 16,
+"text": "Typography is the art and technique of arranging type to make written language legible, readable and appealing when displayed.",
+"width": 200,
+"style": {
+"text-align": "justify",
+"letter-spacing": "1px"
+}
+},
+{
+"id": "justify-116",
+"kind": "justify",
+"family": "cjk",
+"size": 16,
+"text": "日本語のテキストを折り返す 漢字とかな日本語のテキストを折り返す 漢字とかな",
+"width": 100,
+"style": {
+"text-align": "justify"
+}
+},
+{
+"id": "justify-117",
+"kind": "justify",
+"family": "cjk",
+"size": 16,
+"text": "日本語のテキストを折り返す 漢字とかな日本語のテキストを折り返す 漢字とかな",
+"width": 100,
+"style": {
+"text-align": "justify",
+"text-justify": "inter-character"
+}
+},
+{
+"id": "justify-118",
+"kind": "justify",
+"family": "cjk",
+"size": 16,
+"text": "日本語のテキストを折り返す 漢字とかな日本語のテキストを折り返す 漢字とかな",
+"width": 150,
+"style": {
+"text-align": "justify"
+}
+},
+{
+"id": "justify-119",
+"kind": "justify",
+"family": "cjk",
+"size": 16,
+"text": "日本語のテキストを折り返す 漢字とかな日本語のテキストを折り返す 漢字とかな",
+"width": 150,
+"style": {
+"text-align": "justify",
+"text-justify": "inter-character"
+}
+}
+]
+}

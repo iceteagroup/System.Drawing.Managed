@@ -14,8 +14,9 @@ namespace System.Drawing.Engine.Text.Layout;
 /// device position. <c>Graphics.DrawString</c> draws color glyphs through <see cref="TextGeometry"/> instead.
 /// </summary>
 /// <remarks>
-/// <para>A color glyph is either a layered glyph (<c>COLR</c> with <c>CPAL</c>: outline layers filled with palette
-/// colors or the text color) or a color bitmap (<c>CBDT</c>/<c>CBLC</c> or <c>sbix</c>: the PNG image of the strike
+/// <para>A color glyph is a painted glyph (<c>COLR</c> version 1 paint graph or <c>SVG</c> document, drawn into an
+/// image at the size: <see cref="PaintedGlyphs"/>), a layered glyph (<c>COLR</c> version 0 with <c>CPAL</c>: outline
+/// layers filled with palette colors or the text color) or a color bitmap (<c>CBDT</c>/<c>CBLC</c> or <c>sbix</c>: the PNG image of the strike
 /// nearest the size, scaled to the em and placed by its bearings). A face with both draws the layers.</para>
 /// <para>Text measurement does not change: a color glyph advances by its <c>hmtx</c> advance like any glyph.</para>
 /// </remarks>
@@ -34,7 +35,8 @@ internal static class ColorGlyphRenderer
 	public static bool IsColorGlyph(LayoutFace face, int glyph)
 	{
 		Arguments.ThrowIfNull(face);
-		return face.Face.ColorLayers?.Contains(glyph) == true
+		return face.Face.Painted?.Contains(glyph) == true
+			|| face.Face.ColorLayers?.Contains(glyph) == true
 			|| (face.Face.Bitmaps is { HasColor: true } bitmaps && bitmaps.SelectStrike(glyph, 0F, true) is not null);
 	}
 
@@ -62,7 +64,10 @@ internal static class ColorGlyphRenderer
 
 		Matrix3x2 slant = face.SimulateItalic ? new Matrix3x2(1, 0, -SyntheticStyle.ItalicShear, 1, 0, 0) : Matrix3x2.Identity;
 		Matrix3x2 place = slant * Matrix3x2.CreateTranslation(origin.X, origin.Y);
-		if (face.Face.ColorLayers is { } table && table.TryGetLayers(glyph, out ReadOnlySpan<ColorLayer> layers))
+
+		// A painted glyph (COLR version 1, SVG) is drawn from its image; a glyph whose image is empty from its layers or outline.
+		BitmapGlyph? painted = face.Face.Painted is { } p && p.Contains(glyph) ? p.GetGlyph(glyph, pixelsPerEm, foreground) : null;
+		if (painted is null && face.Face.ColorLayers is { } table && table.TryGetLayers(glyph, out ReadOnlySpan<ColorLayer> layers))
 		{
 			var figures = new Polylines();
 			var sink = new TextGeometry.FlatteningSink();
@@ -85,7 +90,8 @@ internal static class ColorGlyphRenderer
 			return true;
 		}
 
-		if (face.Face.Bitmaps is not { HasColor: true } bitmaps || bitmaps.GetGlyph(glyph, pixelsPerEm, true) is not { Pixels: { } pixels } bitmap)
+		BitmapGlyph? image = painted ?? (face.Face.Bitmaps is { HasColor: true } bitmaps ? bitmaps.GetGlyph(glyph, pixelsPerEm, true) : null);
+		if (image is not { Pixels: { } pixels } bitmap)
 		{
 			return false;
 		}
@@ -96,7 +102,7 @@ internal static class ColorGlyphRenderer
 		}
 
 		// The strike image scaled to the em, its top left corner at the bearings.
-		float sx = pixelsPerEm / bitmap.Strike.PixelsPerEmX, sy = pixelsPerEm / bitmap.Strike.PixelsPerEmY;
+		float sx = pixelsPerEm / bitmap.PixelsPerEmX, sy = pixelsPerEm / bitmap.PixelsPerEmY;
 		Matrix3x2 imageToDevice = new Matrix3x2(sx, 0, 0, sy, bitmap.BearingX * sx, -bitmap.BearingY * sy) * place;
 		if (!Matrix3x2.Invert(imageToDevice, out Matrix3x2 deviceToImage))
 		{

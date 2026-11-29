@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Memory of the installed fonts, in a process of its own: the font directories are set before the first text, as a
+    host does at startup, so no other test may draw or measure text in this assembly.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Signed with the SDM key: SDM grants this assembly internal access (Properties/AssemblyInfo.cs). -->
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>../../itg-public.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="System.Drawing.Common" Version="$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '\d+\.\d+')).0" ExcludeAssets="compile" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Drawing.Managed.csproj" />
+  </ItemGroup>
+</Project>

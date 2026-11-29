@@ -278,6 +278,97 @@ public class FontRegistryTests : IDisposable
 		}
 	}
 
+	[Fact]
+	public void FallbackLoadsOnlyTheRegisteredFontsThatHaveTheCharacters()
+	{
+		// WinForms-NT on a machine with 566 fonts: every registered family is in every fallback chain, and building a
+		// chain loaded every face of it (each font file read whole and kept), over 600 MB at the first text with a
+		// character outside ASCII. A face is now loaded only when its cmap maps a character the text needs.
+		string[] paths = Enumerable.Range(0, 20).Select(i => this.Write(Unique("Lazy" + i))).ToArray();
+		foreach (string path in paths)
+		{
+			FontRegistry.AddFontFile(path);
+		}
+
+		using (Font font = new("Arial", 14))
+		using (Bitmap bitmap = new(400, 40))
+		using (Graphics g = Graphics.FromImage(bitmap))
+		{
+			// Han, Hebrew and a private-use character: none of them is in the registered (Latin) faces.
+			g.DrawString("abc \u4E16\u754C \u05E9\u05DC\u05D5\u05DD \uE000", font, Brushes.Black, 0, 0);
+			g.MeasureString("\u4E16\u754C \uE000", font);
+		}
+
+		FontFaceInfo[] registered = InstalledFonts.Index.Faces.Where(f => f.Path is not null && paths.Contains(f.Path)).ToArray();
+		Assert.Equal(paths.Length, registered.Length);
+		Assert.All(registered, f => Assert.False(f.Handle.IsLoaded, $"{f.Path} was loaded"));
+
+		// The coverage test reads the cmap alone and is exact for these faces.
+		Assert.All(registered, f => Assert.True(f.MayHaveGlyph('A')));
+		Assert.All(registered, f => Assert.False(f.MayHaveGlyph(0x4E16)));
+		Assert.All(registered, f => Assert.False(f.Handle.IsLoaded));
+	}
+
+	[Fact]
+	public void FamilyNamesDoNotLoadTheFontFiles()
+	{
+		// WinForms-NT with 566 fonts: FontFamily.Name (the name in the current UI language) loaded every font file whole
+		// to read its name table, 560 MB for a font list. The names come from the index now.
+		string[] paths = Enumerable.Range(0, 10).Select(i => this.Write(Unique("Names" + i))).ToArray();
+		FontFamily[] families = paths.SelectMany(FontRegistry.AddFontFile).ToArray();
+		CultureInfo saved = CultureInfo.CurrentUICulture;
+		try
+		{
+			foreach (string culture in new[] { "en-US", "ja-JP", "de-DE" })
+			{
+				CultureInfo.CurrentUICulture = new CultureInfo(culture);
+				foreach (FontFamily family in families)
+				{
+					Assert.StartsWith("SDM Test Names", family.Name);
+					Assert.Equal(family.Name, family.GetName(0x0411));
+					using Font font = new(family, 9);
+					Assert.Contains(family.Name, font.ToString());
+					Assert.Equal(family.Name, font.Name);
+				}
+			}
+
+			using InstalledFontCollection installed = new();
+			Assert.All(installed.Families, f => Assert.False(string.IsNullOrEmpty(f.Name)));
+		}
+		finally
+		{
+			CultureInfo.CurrentUICulture = saved;
+		}
+
+		FontFaceInfo[] registered = InstalledFonts.Index.Faces.Where(f => f.Path is not null && paths.Contains(f.Path)).ToArray();
+		Assert.Equal(paths.Length, registered.Length);
+		Assert.All(registered, f => Assert.False(f.Handle.IsLoaded, $"{f.Path} was loaded"));
+	}
+
+	[Fact]
+	public void LazyFallbackChainStillFindsTheFirstFaceWithTheCharacter()
+	{
+		using Font font = new("Arial", 14);
+		Engine.Text.Layout.LayoutFace primary = font.FontFamily.GetLayoutFace(FontStyle.Regular);
+		var chain = Assert.IsType<Engine.Text.Layout.FallbackChain>(FontFallbackSource.Get(FontStyle.Regular).GetFallbackChain("\u4E16", primary));
+
+		// The first candidate that may have U+4E16, loaded, has it; every candidate before it certainly does not.
+		int first = Enumerable.Range(0, chain.CandidateCount).FirstOrDefault(k => chain.MayHave(k, 0x4E16) && chain.Load(k)?.GetGlyph(0x4E16) > 0, -1);
+		if (first < 0)
+		{
+			return; // no installed font has Han characters
+		}
+
+		for (int k = 0; k < first; k++)
+		{
+			Assert.True(!chain.MayHave(k, 0x4E16) || chain.Load(k) is not { } face || face.GetGlyph(0x4E16) == 0);
+		}
+
+		// The list view is the distinct loadable faces, as before.
+		Assert.Equal(chain.Count, chain.Distinct().Count());
+		Assert.DoesNotContain(chain, f => f.Face == primary.Face);
+	}
+
 	private static string Unique(string kind) => "SDM Test " + kind + " " + Guid.NewGuid().ToString("N").Substring(0, 8);
 
 	private static Bitmap Draw(Font font)

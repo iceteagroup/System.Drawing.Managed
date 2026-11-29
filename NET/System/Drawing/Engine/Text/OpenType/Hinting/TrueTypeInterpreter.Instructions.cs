@@ -34,7 +34,7 @@ internal sealed partial class TrueTypeInterpreter
 				throw Fail("Instruction budget exceeded.");
 			}
 
-			byte op = this.code[pc];
+			byte op = this.Code[pc];
 			int next = pc + 1;
 			switch (op)
 			{
@@ -766,13 +766,13 @@ internal sealed partial class TrueTypeInterpreter
 	private int PushData(int pc, int end)
 	{
 		int length = this.InstructionLength(pc, end);
-		byte op = this.code[pc];
+		byte op = this.Code[pc];
 		int at;
 		int count;
 		bool words;
 		if (op == 0x40 || op == 0x41)
 		{
-			count = this.code[pc + 1];
+			count = this.Code[pc + 1];
 			at = pc + 2;
 			words = op == 0x41;
 		}
@@ -790,7 +790,7 @@ internal sealed partial class TrueTypeInterpreter
 
 		for (int i = 0; i < count; i++)
 		{
-			this.stack[this.sp++] = words ? (short)((this.code[at] << 8) | this.code[at + 1]) : this.code[at];
+			this.stack[this.sp++] = words ? (short)((this.Code[at] << 8) | this.Code[at + 1]) : this.Code[at];
 			at += words ? 2 : 1;
 		}
 
@@ -802,7 +802,7 @@ internal sealed partial class TrueTypeInterpreter
 	{
 		while (pc < end)
 		{
-			byte op = this.code[pc];
+			byte op = this.Code[pc];
 			if (op == 0x2D)
 			{
 				return pc;
@@ -832,7 +832,7 @@ internal sealed partial class TrueTypeInterpreter
 				throw Fail("Instruction budget exceeded.");
 			}
 
-			byte op = this.code[pc];
+			byte op = this.Code[pc];
 			if (op == 0x58)
 			{
 				depth++;

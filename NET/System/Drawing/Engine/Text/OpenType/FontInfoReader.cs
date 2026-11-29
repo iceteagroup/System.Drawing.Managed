@@ -17,7 +17,16 @@ internal static class FontInfoReader
 	/// <exception cref="InvalidDataException">The file is not a valid font.</exception>
 	/// <exception cref="NotSupportedException">The font flavour is not supported.</exception>
 	/// <exception cref="IOException">The file cannot be read.</exception>
-	public static IReadOnlyList<FontFaceInfo> ReadFile(string path)
+	public static IReadOnlyList<FontFaceInfo> ReadFile(string path) => ReadFile(path, map: true);
+
+	/// <summary>
+	/// Reads the faces of a font file; <paramref name="map"/> tells whether the file is mapped when a face is loaded
+	/// (installed fonts) or read into memory (fonts an application registers or loads privately).
+	/// </summary>
+	/// <exception cref="InvalidDataException">The file is not a valid font.</exception>
+	/// <exception cref="NotSupportedException">The font flavour is not supported.</exception>
+	/// <exception cref="IOException">The file cannot be read.</exception>
+	public static IReadOnlyList<FontFaceInfo> ReadFile(string path, bool map)
 	{
 #if NET
 		using SafeFileHandle handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
@@ -33,7 +42,7 @@ internal static class FontInfoReader
 		Span<byte> header = stackalloc byte[4];
 		RandomAccess.Read(handle, header, 0);
 		uint tag = BigEndian.U32(header, 0);
-		var fileHandle = new FontFileHandle(path);
+		var fileHandle = new FontFileHandle(path, map);
 		if (tag is WoffDecoder.Signature or Woff2Decoder.Signature)
 		{
 			return FromFontFile(fileHandle, fileHandle.Load());
@@ -50,6 +59,68 @@ internal static class FontInfoReader
 		return result;
 	}
 
+	/// <summary>
+	/// Reads only the <c>cmap</c> table of a face of a font file, for coverage tests without loading the whole file
+	/// (<see cref="FontFaceInfo.MayHaveGlyph"/>). Returns <see langword="null"/> for WOFF/WOFF2 files (compressed: the
+	/// table cannot be read alone) and for faces without a cmap.
+	/// </summary>
+	/// <param name="path">The font file.</param>
+	/// <param name="faceIndex">The face in the file (collections).</param>
+	/// <returns>The parsed cmap, or <see langword="null"/>.</returns>
+	/// <exception cref="InvalidDataException">The file is not a valid font.</exception>
+	/// <exception cref="IOException">The file cannot be read.</exception>
+	public static CmapTable? ReadCmap(string path, int faceIndex)
+	{
+#if NET
+		using SafeFileHandle handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
+#else
+		using SafeFileHandle handle = RandomAccess.OpenRead(path);
+#endif
+		long length = RandomAccess.GetLength(handle);
+		if (length > FontLimits.MaxFontFileSize || length < 12)
+		{
+			throw new InvalidDataException("Not a font file.");
+		}
+
+		var reader = new RangeReader(handle, length);
+		uint tag = BigEndian.U32(reader.Read(0, 4), 0);
+		if (tag is WoffDecoder.Signature or Woff2Decoder.Signature)
+		{
+			return null;
+		}
+
+		int[] offsets = ReadFaceOffsets(reader);
+		if ((uint)faceIndex >= (uint)offsets.Length)
+		{
+			return null;
+		}
+
+		int offset = offsets[faceIndex];
+		int numTables = BigEndian.U16(reader.Read(offset, 12), 4);
+		if (numTables == 0 || numTables > FontLimits.MaxTables)
+		{
+			throw new InvalidDataException("Invalid number of tables.");
+		}
+
+		byte[] directory = reader.Read(offset + 12, numTables * 16);
+		for (int i = 0; i < numTables; i++)
+		{
+			if (BigEndian.U32(directory, 16 * i) == Tags.Cmap)
+			{
+				uint o = BigEndian.U32(directory, (16 * i) + 8);
+				uint l = BigEndian.U32(directory, (16 * i) + 12);
+				if ((long)o + l > length || l > int.MaxValue)
+				{
+					throw new InvalidDataException("The cmap table is outside the file.");
+				}
+
+				return CmapTable.Parse(reader.Read(o, (int)l));
+			}
+		}
+
+		return null;
+	}
+
 	/// <summary>Reads the faces of font data in memory (sfnt, collection, WOFF or WOFF2). The array is copied.</summary>
 	/// <exception cref="InvalidDataException">The data is not a valid font.</exception>
 	/// <exception cref="NotSupportedException">The font flavour is not supported.</exception>
@@ -62,7 +133,7 @@ internal static class FontInfoReader
 	private static IReadOnlyList<FontFaceInfo> FromFontFile(FontFileHandle handle, FontFile file)
 	{
 		var result = new List<FontFaceInfo>(file.FaceCount);
-		int[] offsets = FontFile.ReadFaceOffsets(file.Data, out _);
+		int[] offsets = FontFile.ReadFaceOffsets(file.Data.Span, out _);
 		var reader = new RangeReader(file.Data);
 		for (int i = 0; i < offsets.Length; i++)
 		{
@@ -152,7 +223,21 @@ internal static class FontInfoReader
 		}
 
 		NameTable names = Table(Tags.Name) is { } nameData ? NameTable.Parse(nameData) : NameTable.Parse([0, 0, 0, 0, 0, 6]);
-		bool fixedPitch = Table(Tags.Post, 32) is { Length: >= 16 } post && BigEndian.U32(post, 12) != 0;
+		byte[]? postData = Table(Tags.Post, 32);
+		bool fixedPitch = postData is { Length: >= 16 } && BigEndian.U32(postData, 12) != 0;
+
+		// The metrics of the default instance (FontFamily.GetEmHeight, Font.Height...), from the tables the loaded face
+		// takes them from: reading them on every family of a font list loaded every face.
+		GdiFontMetrics? metrics = null;
+		try
+		{
+			PostTable? post = postData is { Length: >= 32 } ? PostTable.Parse(postData) : null;
+			metrics = GdiFontMetrics.Compute(head.UnitsPerEm, HorizontalHeaderTable.Parse(Table(Tags.Hhea, 36)), os2, post);
+		}
+		catch (InvalidDataException)
+		{
+			// Computed from the loaded face, which fails the same way.
+		}
 
 		bool symbol = false;
 		if (Table(Tags.Cmap, 4 + (8 * 64)) is { Length: >= 4 } cmap)
@@ -217,6 +302,7 @@ internal static class FontInfoReader
 			IsVariable = tables.ContainsKey(Tags.Fvar),
 			Panose = os2?.Panose ?? new byte[10],
 			IsFixedPitch = fixedPitch || (os2 is not null && os2.Panose[0] == 2 && os2.Panose[3] == 9),
+			Metrics = metrics,
 		};
 
 		// A TrueType variable font is listed by its named instances, as GDI lists it (see NamedInstances).
@@ -336,6 +422,9 @@ internal static class FontInfoReader
 				Panose = face.Panose,
 				IsFixedPitch = face.IsFixedPitch,
 				Coordinates = isDefault ? null : instance.Coordinates,
+
+				// MVAR may vary the metrics of an instance: those come from the loaded face.
+				Metrics = isDefault ? face.Metrics : null,
 			});
 		}
 
@@ -350,7 +439,7 @@ internal static class FontInfoReader
 	private sealed class RangeReader
 	{
 		private readonly SafeFileHandle? handle;
-		private readonly byte[]? data;
+		private readonly FontData? data;
 
 		public RangeReader(SafeFileHandle handle, long length)
 		{
@@ -358,7 +447,7 @@ internal static class FontInfoReader
 			this.Length = length;
 		}
 
-		public RangeReader(byte[] data)
+		public RangeReader(FontData data)
 		{
 			this.data = data;
 			this.Length = data.Length;
@@ -376,7 +465,7 @@ internal static class FontInfoReader
 			var buffer = new byte[length];
 			if (this.data is not null)
 			{
-				Array.Copy(this.data, offset, buffer, 0, length);
+				this.data.Slice((int)offset, length).CopyTo(buffer);
 			}
 			else
 			{

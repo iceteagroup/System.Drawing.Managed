@@ -17,7 +17,7 @@ internal sealed class OpenTypeFace
 	[ThreadStatic]
 	private static GlyphOutlineBuilder? threadBuilder;
 
-	private readonly byte[] file;
+	private readonly FontData file;
 	private readonly TableRecord hmtx;
 	private readonly TableRecord vmtx;
 	private readonly int numberOfHMetrics;
@@ -48,6 +48,9 @@ internal sealed class OpenTypeFace
 	private bool bitmapsLoaded;
 	private ColorLayerTable? colorLayers;
 	private bool colorLayersLoaded;
+	private PaintedGlyphs? painted;
+	private System.Collections.Concurrent.ConcurrentDictionary<FontPaletteSelection, ColorLayerTable?>? paletteLayers;
+	private bool paintedLoaded;
 
 	/// <summary>Initializes a new instance of the <see cref="OpenTypeFace"/> class.</summary>
 	/// <remarks>Parses the face whose table directory starts at <paramref name="directoryOffset"/>.</remarks>
@@ -57,6 +60,18 @@ internal sealed class OpenTypeFace
 	/// <exception cref="InvalidDataException">The font is malformed or misses a required table.</exception>
 	/// <exception cref="NotSupportedException">The font flavour is not supported.</exception>
 	public OpenTypeFace(byte[] file, int directoryOffset = 0, int faceIndex = 0)
+		: this(FontData.FromArray(file), directoryOffset, faceIndex, null)
+	{
+	}
+
+	/// <summary>Initializes a new instance of the <see cref="OpenTypeFace"/> class.</summary>
+	/// <remarks>Parses the face whose table directory starts at <paramref name="directoryOffset"/>.</remarks>
+	/// <param name="file">The whole sfnt or collection file (an array or a read-only mapping).</param>
+	/// <param name="directoryOffset">The offset of the table directory.</param>
+	/// <param name="faceIndex">The index of the face in its collection (0 for single fonts).</param>
+	/// <exception cref="InvalidDataException">The font is malformed or misses a required table.</exception>
+	/// <exception cref="NotSupportedException">The font flavour is not supported.</exception>
+	public OpenTypeFace(FontData file, int directoryOffset, int faceIndex)
 		: this(file, directoryOffset, faceIndex, null)
 	{
 	}
@@ -66,13 +81,15 @@ internal sealed class OpenTypeFace
 	/// <paramref name="design"/> (one per fvar axis) of a TrueType variable font: its outlines (gvar), advances (HVAR,
 	/// else the phantom points) and font metrics (MVAR) vary; null for the default instance.
 	/// </summary>
-	public OpenTypeFace(byte[] file, int directoryOffset, int faceIndex, float[]? design)
+	public OpenTypeFace(FontData file, int directoryOffset, int faceIndex, float[]? design)
 	{
 		Arguments.ThrowIfNull(file);
 		this.file = file;
 		this.FaceIndex = faceIndex;
 		this.Id = Interlocked.Increment(ref nextId);
-		this.Directory = SfntDirectory.Read(file, directoryOffset);
+		this.Directory = SfntDirectory.Read(file.Span, directoryOffset);
+		this.DirectoryOffset = directoryOffset;
+		this.Design = design;
 
 		this.Head = HeadTable.Parse(this.RequireTable(Tags.Head));
 		this.Maxp = MaxpTable.Parse(this.RequireTable(Tags.Maxp));
@@ -161,6 +178,12 @@ internal sealed class OpenTypeFace
 
 	/// <summary>Gets the table directory.</summary>
 	public SfntDirectory Directory { get; }
+
+	/// <summary>Gets the offset of the table directory in <see cref="File"/>.</summary>
+	internal int DirectoryOffset { get; }
+
+	/// <summary>Gets the design coordinates the face was created with (one per fvar axis), or null for the default.</summary>
+	internal float[]? Design { get; }
 
 	/// <summary>Gets the <c>head</c> table.</summary>
 	public HeadTable Head { get; }
@@ -255,7 +278,7 @@ internal sealed class OpenTypeFace
 
 			try
 			{
-				this.cff = CffTable.Parse(this.GetTable(cff2 ? Tags.Cff2 : Tags.Cff), cff2, this.UnitsPerEm);
+				this.cff = CffTable.Parse(this.GetTableMemory(cff2 ? Tags.Cff2 : Tags.Cff), cff2, this.UnitsPerEm);
 			}
 			catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
 			{
@@ -374,9 +397,9 @@ internal sealed class OpenTypeFace
 		{
 			if (!Volatile.Read(ref this.colorLayersLoaded))
 			{
-				ReadOnlySpan<byte> cpal = this.Directory.TryGet(Tags.Cpal, out TableRecord p) ? new ReadOnlySpan<byte>(this.file, p.Offset, p.Length) : default;
+				ReadOnlySpan<byte> cpal = this.Directory.TryGet(Tags.Cpal, out TableRecord p) ? this.file.Slice(p.Offset, p.Length) : default;
 				this.colorLayers = this.Directory.TryGet(Tags.Colr, out TableRecord c)
-					? ColorLayerTable.Create(new ReadOnlySpan<byte>(this.file, c.Offset, c.Length), cpal, this.GlyphCount)
+					? ColorLayerTable.Create(this.file.Slice(c.Offset, c.Length), cpal, this.GlyphCount)
 					: null;
 				Volatile.Write(ref this.colorLayersLoaded, true);
 			}
@@ -385,8 +408,29 @@ internal sealed class OpenTypeFace
 		}
 	}
 
+	/// <summary>
+	/// Gets the color glyphs drawn from <c>COLR</c> version 1 paint graphs or <c>SVG</c> documents, or null when the face
+	/// has neither (malformed tables are ignored).
+	/// </summary>
+	public PaintedGlyphs? Painted
+	{
+		get
+		{
+			if (!Volatile.Read(ref this.paintedLoaded))
+			{
+				ReadOnlySpan<byte> cpal = this.Directory.TryGet(Tags.Cpal, out TableRecord p) ? this.file.Slice(p.Offset, p.Length) : default;
+				ReadOnlyMemory<byte> colr = this.Directory.TryGet(Tags.Colr, out TableRecord c) ? this.file.Memory.Slice(c.Offset, c.Length) : default;
+				ReadOnlyMemory<byte> svg = this.Directory.TryGet(Tags.SvgTable, out TableRecord s) ? this.file.Memory.Slice(s.Offset, s.Length) : default;
+				this.painted = colr.IsEmpty && svg.IsEmpty ? null : PaintedGlyphs.Create(this, colr, cpal, svg);
+				Volatile.Write(ref this.paintedLoaded, true);
+			}
+
+			return this.painted;
+		}
+	}
+
 	/// <summary>Gets the whole font file (read only; the tables and programs are offsets into it).</summary>
-	internal byte[] File => this.file;
+	internal FontData File => this.file;
 
 	/// <summary>Gets the glyph variations of the instance (<see cref="Variation"/>), or null.</summary>
 	internal GvarTable? Gvar => this.gvar;
@@ -422,9 +466,13 @@ internal sealed class OpenTypeFace
 	/// <summary>Gets a value indicating whether the face is a symbol font (Windows Symbol cmap).</summary>
 	public bool IsSymbol => this.Cmap.IsSymbol;
 
+	/// <summary>Gets the bytes of a table as memory (kept by parsers without copying), or empty memory.</summary>
+	public ReadOnlyMemory<byte> GetTableMemory(uint tag)
+		=> this.Directory.TryGet(tag, out TableRecord r) ? this.file.Memory.Slice(r.Offset, r.Length) : default;
+
 	/// <summary>Gets the raw bytes of a table, or an empty span.</summary>
 	public ReadOnlySpan<byte> GetTable(uint tag)
-		=> this.Directory.TryGet(tag, out TableRecord r) ? new ReadOnlySpan<byte>(this.file, r.Offset, r.Length) : default;
+		=> this.Directory.TryGet(tag, out TableRecord r) ? this.file.Slice(r.Offset, r.Length) : default;
 
 	/// <summary>Maps a Unicode code point to a glyph index (0 for missing glyphs).</summary>
 	public int GetGlyphIndex(int codePoint)
@@ -481,6 +529,23 @@ internal sealed class OpenTypeFace
 	/// <summary>Returns the top side bearing of <paramref name="glyph"/> (vmtx), or 0.</summary>
 	public int GetTopSideBearing(int glyph)
 		=> this.numberOfVMetrics > 0 ? this.GetLongMetric(this.vmtx, this.numberOfVMetrics, glyph, advance: false) : 0;
+
+	/// <summary>
+	/// Returns the layered color glyphs (<c>COLR</c> version 0) with the colors of a palette selection (CSS
+	/// <c>font-palette</c>): <see cref="ColorLayers"/> for the default.
+	/// </summary>
+	/// <param name="palette">The palette selection, or null for the default.</param>
+	/// <returns>The layered glyphs, or null.</returns>
+	public ColorLayerTable? GetColorLayers(FontPaletteSelection? palette)
+	{
+		if (palette?.Resolve(this) is not { } colors || this.ColorLayers is null)
+		{
+			return this.ColorLayers;
+		}
+
+		var tables = this.paletteLayers ??= new System.Collections.Concurrent.ConcurrentDictionary<FontPaletteSelection, ColorLayerTable?>();
+		return tables.GetOrAdd(palette, _ => this.Directory.TryGet(Tags.Colr, out TableRecord c) ? ColorLayerTable.CreateWithPalette(this.file.Slice(c.Offset, c.Length), colors, this.GlyphCount) : null);
+	}
 
 	/// <summary>
 	/// Returns the outline of <paramref name="glyph"/> in font units (y up), or <see cref="GlyphOutline.Empty"/> for
@@ -624,7 +689,7 @@ internal sealed class OpenTypeFace
 			return 0;
 		}
 
-		ReadOnlySpan<byte> d = this.file;
+		ReadOnlySpan<byte> d = this.file.Span;
 		if (glyph < longCount)
 		{
 			int at = table.Offset + (4 * glyph);
@@ -647,7 +712,7 @@ internal sealed class OpenTypeFace
 			throw BigEndian.Invalid($"The font has no '{Tags.ToString(tag)}' table.");
 		}
 
-		return new ReadOnlySpan<byte>(this.file, r.Offset, r.Length);
+		return this.file.Slice(r.Offset, r.Length);
 	}
 
 	// Tables GDI needs only partially: a malformed one is ignored rather than rejecting the font.
@@ -666,7 +731,7 @@ internal sealed class OpenTypeFace
 
 		try
 		{
-			return parse(new ReadOnlySpan<byte>(this.file, r.Offset, r.Length));
+			return parse(this.file.Slice(r.Offset, r.Length));
 		}
 		catch (InvalidDataException)
 		{

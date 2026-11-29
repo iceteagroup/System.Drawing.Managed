@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:P1;src:url(../fonts/palette-r.ttf)}
+@font-face{font-family:P0;src:url(../fonts/palette0-r.ttf)}
+@font-palette-values --p2 { font-family: P1, P0; base-palette: 2; }
+@font-palette-values --p1o { font-family: P1, P0; base-palette: 1; override-colors: 0 #00ffff; }
+body{margin:0;background:#fff} span{position:absolute;font-size:64px;line-height:1;white-space:pre;color:#000}
+</style></head><body><script>
+const pals=['normal','light','dark','--p2','--p1o'];
+const cells=[['P1',''],['P1',''],['P0','']];
+pals.forEach((p,r)=>cells.forEach(([f,t],c)=>{const s=document.createElement('span');s.textContent=t;s.style.fontFamily=f;s.style.fontPalette=p;s.style.left=(c*96+16)+'px';s.style.top=(r*96+16)+'px';document.body.appendChild(s);}));
+</script></body></html>

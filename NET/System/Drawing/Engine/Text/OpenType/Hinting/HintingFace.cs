@@ -68,7 +68,7 @@ internal sealed class HintingFace
 	public OpenTypeFace Face { get; }
 
 	/// <summary>Gets the font file the programs live in.</summary>
-	public byte[] File { get; }
+	public FontData File { get; }
 
 	/// <summary>Gets the units per em.</summary>
 	public int UnitsPerEm { get; }

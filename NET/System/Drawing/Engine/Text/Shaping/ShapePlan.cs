@@ -20,7 +20,7 @@ internal sealed class ShapePlan
 	/// <summary>The most probe results a plan keeps (bounded by the glyph pairs of a font).</summary>
 	private const int MaxProbes = 8192;
 
-	private static readonly ConditionalWeakTable<OpenTypeFace, Dictionary<long, ShapePlan>> Cache = new();
+	private static readonly ConditionalWeakTable<OpenTypeFace, Dictionary<(long Key, int Features), ShapePlan>> Cache = new();
 
 	private readonly uint[] featureTags;
 	private readonly uint[] featureMasks;
@@ -106,13 +106,15 @@ internal sealed class ShapePlan
 	/// Whether the default shaper also applies the features browsers turn on by default for horizontal text: the
 	/// standard and contextual ligatures (<c>liga</c>, <c>clig</c>, <c>calt</c>, <c>rclt</c>).
 	/// </param>
+	/// <param name="features">The features the text turns on or off (CSS <c>font-feature-settings</c>), or null.</param>
 	/// <returns>The plan.</returns>
-	public static ShapePlan Get(OpenTypeFace face, long key, ComplexShaper shaper, UnicodeScript script, bool kerning, uint[]? scriptTags, bool browserFeatures = false)
+	public static ShapePlan Get(OpenTypeFace face, long key, ComplexShaper shaper, UnicodeScript script, bool kerning, uint[]? scriptTags, bool browserFeatures = false, FontFeatureSettings? features = null)
 	{
-		Dictionary<long, ShapePlan> plans = Cache.GetValue(face, static _ => new Dictionary<long, ShapePlan>());
+		Dictionary<(long Key, int Features), ShapePlan> plans = Cache.GetValue(face, static _ => new Dictionary<(long Key, int Features), ShapePlan>());
+		var cacheKey = (key, features?.Id ?? 0);
 		lock (plans)
 		{
-			if (plans.TryGetValue(key, out ShapePlan? plan))
+			if (plans.TryGetValue(cacheKey, out ShapePlan? plan))
 			{
 				return plan;
 			}
@@ -139,12 +141,33 @@ internal sealed class ShapePlan
 			gpos = [.. gpos, new FeatureRequest(FeatureTags.Curs, 0), new FeatureRequest(FeatureTags.Dist, 0)];
 		}
 
+		if (features is not null)
+		{
+			// The features the text turns on join the stage of the ligatures (or the last stage); those it turns off are
+			// left out.
+			int Stage(IReadOnlyList<FeatureRequest> list)
+			{
+				foreach (FeatureRequest f in list)
+				{
+					if (f.Tag == FeatureTags.Liga)
+					{
+						return f.Stage;
+					}
+				}
+
+				return list.Count == 0 ? 0 : list.Max(f => f.Stage);
+			}
+
+			gsub = features.Apply(gsub, Stage(gsub));
+			gpos = features.Apply(gpos, Stage(gpos));
+		}
+
 		var created = new ShapePlan(face, shaper.Kind, tags, gsub, gpos);
 		lock (plans)
 		{
-			// The keys of a face are few (bounded by the scripts, shapers and options).
-			plans.TryAdd(key, created);
-			return plans[key];
+			// The keys of a face are few (bounded by the scripts, shapers, options and the feature settings in use).
+			plans.TryAdd(cacheKey, created);
+			return plans[cacheKey];
 		}
 	}
 

@@ -20,7 +20,7 @@ internal sealed class PrivateFontStore : FontCollectionIndex
 			throw new FileNotFoundException("The font file was not found.", path);
 		}
 
-		IReadOnlyList<FontFaceInfo> faces = FontInfoReader.ReadFile(full);
+		IReadOnlyList<FontFaceInfo> faces = FontInfoReader.ReadFile(full, map: false);
 		this.Add(faces);
 		return faces;
 	}

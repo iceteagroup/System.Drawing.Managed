@@ -147,14 +147,16 @@ The System.Drawing.Common APIs WinForms needs, on every target (the .NET 9 ones 
 
 `Graphics.CopyFromScreen` (all four overloads) copies a block of the desktop into the target bitmap at the destination,
 in device pixels (the world transformation, page unit and clip do not apply; the part outside the bitmap is dropped,
-and an empty block copies nothing).
+and an empty block copies nothing). It works on every platform:
 
 | Platform | How | Source coordinates | `CopyPixelOperation` |
 |---|---|---|---|
 | Windows | GDI `BitBlt` through `GetHdc` and System.Drawing.Common (unchanged) | pixels of the virtual screen; monitors left of or above the primary one are negative | all |
 | Linux, FreeBSD (X11) | `XGetImage` of the root window, libX11.so.6 loaded at run time | physical pixels of the root window, which spans all monitors from (0, 0); never negative | `SourceCopy` |
+| Linux, FreeBSD (Wayland) | the Screenshot portal of xdg-desktop-portal (`org.freedesktop.portal.Screenshot`) over D-Bus, through GLib's GIO (libgio-2.0.so.0) loaded at run time | pixels of the portal's screenshot of the whole desktop, from its upper-left corner; never negative | `SourceCopy` |
 | macOS 14 and later | ScreenCaptureKit (`SCScreenshotManager`) | points of the global display space (`CGDisplayBounds`): (0, 0) is the upper-left corner of the main display, other displays may be negative | `SourceCopy` |
 | macOS 12, 13 | `CGWindowListCreateImage` | as above | `SourceCopy` |
+| Android, iOS, browsers | the host's `ScreenCaptureProvider` (WinForms-NT supplies its windows) | the provider's | `SourceCopy` |
 
 - **Retina.** On macOS one point becomes one pixel: a display with a backing scale factor of 2 is captured at its
   physical resolution (2 x 2 pixels per point) and filtered down, so a 100 x 100 block is 100 x 100 points of the
@@ -163,17 +165,42 @@ and an empty block copies nothing).
 - **Permissions.** macOS needs the Screen Recording permission (System Settings > Privacy & Security > Screen & System
   Audio Recording) for the application, or for the terminal or IDE that started it. Without it the first call shows
   the system prompt and every call throws `UnauthorizedAccessException` until the permission is granted and the
-  application restarted.
-- **Unavailable capture** throws `PlatformNotSupportedException` with the reason: a Wayland session (`WAYLAND_DISPLAY`
-  set, or `XDG_SESSION_TYPE=wayland`) even with XWayland, which shows only the X11 windows and not the desktop; no
-  `DISPLAY` (console, SSH, services, containers); an X server that refuses the connection or a missing libX11; a macOS
-  process without access to the window server; Android, iOS and browsers.
-- **Outside Windows** only `SourceCopy` is supported: the other operations combine the screen with the destination or
-  with the brush of a GDI device context and throw `NotSupportedException` (before the session is looked at), as does
-  a `Graphics` that does not draw on a `Bitmap`. Values that are not `CopyPixelOperation` members throw
-  `InvalidEnumArgumentException` everywhere, as with System.Drawing.Common. The copied pixels are opaque and converted
-  to the pixel format of the bitmap; the cursor is not captured; what no monitor covers is black (as `BitBlt` gives
-  for the parts of the virtual screen between monitors of different sizes).
+  application restarted. On Wayland the desktop may ask the user once (GNOME remembers the answer); a denied request
+  throws `UnauthorizedAccessException`.
+- **Wayland.** A session is Wayland when `WAYLAND_DISPLAY` is set or `XDG_SESSION_TYPE=wayland`; XWayland's `DISPLAY`
+  is not used, as it shows only the X11 windows. Wayland gives no client the pixels of the desktop: the portal asks the
+  compositor (GNOME, KDE, wlroots desktops such as Sway) for a screenshot of the whole desktop, which SDM reads, crops and
+  deletes. Each call is a full screenshot: about 65 ms on a headless Sway, more on large desktops. Tested against the
+  real xdg-desktop-portal on Sway and against a mock portal on a private bus (`WaylandPortalTests`).
+- **Android, iOS, browsers.** These systems give applications no access to the screen (Android only through
+  `MediaProjection` with a consent dialog, iOS and browsers only for the application's own content). A host that
+  draws the application's windows sets `ScreenCaptureProvider.Current`, and `CopyFromScreen` copies what the provider
+  returns:
+
+  ```csharp
+  sealed class WindowsCapture : ScreenCaptureProvider
+  {
+      public override void Capture(Rectangle source, Span<int> pixels)
+      {
+          // Fill pixels (source.Width per row, ARGB, opaque black on entry) from the windows under source.
+      }
+  }
+
+  ScreenCaptureProvider.Current = new WindowsCapture();
+  ```
+
+  A provider replaces the platform's capture everywhere, Windows included (tests, kiosks, remote sessions); without
+  one, Android, iOS and browsers throw `PlatformNotSupportedException`.
+- **Unavailable capture** throws `PlatformNotSupportedException` with the reason: no `DISPLAY` and no Wayland session
+  (console, SSH, services, containers); an X server that refuses the connection or a missing libX11; a Wayland session
+  without xdg-desktop-portal, its Screenshot portal, the D-Bus session bus or GIO; a macOS process without access to
+  the window server; a platform without capture and no provider.
+- **Outside Windows** (and with a provider) only `SourceCopy` is supported: the other operations combine the screen
+  with the destination or with the brush of a GDI device context and throw `NotSupportedException` (before the session
+  is looked at), as does a `Graphics` that does not draw on a `Bitmap`. Values that are not `CopyPixelOperation`
+  members throw `InvalidEnumArgumentException` everywhere, as with System.Drawing.Common. The copied pixels are opaque
+  and converted to the pixel format of the bitmap; the cursor is not captured; what no monitor covers is black (as
+  `BitBlt` gives for the parts of the virtual screen between monitors of different sizes).
 
 ## Using SDM in WinForms and WPF applications
 
@@ -195,7 +222,7 @@ transitively, with no alias on SDM:
   imported namespaces (WPF's `System.Windows.Point`, `Size`, `Rect`, `System.Windows.Media.Color`):
   `<SystemDrawingManagedGlobalUsings>false</SystemDrawingManagedGlobalUsings>` leaves them out.
 - Aliases set by the project are kept: a reference with `Aliases="..."` (including `Aliases="global"`) on its
-  `PackageReference` or `Reference` is left as it is. Visual Basic projects are not changed (no extern aliases).
+  `PackageReference` or `Reference` is left as it is. Visual Basic has no extern aliases: see "Visual Basic" below.
 
 The System.Drawing.Common types stay reachable through the alias:
 
@@ -268,6 +295,28 @@ A framework's own workaround for the ambiguity (an `sdm` alias on the package, o
 System.Drawing.Common's compile references) is no longer needed; such a target still works next to the package targets,
 which then find nothing left to alias. `tests/System.Drawing.Package.Tests/build.sh` packs the package and builds
 these scenarios against it.
+
+### Visual Basic
+
+Visual Basic has no extern aliases: two references that define `System.Drawing.Bitmap` cannot be told apart in VB
+(error BC30560, "'Bitmap' is ambiguous in the namespace 'System.Drawing'"). Instead, in VB projects on .NET the package
+targets remove System.Drawing.Common and the `System.Drawing.dll` facade from the compile references, when nothing the
+project compiles against needs them (their runtime assemblies stay, for SDM's conversions):
+
+| VB project | With SDM |
+|---|---|
+| .NET 8 or later: console, service, ASP.NET, class library | Works: `System.Drawing` is SDM, also when System.Drawing.Common is referenced (directly or through another package). |
+| [WinForms-NT](https://winforms-nt.org) (its SDK or a package reference) | Works: its API (`PaintEventArgs.Graphics`, `Control.Font`) is typed with SDM. |
+| Windows Forms or WPF on the Windows Desktop framework | Ambiguous: their API is typed with System.Drawing.Common, which must stay. The build says so. |
+| .NET Framework (`System.Drawing.dll` is always referenced, and holds the structs) | Ambiguous. |
+
+In those projects the VB code cannot use System.Drawing.Common's types (which it could not name anyway);
+`SystemDrawingManagedReplacesSystemDrawing=false` keeps the references, as for C#.
+
+For Microsoft's Windows Forms or WPF, put the code that draws with SDM in a C# class library that references the
+package with `PrivateAssets="all"` (so SDM is not a compile reference of the VB project) and exposes its results as its
+own types or as `Stream`, `byte[]` or System.Drawing.Common images (through the implicit casts). Or move the
+application to WinForms-NT, where VB uses SDM directly.
 
 ## Blur, drop shadows and opacity masks
 
@@ -543,6 +592,33 @@ faces are added to the installed fonts and stand in for Arial, the generic sans-
 match Arial; the glyph shapes and some kerning pairs differ slightly. "Arial Narrow" and light weights use the regular
 face. Where Arial is installed (Windows) nothing changes. SDM does not ship Arial.
 
+### Installed fonts: startup and memory
+
+Hosts with hundreds of fonts and one process per user (WinForms-NT, Wisej) pay for fonts once per host, not per
+process:
+
+- **The font index is kept on disk.** A process indexes the installed fonts from their naming and metrics tables (no
+  glyph data) and keeps the index in a cache file shared by the processes of the user:
+  `$XDG_CACHE_HOME/systemdrawing-nt` (else `~/.cache/systemdrawing-nt`) on Linux, `~/Library/Caches/SystemDrawing-NT` on
+  macOS, `%LOCALAPPDATA%\SystemDrawing-NT` on Windows (none on Android and iOS). The next processes read only the font
+  files added or changed since (by size and modification time). There is one cache per set of font directories; a cache
+  written by another build of SDM or damaged is rebuilt, the caches not written for 30 days are deleted, and a cache
+  directory that cannot be written (a read-only home) is not used. The AppContext switch
+  `System.Drawing.Managed.DisableFontIndexCache` (`true`) turns the cache off. Font files the cache does not have are
+  read on up to four threads when there are 32 or more; `System.Drawing.Managed.DisableParallelFontScan` (`true`) reads
+  them on one thread.
+- **Names and metrics come from the index.** `FontFamily.Families`, `InstalledFontCollection`, `FontFamily.Name`,
+  `GetName`, `GetEmHeight`, `GetCellAscent`, `GetLineSpacing` and `Font.Height` load no font file: a font list or a
+  font dialog over every family costs no more than the index.
+- **A font file is loaded when it draws.** The fallback for characters the font lacks reads a candidate's character
+  map alone and loads the face only when it has the character. On Linux it tries the Latin and symbol fonts (Noto Sans,
+  DejaVu Sans, Noto Sans Symbols, FreeSans) before the CJK collections and Unifont, so arrows and check marks do not load
+  a 20 MB CJK collection.
+- **Installed font files are memory-mapped**, read-only: they cost no private memory, their pages are shared by every
+  process that uses the same font and read from disk only where the font is used. Fonts an application registers
+  (`FontRegistry`) or loads into a `PrivateFontCollection` are read into memory instead, as a mapping keeps the file
+  open (on Windows it could not be replaced or deleted).
+
 ## Text rendering
 
 Text follows GDI+ by default, including its grid-fitting `TextRenderingHint`s (`SystemDefault`,
@@ -571,14 +647,25 @@ g.ScaleTransform(zoom, zoom);       // lay out at 100%, zoom as a vector transfo
 
 ### Color glyphs (emoji)
 
-`DrawString` draws color glyphs in color, in both layout modes:
+`DrawString` draws color glyphs in color, in both layout modes (GDI+ draws none of these in color: it fills the glyph's
+outline with the brush; browsers and DirectWrite draw the colors, as SDM does):
 
-- **Layered glyphs** (`COLR` version 0 with the first `CPAL` palette, as in Segoe UI Emoji): each layer glyph is filled
-  with its palette color, layers with palette index 0xFFFF with the brush. GDI+ draws such glyphs with the base glyph's
-  own outline in the brush; browsers draw the layers, as SDM does. The `COLR` version 1 paint graphs (gradients,
-  transforms) are not read: such glyphs keep their own outline.
-- **Color bitmaps** (`CBDT`/`CBLC`, as in Noto Color Emoji, and `sbix`, as in Apple Color Emoji): the PNG image of the
-  strike nearest the size, scaled to the em and placed by its bearings, in its own colors.
+- **Paint graphs** (`COLR` version 1, as in current Noto Color Emoji): solid fills, linear, radial and sweep gradients
+  with their extend modes, glyph clips, clip boxes, transforms, the 28 composite and blend modes, and the variable
+  paints of variable color fonts. Gradient stops are interpolated as Chromium does it; a test font with one glyph per
+  feature matches Chromium's rendering to under one level per channel on average.
+- **SVG glyphs** (OpenType `SVG` table, as in Twemoji and EmojiOne), drawn with SDM's SVG renderer: the glyph's element
+  of its document (plain or gzip-compressed), with what it refers to. A large document (some emoji fonts have one of several
+  megabytes for all their glyphs) is not parsed whole: each glyph is read from it with the elements it uses. `currentColor` is the text color.
+- **Layered glyphs** (`COLR` version 0, as in Segoe UI Emoji): each layer glyph is filled with its palette color,
+  layers with palette index 0xFFFF with the brush.
+- **Color bitmaps** (`CBDT`/`CBLC`, as in older Noto Color Emoji, and `sbix`, as in Apple Color Emoji): the PNG image
+  of the strike nearest the size, scaled to the em and placed by its bearings, in its own colors.
+
+A glyph with a paint graph is drawn from it, else from its SVG document, its layers or its bitmap. Colors come from the
+font's first `CPAL` palette; `CssTextOptions.FontPalette` selects another one (below). Paint graphs and SVG glyphs are
+drawn into an image at the size of the text (cached per glyph and size) and placed like color bitmaps: crisp for
+upright text, resampled when rotated. Glyphs that use the text color take the brush's color (black for other brushes).
 
 A solid brush's alpha makes color glyphs translucent; measurement does not change (the `hmtx` advances). Faces with
 color bitmaps and no outlines are not listed as families (GDI+ does not list them either), but font fallback uses them
@@ -641,7 +728,8 @@ meaning.
 
 `Graphics.CssTextOptions` (an SDM extension, `null` by default) sets the element's own CSS properties instead: its
 `WhiteSpace`, `OverflowWrap`, `LineHeight`, `Platform` and `Browser` apply to `MeasureString`, `MeasureCharacterRanges` and
-`DrawString` in `Css` mode, and are ignored in `Gdi` mode. A Wisej-style label, which the browser renders with
+`DrawString` in `Css` mode, and are ignored in `Gdi` mode (see below for the spacing, breaking, justification and font
+properties). A Wisej-style label, which the browser renders with
 `white-space: normal`, measured with its hotkey `StringFormat`:
 
 ```csharp
@@ -694,6 +782,50 @@ Windows; `CssTextOptions.Platform` (default `CssTextOptions.DefaultPlatform`, Ap
 `System.Drawing.Managed.CssTextPlatform` = `Linux`) selects Linux. Chromium on the GitHub `ubuntu-latest` runner
 uses hinted glyphs on whole pixels (whole-pixel widths, taller lines), which is not reproduced; the same Chromium build
 with fontconfig hinting off lays text out like Windows.
+
+### Spacing, breaking, justification and font properties
+
+`CssTextOptions` also has these CSS properties. Each is off by default, and text laid out without it does not change:
+
+| Property | CSS | Applies in |
+|---|---|---|
+| `LetterSpacing`, `WordSpacing` (CSS px) | `letter-spacing` (also turns the common ligatures off, as browsers do), `word-spacing` | `Css` mode |
+| `WordBreak` | `word-break: break-all`, `keep-all` | `Css` mode |
+| `Hyphens` | `hyphens: manual` (a line broken at a soft hyphen ends with a hyphen, which must fit), `none` (soft hyphens do not break) | `Css` mode |
+| `TextAlign = Justify`, `TextJustify` | `text-align: justify`, `text-justify: auto`, `inter-word`, `inter-character`, `none` | `Css` mode |
+| `TextDecorationSkipInk` | `text-decoration-skip-ink: auto`: underlines are cut around descenders | both modes |
+| `FontFeatureSettings` | `font-feature-settings`, e.g. `"smcp", "tnum" 1, "liga" 0` | both modes |
+| `FontVariationSettings` | `font-variation-settings`, e.g. `"wght" 537, "wdth" 87.5` (any axis value, clamped to the axis range) | both modes |
+| `FontPalette` | `font-palette`: `CssFontPalette.Normal`, `Light`, `Dark`, or `FromPalette(index, overrideColors)` (`@font-palette-values`) | both modes |
+
+```csharp
+g.TextLayoutMode = TextLayoutMode.Css;
+g.CssTextOptions = new CssTextOptions
+{
+    WhiteSpace = CssWhiteSpace.Normal,
+    TextAlign = CssTextAlign.Justify,
+    Hyphens = CssHyphens.Manual,
+    LetterSpacing = 0.5F,
+    FontFeatureSettings = "\"tnum\"",
+};
+g.DrawString(text, font, Brushes.Black, new RectangleF(0, 0, 300, 200));
+```
+
+The font properties choose or draw glyphs and apply to the default `Gdi` layout too: a `Graphics` with
+`CssTextOptions = new CssTextOptions { FontPalette = CssFontPalette.Dark }` draws the emoji of a font's dark palette in
+GDI+ layout. In `Gdi` mode, text with features set is shaped with them (without the ligatures browsers turn on by
+default). The layout properties (spacing, `WordBreak`, `Hyphens`, justification) are `Css` mode only.
+
+Two defaults differ from CSS so that existing text does not change: `Hyphens` is `null` (a soft hyphen breaks a line
+without showing a hyphen, as before; CSS's initial value is `manual`) and `TextDecorationSkipInk` is `None` (CSS's is
+`auto`). Justified lines are the lines that wrap; the last line of a paragraph, lines ending at a line feed and lines
+with an ellipsis keep the `StringFormat` alignment. The gaps of skip-ink underlines are those of Chromium (a tenth of the
+font size, at most 13 px, around each glyph's ink); the underline itself keeps SDM's position and thickness. Invalid
+feature or variation settings are ignored, as in CSS.
+
+These properties are compared with Chromium in `tools/CssTextCompare/features` (`CssTextFeatureTests`): 120 cases of
+spacing, word breaking, hyphens, features, variations and justification place every character on Chromium's line and
+within 0.5 px, and palettes and skip-ink underlines are compared with Chromium's pixels.
 
 ### Firefox
 
@@ -800,7 +932,8 @@ The threshold is `System.Drawing.Managed.CollectAfterIdleReleaseBytes`, the pool
 `System.Drawing.Managed.MaxPooledBytes`, the idle time `System.Drawing.Managed.PoolIdleMilliseconds`.
 Drawn text keeps its rasterized glyphs in a cache of at most 32 MB (enough for text in many sizes and sub-pixel
 positions, such as zooming or animations; only what is used is held), dropped 60 s after their last use:
-`System.Drawing.Managed.GlyphMaskCacheBytes` sets the limit in bytes. Details:
+`System.Drawing.Managed.GlyphMaskCacheBytes` sets the limit in bytes. Installed fonts are memory-mapped and their index
+is cached on disk, so fonts cost little private memory per process (see "Installed fonts: startup and memory"). Details:
 `docs/rewrite/CONCURRENCY.md`.
 
 ## Android and iOS (Mono)

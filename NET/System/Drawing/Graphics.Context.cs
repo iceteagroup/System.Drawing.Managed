@@ -185,10 +185,11 @@ public sealed partial class Graphics
 	/// <remarks>See <see cref="CopyFromScreen(int, int, int, int, Size, CopyPixelOperation)"/> for the platforms,
 	/// the permissions and the coordinates.</remarks>
 	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
-	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: an unsupported platform, a Wayland
-	/// session, or a session without a display.</exception>
+	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: a platform without screen capture
+	/// and no <see cref="ScreenCaptureProvider"/>, a session without a display, or a Wayland session without the desktop
+	/// portal.</exception>
 	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
-	/// permission.</exception>
+	/// permission. Wayland: the user denied the screenshot.</exception>
 	/// <exception cref="NotSupportedException">Outside Windows: the target is not a <see cref="Bitmap"/>.</exception>
 	public void CopyFromScreen(Point upperLeftSource, Point upperLeftDestination, Size blockRegionSize)
 		=> this.CopyFromScreen(upperLeftSource.X, upperLeftSource.Y, upperLeftDestination.X, upperLeftDestination.Y, blockRegionSize, CopyPixelOperation.SourceCopy);
@@ -208,10 +209,11 @@ public sealed partial class Graphics
 	/// <see cref="CopyPixelOperation"/>.</exception>
 	/// <exception cref="NotSupportedException">Outside Windows: <paramref name="copyPixelOperation"/> is not
 	/// <see cref="CopyPixelOperation.SourceCopy"/>, or the target is not a <see cref="Bitmap"/>.</exception>
-	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: an unsupported platform, a Wayland
-	/// session, or a session without a display.</exception>
+	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: a platform without screen capture
+	/// and no <see cref="ScreenCaptureProvider"/>, a session without a display, or a Wayland session without the desktop
+	/// portal.</exception>
 	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
-	/// permission.</exception>
+	/// permission. Wayland: the user denied the screenshot.</exception>
 	public void CopyFromScreen(Point upperLeftSource, Point upperLeftDestination, Size blockRegionSize, CopyPixelOperation copyPixelOperation)
 		=> this.CopyFromScreen(upperLeftSource.X, upperLeftSource.Y, upperLeftDestination.X, upperLeftDestination.Y, blockRegionSize, copyPixelOperation);
 
@@ -231,10 +233,11 @@ public sealed partial class Graphics
 	/// <remarks>See <see cref="CopyFromScreen(int, int, int, int, Size, CopyPixelOperation)"/> for the platforms,
 	/// the permissions and the coordinates.</remarks>
 	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
-	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: an unsupported platform, a Wayland
-	/// session, or a session without a display.</exception>
+	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: a platform without screen capture
+	/// and no <see cref="ScreenCaptureProvider"/>, a session without a display, or a Wayland session without the desktop
+	/// portal.</exception>
 	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
-	/// permission.</exception>
+	/// permission. Wayland: the user denied the screenshot.</exception>
 	/// <exception cref="NotSupportedException">Outside Windows: the target is not a <see cref="Bitmap"/>.</exception>
 	public void CopyFromScreen(int sourceX, int sourceY, int destinationX, int destinationY, Size blockRegionSize)
 		=> this.CopyFromScreen(sourceX, sourceY, destinationX, destinationY, blockRegionSize, CopyPixelOperation.SourceCopy);
@@ -270,10 +273,19 @@ public sealed partial class Graphics
 	/// <para>
 	/// <b>Linux and FreeBSD, X11</b>: the source is read from the root window of the display of <c>DISPLAY</c>
 	/// (<c>XGetImage</c>, libX11.so.6 loaded at run time). Its coordinates are physical pixels from the upper-left
-	/// corner of the bounding box of all the monitors; they are never negative. A Wayland session (<c>WAYLAND_DISPLAY</c>
-	/// set, or <c>XDG_SESSION_TYPE=wayland</c>) throws a <see cref="PlatformNotSupportedException"/> even with XWayland:
-	/// XWayland exposes only the X11 windows, not the desktop. So does a session without a display (<c>DISPLAY</c> not
-	/// set: console, SSH, service, container) or an X server that refuses the connection.
+	/// corner of the bounding box of all the monitors; they are never negative. A session without a display
+	/// (<c>DISPLAY</c> not set: console, SSH, service, container) or an X server that refuses the connection throws a
+	/// <see cref="PlatformNotSupportedException"/>.
+	/// </para>
+	/// <para>
+	/// <b>Linux and FreeBSD, Wayland</b> (<c>WAYLAND_DISPLAY</c> set, or <c>XDG_SESSION_TYPE=wayland</c>; XWayland's
+	/// <c>DISPLAY</c> is not used, as it shows only the X11 windows): the source is cut from a screenshot of the whole
+	/// desktop taken by the Screenshot portal of xdg-desktop-portal (<c>org.freedesktop.portal.Screenshot</c>, over the
+	/// D-Bus session bus through GLib's GIO, libgio-2.0.so.0), which GNOME, KDE and wlroots desktops provide. Its
+	/// coordinates are pixels of that screenshot, from its upper-left corner. The desktop asks the user for permission
+	/// on the first request; a denied or cancelled request throws an <see cref="UnauthorizedAccessException"/>. Each call
+	/// takes a full screenshot (tens to hundreds of milliseconds); the portal's file is deleted after it is read. A
+	/// session without xdg-desktop-portal or D-Bus throws a <see cref="PlatformNotSupportedException"/>.
 	/// </para>
 	/// <para>
 	/// <b>macOS</b>: the capture uses ScreenCaptureKit on macOS 14 and later and <c>CGWindowListCreateImage</c> before.
@@ -292,8 +304,15 @@ public sealed partial class Graphics
 	/// screen with the destination or with the brush of a GDI device context, and throw a
 	/// <see cref="NotSupportedException"/>. The copied pixels are opaque, the cursor is not captured, the parts of the
 	/// source that no monitor covers are black, and the target must be a <see cref="Bitmap"/> (of any non-indexed pixel
-	/// format: the pixels are converted). Other platforms (Android, iOS, browsers) throw a
-	/// <see cref="PlatformNotSupportedException"/>.
+	/// format: the pixels are converted).
+	/// </para>
+	/// <para>
+	/// <b>Android, iOS, browsers</b>: the operating system gives applications no access to the screen. A host that
+	/// draws the application's windows (WinForms-NT) supplies their pixels through
+	/// <see cref="ScreenCaptureProvider.Current"/>; without one the call throws a
+	/// <see cref="PlatformNotSupportedException"/>. A provider, once set, replaces the capture of every platform, with
+	/// the rules of the managed path above (<see cref="CopyPixelOperation.SourceCopy"/> only, a <see cref="Bitmap"/>
+	/// target), Windows included.
 	/// </para>
 	/// </remarks>
 	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
@@ -301,14 +320,15 @@ public sealed partial class Graphics
 	/// <see cref="CopyPixelOperation"/>.</exception>
 	/// <exception cref="NotSupportedException">Outside Windows: <paramref name="copyPixelOperation"/> is not
 	/// <see cref="CopyPixelOperation.SourceCopy"/>, or the target is not a <see cref="Bitmap"/>.</exception>
-	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: an unsupported platform, a Wayland
-	/// session, or a session without a display.</exception>
+	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: a platform without screen capture
+	/// and no <see cref="ScreenCaptureProvider"/>, a session without a display, or a Wayland session without the desktop
+	/// portal.</exception>
 	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
-	/// permission.</exception>
+	/// permission. Wayland: the user denied the screenshot.</exception>
 	public void CopyFromScreen(int sourceX, int sourceY, int destinationX, int destinationY, Size blockRegionSize, CopyPixelOperation copyPixelOperation)
 	{
 		this.ThrowIfDisposed();
-		if (Interop.Screen.ScreenCapture.BackendOverride is not null || !OperatingSystem.IsWindowsVersionAtLeast(6, 1))
+		if (Interop.Screen.ScreenCapture.BackendOverride is not null || ScreenCaptureProvider.Current is not null || !OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 		{
 			this.CopyFromScreenManaged(sourceX, sourceY, destinationX, destinationY, blockRegionSize, copyPixelOperation);
 			return;

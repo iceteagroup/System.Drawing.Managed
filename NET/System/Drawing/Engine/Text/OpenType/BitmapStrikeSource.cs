@@ -13,4 +13,10 @@ internal enum BitmapStrikeSource
 
 	/// <summary>The <c>sbix</c> table: color bitmaps (PNG images).</summary>
 	Sbix,
+
+	/// <summary>
+	/// Glyphs drawn at the requested size from a <c>COLR</c> version 1 paint graph or an <c>SVG</c> document (see
+	/// <see cref="PaintedGlyphs"/>): one strike per size, made for the glyph.
+	/// </summary>
+	Painted,
 }

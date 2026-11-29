@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    (n) Visual Basic Windows Forms: Windows Forms types its API with System.Drawing.Common, which cannot be removed
+    and VB cannot alias: ambiguous (BC30560), with the package's message.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>PackageScenarios</RootNamespace>
+    <StartupObject>PackageScenarios.Program</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" />
+    <Compile Include="../Vb.Shared/Program.vb" />
+  </ItemGroup>
+</Project>

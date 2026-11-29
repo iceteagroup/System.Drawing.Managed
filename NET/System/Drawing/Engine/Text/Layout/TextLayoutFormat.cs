@@ -60,6 +60,12 @@ internal sealed class TextLayoutFormat
 	/// </summary>
 	public CssLayoutOptions? Css { get; set; }
 
+	/// <summary>
+	/// Gets or sets the font settings of the GDI layout (CSS mode takes them from <see cref="Css"/>): OpenType features,
+	/// variation axis values and skip-ink underlines, or null for none.
+	/// </summary>
+	public TextFontSettings? FontSettings { get; set; }
+
 	/// <summary>Gets or sets the offset of the first tab stop (GDI+ <c>firstTabOffset</c>).</summary>
 	public float FirstTabOffset { get; set; }
 

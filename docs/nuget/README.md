@@ -16,7 +16,9 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](http
 - **Server friendly.** Thread-safe across instances, with pooled buffers. Peak memory is on par with GDI+, and an
   idle process gives the memory back.
 - **Drop-in.** The same types and namespaces: `Bitmap`, `Graphics`, `Font`, `GraphicsPath`, `Region`,
-  `ImageAttributes`, `PrintDocument` and the rest. Targets .NET Framework 4.8, .NET 8, 9, 10 and 11.
+  `ImageAttributes`, `PrintDocument` and the rest. Targets .NET Framework 4.8, .NET 8, 9, 10 and 11. In C# projects the
+  package sets System.Drawing.Common aside automatically, in Visual Basic projects too except on Microsoft's Windows
+  Forms, WPF and .NET Framework (see the README).
 
 ![System.Drawing.Managed performance compared with GDI+ and SkiaSharp](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/4.2/docs/nuget/images/benchmarks.png)
 
@@ -44,7 +46,13 @@ g.DrawImage(icon, new Rectangle(0, 0, 64, 64));
 ## And more
 
 - **Printing:** `PrintDocument` with Windows and CUPS printers, preview, and PDF output.
-- **Browser-accurate text:** measures text exactly as Chrome or Firefox lays it out (`TextLayoutMode.Css`).
+- **Browser-accurate text:** measures text exactly as Chrome or Firefox lays it out (`TextLayoutMode.Css`), with
+  letter and word spacing, justification, hyphens, `word-break`, OpenType features, variable font axes and skip-ink
+  underlines (`CssTextOptions`).
+- **Color fonts and emoji:** COLR version 0 and 1 (gradients, transforms, blend modes), OpenType-SVG, CBDT and sbix,
+  with palette selection.
+- **Many fonts, little memory:** installed fonts are memory-mapped, loaded only when they draw, and indexed once per
+  host (the index is cached on disk).
 - **Effects:** fast Gaussian blur, drop shadows and opacity masks (`ImageEffects`).
 - **MCP server for AI agents:** `tools/mcp/systemdrawing-nt.dll` in this package lets an agent load, draw, edit and
   save images in every format above. Run it with `dotnet <package folder>/tools/mcp/systemdrawing-nt.dll --root <folder>`

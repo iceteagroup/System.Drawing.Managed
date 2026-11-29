@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Engine.Text.OpenType;
 using System.Drawing.Engine.Text.Shaping;
 using System.Drawing.Engine.Text.Unicode;
 
@@ -122,7 +123,8 @@ internal sealed partial class TextLayout
 						i++;
 					}
 
-					ShaperKind kindToUse = scriptKind == ShaperKind.None && (hasMarks || this.css is not null) ? ShaperKind.Default : scriptKind;
+					// Simple scripts are shaped for marks, in the CSS layout, and for the OpenType features the GDI layout sets.
+					ShaperKind kindToUse = scriptKind == ShaperKind.None && (hasMarks || this.css is not null || this.format.FontSettings?.Features is not null) ? ShaperKind.Default : scriptKind;
 					if (kindToUse != ShaperKind.None && i > s)
 					{
 						this.ShapeSegment(shaper, s, i - s, face, script, kindToUse, rtl);
@@ -190,6 +192,23 @@ internal sealed partial class TextLayout
 	private Func<int, int>? ExtraAdvance(LayoutFace face)
 		=> this.WidensBold(face) ? face.GetBoldUnits : null;
 
+	/// <summary>
+	/// Returns the OpenType features the CSS text turns on or off (<c>font-feature-settings</c>; a letter spacing turns
+	/// the common ligatures off, as browsers do), or null.
+	/// </summary>
+	private FontFeatureSettings? ShapingFeatures()
+	{
+		if (this.css is not { } css)
+		{
+			// The GDI layout: the features set (no browser defaults).
+			return this.format.FontSettings?.Features;
+		}
+
+		return css.LetterSpacing != 0
+			? FontFeatureSettings.Combine(css.Features, (FeatureTags.Liga, 0), (FeatureTags.Clig, 0))
+			: css.Features;
+	}
+
 	/// <summary>Shapes one segment and stores its clusters.</summary>
 	private void ShapeSegment(TextShaper shaper, int start, int count, int faceIndex, UnicodeScript script, ShaperKind kind, bool rtl)
 	{
@@ -202,8 +221,10 @@ internal sealed partial class TextLayout
 		// Noto Sans Devanagari has no kern pairs in its corpus strings.
 		// The CSS layout applies the browser's default features: kerning (GPOS, else the kern table) and ligatures.
 		bool browser = this.css is not null;
-		bool kerning = browser || this.format.Kerning || kind is ShaperKind.Arabic or ShaperKind.Hebrew or ShaperKind.Indic or ShaperKind.Universal;
-		shaper.Shape(face.Face, new ReadOnlyMemory<char>(this.chars, 0, this.length), start, count, new ReadOnlySpan<int>(this.glyphs, 0, this.length), script, kind, rtl, kerning, browserFeatures: browser, extraAdvance: this.ExtraAdvance(face));
+		FontFeatureSettings? features = this.ShapingFeatures();
+		bool kerning = (browser || this.format.Kerning || kind is ShaperKind.Arabic or ShaperKind.Hebrew or ShaperKind.Indic or ShaperKind.Universal)
+			&& features?.ValueOf(Tags.KernFeature) is not 0;
+		shaper.Shape(face.Face, new ReadOnlyMemory<char>(this.chars, 0, this.length), start, count, new ReadOnlySpan<int>(this.glyphs, 0, this.length), script, kind, rtl, kerning, browserFeatures: browser, extraAdvance: this.ExtraAdvance(face), features: features);
 		ReadOnlySpan<ShapedGlyph> glyphs = shaper.Glyphs;
 		int g = glyphs.Length;
 		float scale = this.font.EmSize / face.UnitsPerEm;

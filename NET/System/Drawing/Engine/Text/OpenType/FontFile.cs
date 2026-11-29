@@ -16,7 +16,7 @@ internal sealed class FontFile
 	// The named instances of variable faces (see GetFace(int, float[])), by face index and design coordinates.
 	private readonly ConcurrentDictionary<string, OpenTypeFace> instances = new(StringComparer.Ordinal);
 
-	private FontFile(byte[] data, FontContainer container, int[] faceOffsets)
+	private FontFile(FontData data, FontContainer container, int[] faceOffsets)
 	{
 		this.Data = data;
 		this.Container = container;
@@ -24,8 +24,8 @@ internal sealed class FontFile
 		this.faces = new OpenTypeFace?[faceOffsets.Length];
 	}
 
-	/// <summary>Gets the sfnt or collection bytes (decoded for WOFF/WOFF2).</summary>
-	public byte[] Data { get; }
+	/// <summary>Gets the sfnt or collection bytes (decoded for WOFF/WOFF2; a read-only mapping of the file when mapped).</summary>
+	public FontData Data { get; }
 
 	/// <summary>Gets the container the data came from.</summary>
 	public FontContainer Container { get; }
@@ -46,16 +46,40 @@ internal sealed class FontFile
 			or SfntDirectory.CollectionTag or WoffDecoder.Signature or Woff2Decoder.Signature;
 	}
 
-	/// <summary>Loads a font file from disk.</summary>
+	/// <summary>Loads a font file from disk into memory.</summary>
 	/// <exception cref="InvalidDataException">The file is not a valid font.</exception>
 	/// <exception cref="NotSupportedException">The font flavour is not supported.</exception>
-	public static FontFile Load(string path)
+	public static FontFile Load(string path) => Load(path, map: false);
+
+	/// <summary>
+	/// Loads a font file from disk: with <paramref name="map"/>, an sfnt or collection file is mapped read-only
+	/// (<see cref="FontData"/>: shared, clean pages instead of a private copy), else (and for WOFF/WOFF2, which are
+	/// decompressed, and files that cannot be mapped) it is read into memory.
+	/// </summary>
+	/// <param name="path">The file.</param>
+	/// <param name="map">Whether to map the file.</param>
+	/// <exception cref="InvalidDataException">The file is not a valid font.</exception>
+	/// <exception cref="NotSupportedException">The font flavour is not supported.</exception>
+	public static FontFile Load(string path, bool map)
 	{
 		Arguments.ThrowIfNull(path);
 		using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.RandomAccess);
 		if (stream.Length > FontLimits.MaxFontFileSize)
 		{
 			throw new InvalidDataException("The font file is too large.");
+		}
+
+		if (map && stream.Length >= 12)
+		{
+			Span<byte> header = stackalloc byte[4];
+			stream.ReadExactly(header);
+			uint tag = BigEndian.U32(header, 0);
+			if (tag is not WoffDecoder.Signature and not Woff2Decoder.Signature && FontData.TryMap(path, stream.Length) is { } mapped)
+			{
+				return Create(mapped, FontContainer.Sfnt);
+			}
+
+			stream.Position = 0;
 		}
 
 		var data = new byte[stream.Length];
@@ -90,7 +114,13 @@ internal sealed class FontFile
 			container = FontContainer.Woff2;
 		}
 
-		uint version = BigEndian.U32(data, 0);
+		return Create(FontData.FromArray(data), container);
+	}
+
+	private static FontFile Create(FontData data, FontContainer container)
+	{
+		ReadOnlySpan<byte> bytes = data.Span;
+		uint version = BigEndian.U32(bytes, 0);
 		if (version == SfntDirectory.Type1Version)
 		{
 			throw new NotSupportedException("Type 1 fonts in an sfnt wrapper are not supported.");
@@ -101,7 +131,7 @@ internal sealed class FontFile
 			throw new InvalidDataException("Not a font file.");
 		}
 
-		int[] offsets = ReadFaceOffsets(data, out bool isCollection);
+		int[] offsets = ReadFaceOffsets(bytes, out bool isCollection);
 		if (isCollection && container == FontContainer.Sfnt)
 		{
 			container = FontContainer.Collection;

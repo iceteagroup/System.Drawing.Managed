@@ -117,7 +117,8 @@ internal sealed class TextShaper
 	/// <param name="extraAdvance">
 	/// Font units added to the nominal advance of each glyph that advances, before positioning (simulated bold).
 	/// </param>
-	public void Shape(OpenTypeFace face, ReadOnlyMemory<char> text, int start, int length, ReadOnlySpan<int> nominal, UnicodeScript script, ShaperKind kind, bool rightToLeft, bool kerning = false, uint[]? scriptTags = null, bool browserFeatures = false, Func<int, int>? extraAdvance = null)
+	/// <param name="features">The features the text turns on or off (CSS <c>font-feature-settings</c>), or null.</param>
+	public void Shape(OpenTypeFace face, ReadOnlyMemory<char> text, int start, int length, ReadOnlySpan<int> nominal, UnicodeScript script, ShaperKind kind, bool rightToLeft, bool kerning = false, uint[]? scriptTags = null, bool browserFeatures = false, Func<int, int>? extraAdvance = null, FontFeatureSettings? features = null)
 	{
 		Arguments.ThrowIfNull(face);
 		ComplexShaper shaper = kind switch
@@ -135,7 +136,7 @@ internal sealed class TextShaper
 			key |= (long)(scriptTags.Length == 0 ? 0 : scriptTags[0]) << 32;
 		}
 
-		ShapePlan plan = ShapePlan.Get(face, key, shaper, script, kerning, scriptTags, browserFeatures);
+		ShapePlan plan = ShapePlan.Get(face, key, shaper, script, kerning, scriptTags, browserFeatures, features);
 
 		GlyphBuffer b = this.buffer;
 		b.Clear(length);

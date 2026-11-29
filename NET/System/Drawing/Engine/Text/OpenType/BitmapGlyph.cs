@@ -22,7 +22,18 @@ internal sealed class BitmapGlyph
 		this.Height = height;
 		this.Coverage = coverage;
 		this.Pixels = pixels;
+		this.PixelsPerEmX = strike.PixelsPerEmX;
+		this.PixelsPerEmY = strike.PixelsPerEmY;
 	}
+
+	/// <summary>
+	/// Gets the horizontal size the image was drawn at, in pixels per em: the strike's, or the exact (fractional) size a
+	/// painted glyph was drawn at.
+	/// </summary>
+	public float PixelsPerEmX { get; init; }
+
+	/// <summary>Gets the vertical size the image was drawn at, in pixels per em.</summary>
+	public float PixelsPerEmY { get; init; }
 
 	/// <summary>Gets the strike the bitmap comes from.</summary>
 	public BitmapStrike Strike { get; }

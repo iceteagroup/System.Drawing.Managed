@@ -30,7 +30,7 @@ internal sealed class GlyfTable
 	[ThreadStatic]
 	private static GlyphPoints? threadPoints;
 
-	private readonly byte[] file;
+	private readonly FontData file;
 	private readonly int glyfOffset;
 	private readonly int glyfLength;
 	private readonly int locaOffset;
@@ -43,7 +43,7 @@ internal sealed class GlyfTable
 	/// <param name="loca">The <c>loca</c> record.</param>
 	/// <param name="indexToLocFormat">The <c>head.indexToLocFormat</c>.</param>
 	/// <param name="numGlyphs">The <c>maxp.numGlyphs</c> (bounded by the <c>loca</c> size here).</param>
-	public GlyfTable(byte[] file, TableRecord glyf, TableRecord loca, int indexToLocFormat, int numGlyphs)
+	public GlyfTable(FontData file, TableRecord glyf, TableRecord loca, int indexToLocFormat, int numGlyphs)
 	{
 		this.file = file;
 		this.glyfOffset = glyf.Offset;
@@ -66,7 +66,7 @@ internal sealed class GlyfTable
 			return false;
 		}
 
-		ReadOnlySpan<byte> d = this.file;
+		ReadOnlySpan<byte> d = this.file.Span;
 		long start, end;
 		if (this.longOffsets)
 		{
@@ -104,7 +104,7 @@ internal sealed class GlyfTable
 			return false;
 		}
 
-		ReadOnlySpan<byte> d = this.file;
+		ReadOnlySpan<byte> d = this.file.Span;
 		xMin = BigEndian.I16(d, offset + 2);
 		yMin = BigEndian.I16(d, offset + 4);
 		xMax = BigEndian.I16(d, offset + 6);
@@ -114,7 +114,7 @@ internal sealed class GlyfTable
 
 	/// <summary>Returns whether <paramref name="glyph"/> is a composite glyph.</summary>
 	public bool IsComposite(int glyph)
-		=> this.TryGetRange(glyph, out int offset, out int length) && length >= 10 && BigEndian.I16(this.file, offset) < 0;
+		=> this.TryGetRange(glyph, out int offset, out int length) && length >= 10 && BigEndian.I16(this.file.Span, offset) < 0;
 
 	/// <summary>
 	/// Decodes <paramref name="glyph"/> (composites resolved) and emits it into <paramref name="sink"/> in font units.
@@ -148,7 +148,7 @@ internal sealed class GlyfTable
 			return 0F;
 		}
 
-		ReadOnlySpan<byte> g = BigEndian.Slice(this.file, offset, length);
+		ReadOnlySpan<byte> g = BigEndian.Slice(this.file.Span, offset, length);
 		short contours = BigEndian.I16(g, 0);
 		int n = contours >= 0 ? (contours == 0 ? 0 : BigEndian.U16(g, 10 + (2 * (contours - 1))) + 1) : CountComponents(g);
 		var dx = new float[n + 4];
@@ -263,7 +263,7 @@ internal sealed class GlyfTable
 			return;
 		}
 
-		ReadOnlySpan<byte> g = BigEndian.Slice(this.file, offset, length);
+		ReadOnlySpan<byte> g = BigEndian.Slice(this.file.Span, offset, length);
 		short contours = BigEndian.I16(g, 0);
 		if (contours >= 0)
 		{

@@ -73,6 +73,10 @@ internal sealed partial class TextLayout
 	private readonly List<(int Index, float Advance)> synthesizedSpaces = new();
 	private float[] fittedAdvances = new float[64];
 
+	// CSS text-align: justify: the space added after each code unit of a justified line (null: no justification).
+	private float[]? justify;
+	private float[] justifyBuffer = new float[64];
+
 	// The extra advance of each space on the line being placed (grid-fitted text only).
 	private float spaceExtra;
 
@@ -268,6 +272,11 @@ internal sealed partial class TextLayout
 	/// </summary>
 	private float PlacedAdvance(int i)
 	{
+		if (this.placing && this.justify is { } justify && justify[i] != 0)
+		{
+			return this.advances[i] + justify[i];
+		}
+
 		if (!this.placing || this.vertical || !(this.SnapsAdvances || this.IsIndicFitted(i)))
 		{
 			return this.advances[i];
@@ -442,21 +451,25 @@ internal sealed partial class TextLayout
 		Arguments.ThrowIfNull(text);
 		Arguments.ThrowIfNull(format);
 		this.text = text;
-		this.font = font;
 		this.format = format;
+		this.css = format.Css;
+
+		// CSS font-variation-settings: the faces of the text at the axis values set.
+		this.font = this.Variations is { } variations
+			? new LayoutFont(variations.Apply(font.Face), font.EmSize, font.Underline, font.Strikeout, font.Fallback)
+			: font;
 		this.lineTops = this.lineHeights = this.lineAscents = null;
 		this.faces.Clear();
-		this.faces.Add(font.Face);
+		this.faces.Add(this.font.Face);
 		this.decorations.Clear();
 		this.placedCount = 0;
 		this.lineCount = 0;
 		this.hasTabs = false;
 		this.trimmed = false;
 		this.bidi = null;
-		this.css = format.Css;
 
-		LayoutFace face = font.Face;
-		float em = font.EmSize;
+		LayoutFace face = this.font.Face;
+		float em = this.font.EmSize;
 		this.scale = em / face.UnitsPerEm;
 		this.tracking = format.IsTypographic || this.css is not null ? 1F : TextLayoutFormat.DefaultTracking;
 		this.padding = format.IsTypographic || this.css is not null ? 0F : em * PaddingPerEm;
@@ -494,6 +507,17 @@ internal sealed partial class TextLayout
 		{
 			Grow(ref this.fittedAdvances, this.length);
 			this.fittedAdvances.AsSpan(0, this.length).Fill(float.NaN);
+		}
+
+		if (this.css is { Justify: true } && this.alongBounded && !this.vertical)
+		{
+			Grow(ref this.justifyBuffer, this.length);
+			this.justify = this.justifyBuffer;
+			this.justify.AsSpan(0, this.length).Clear();
+		}
+		else
+		{
+			this.justify = null;
 		}
 
 		this.placing = true;
@@ -761,8 +785,8 @@ internal sealed partial class TextLayout
 		int emojiEnd = 0;
 		int emojiFace = -1;
 
-		// The CSS layout shapes all the text (kerning, ligatures).
-		bool needsShaping = this.css is not null;
+		// The CSS layout shapes all the text (kerning, ligatures); the GDI layout the text with OpenType features set.
+		bool needsShaping = this.css is not null || this.format.FontSettings?.Features is not null;
 
 		this.synthesizedSpaces.Clear();
 
@@ -965,8 +989,22 @@ internal sealed partial class TextLayout
 						candidates = chain ??= this.font.Fallback!.GetFallbackChain(text, primary, cssControlBoxes);
 					}
 
-					foreach (LayoutFace candidate in candidates)
+					// A lazy chain loads a candidate only when its cmap maps the character (FallbackChain).
+					FallbackChain? lazy = candidates as FallbackChain;
+					int candidateCount = lazy?.CandidateCount ?? candidates.Count;
+					for (int k = 0; k < candidateCount; k++)
 					{
+						if (lazy is not null && !lazy.MayHave(k, display))
+						{
+							continue;
+						}
+
+						LayoutFace? candidate = lazy is not null ? lazy.Load(k) : candidates[k];
+						if (candidate is null)
+						{
+							continue;
+						}
+
 						int g = controlBox && !IsCssControlFont(candidate) ? 0 : candidate.GetGlyph(display);
 						if (g != 0)
 						{
@@ -1027,6 +1065,10 @@ internal sealed partial class TextLayout
 		if (this.css is not null)
 		{
 			this.SetCssBreakKerning();
+			if (this.css.HasSpacing)
+			{
+				this.ApplyCssSpacing();
+			}
 		}
 
 		if (this.format.Kerning && this.css is null)
@@ -1118,9 +1160,18 @@ internal sealed partial class TextLayout
 			}
 		}
 
-		foreach (LayoutFace candidate in chain)
+		// A lazy chain loads a candidate only when its cmap maps the base character (FallbackChain).
+		FallbackChain? lazy = chain as FallbackChain;
+		int count = lazy?.CandidateCount ?? chain.Count;
+		for (int k = 0; k < count; k++)
 		{
-			if (Supports(candidate, text, start, end, presentation, selector, baseCp))
+			if (lazy is not null && !lazy.MayHave(k, baseCp))
+			{
+				continue;
+			}
+
+			LayoutFace? candidate = lazy is not null ? lazy.Load(k) : chain[k];
+			if (candidate is not null && Supports(candidate, text, start, end, presentation, selector, baseCp))
 			{
 				return this.GetFaceIndex(candidate);
 			}
@@ -1169,8 +1220,16 @@ internal sealed partial class TextLayout
 		return bc is BidiClass.R or BidiClass.AL or BidiClass.AN or BidiClass.RLE or BidiClass.RLO or BidiClass.RLI;
 	}
 
+	/// <summary>Gets the variation axis values of the text (CSS or GDI layout), or null.</summary>
+	private FontVariationSettings? Variations => this.css is { } css ? css.Variations : this.format.FontSettings?.Variations;
+
 	private int GetFaceIndex(LayoutFace face)
 	{
+		if (this.Variations is { } variations)
+		{
+			face = variations.Apply(face);
+		}
+
 		int index = this.faces.IndexOf(face);
 		if (index < 0)
 		{
@@ -1497,6 +1556,12 @@ internal sealed partial class TextLayout
 			ref Line line = ref this.lines[k];
 			this.SetSpaceExtra(line);
 			(float width, float withTrailing) = this.MeasureLine(ref line);
+			if (this.justify is not null && this.JustifyCssLine(ref line, width) is float stretched)
+			{
+				withTrailing += stretched - width;
+				width = stretched;
+			}
+
 			float extent = measureTrailing ? withTrailing : width;
 			line.Width = width;
 			line.WidthWithTrailing = withTrailing;
@@ -1537,6 +1602,7 @@ internal sealed partial class TextLayout
 			}
 
 			line.Offset = offset;
+			int firstPlaced = this.placedCount;
 			this.PlaceLine(k, ref line, offset, baseline);
 			if (line.Width > 0 || line.HasEllipsis)
 			{
@@ -1546,7 +1612,7 @@ internal sealed partial class TextLayout
 				maxY = MathF.Max(maxY, baseline - this.LineAscent(k) + this.LineBoxHeight(k));
 			}
 
-			this.AddDecorations(ref line, offset, baseline);
+			this.AddDecorations(ref line, offset, baseline, firstPlaced);
 		}
 
 		this.InkBounds = minX <= maxX ? RectangleF.FromLTRB(minX, minY, maxX, maxY) : RectangleF.Empty;
@@ -1556,6 +1622,14 @@ internal sealed partial class TextLayout
 	/// <summary>Measures a line including its trimming (prefix, ellipsis, suffix).</summary>
 	private (float Width, float WidthWithTrailing) MeasureLine(ref Line line)
 	{
+		if (line.HasHyphen)
+		{
+			// The hyphen follows the content.
+			(float content, _) = this.MeasureRun(line.Start, line.End);
+			float width = content + this.HyphenWidth(line.End - 1);
+			return (width, width);
+		}
+
 		if (!line.HasEllipsis)
 		{
 			return this.MeasureRun(line.Start, line.End);
@@ -1591,12 +1665,27 @@ internal sealed partial class TextLayout
 			this.ReorderLine(ref line, map, ref ellipsisAt);
 		}
 
+		// The hyphen of a line broken at a soft hyphen: after it in visual order (before it in a right-to-left run).
+		int hyphenAt = -1;
+		if (line.HasHyphen)
+		{
+			int shy = line.End - 1;
+			int at = map.IndexOf(shy);
+			bool rtl = this.bidi is not null && (this.bidi.Levels[shy] & 1) != 0;
+			hyphenAt = at < 0 ? c : rtl ? at : at + 1;
+		}
+
 		float pos = 0;
 		for (int v = 0; v <= c; v++)
 		{
 			if (v == ellipsisAt)
 			{
 				pos = this.PlaceEllipsis(offset + pos, baseline) - offset;
+			}
+
+			if (v == hyphenAt)
+			{
+				pos = this.PlaceHyphen(line.End - 1, offset + pos, baseline) - offset;
 			}
 
 			if (v == c)
@@ -1729,6 +1818,50 @@ internal sealed partial class TextLayout
 		return x;
 	}
 
+	/// <summary>
+	/// Returns the face and glyph of the hyphen shown at the soft hyphen <paramref name="shy"/> (CSS
+	/// <c>hyphenate-character: auto</c>: U+2010 when the font has it, else the hyphen-minus).
+	/// </summary>
+	private (int FaceIndex, int Glyph) HyphenGlyph(int shy)
+	{
+		int faceIndex = shy >= 0 && shy < this.length ? this.faceOf[shy] : 0;
+		LayoutFace face = this.faces[faceIndex];
+		int glyph = face.GetGlyph('\u2010');
+		if (glyph == 0)
+		{
+			glyph = face.GetGlyph('-');
+		}
+
+		if (glyph == 0 && faceIndex != 0)
+		{
+			faceIndex = 0;
+			face = this.faces[0];
+			glyph = face.GetGlyph('\u2010') is int g and not 0 ? g : face.GetGlyph('-');
+		}
+
+		return (faceIndex, glyph);
+	}
+
+	/// <summary>Returns the advance of the hyphen shown at the soft hyphen <paramref name="shy"/>.</summary>
+	private float HyphenWidth(int shy)
+	{
+		(int faceIndex, int glyph) = this.HyphenGlyph(shy);
+		LayoutFace face = this.faces[faceIndex];
+		return this.css is not null ? this.CssAdvance(face, glyph) : this.AdvanceUnits(face, glyph) * this.scale * this.tracking;
+	}
+
+	/// <summary>Adds the hyphen shown at the soft hyphen <paramref name="shy"/> at <paramref name="x"/>; returns the pen position after it.</summary>
+	private float PlaceHyphen(int shy, float x, float baseline)
+	{
+		(int faceIndex, int glyph) = this.HyphenGlyph(shy);
+		if (glyph != 0)
+		{
+			this.AddGlyph(faceIndex, glyph, x, baseline);
+		}
+
+		return x + this.HyphenWidth(shy);
+	}
+
 	private float EllipsisWidth()
 	{
 		LayoutFace face = this.font.Face;
@@ -1744,7 +1877,7 @@ internal sealed partial class TextLayout
 	}
 
 	/// <summary>Adds the underline and strikeout of a line.</summary>
-	private void AddDecorations(ref Line line, float offset, float baseline)
+	private void AddDecorations(ref Line line, float offset, float baseline, int firstPlaced)
 	{
 		if (!this.font.Underline && !this.font.Strikeout)
 		{
@@ -1759,7 +1892,15 @@ internal sealed partial class TextLayout
 
 		if (this.font.Underline)
 		{
-			this.decorations.Add(this.UnderlineRect(offset, offset + extent, baseline));
+			RectangleF underline = this.UnderlineRect(offset, offset + extent, baseline);
+			if (this.css?.SkipInk ?? this.format.FontSettings?.SkipInk == true)
+			{
+				this.AddSkipInkUnderline(underline, firstPlaced);
+			}
+			else
+			{
+				this.decorations.Add(underline);
+			}
 		}
 
 		if (this.font.Strikeout)
@@ -1926,5 +2067,8 @@ internal sealed partial class TextLayout
 
 		/// <summary>Whether the line ends at a soft wrap (CSS layout: its trailing white space hangs).</summary>
 		public bool SoftWrap;
+
+		/// <summary>Whether the line ends at a soft hyphen that shows a hyphen (CSS <c>hyphens: manual</c>).</summary>
+		public bool HasHyphen;
 	}
 }

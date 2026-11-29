@@ -26,7 +26,7 @@
 
     Opt-out: <SystemDrawingManagedReplacesSystemDrawing>false</SystemDrawingManagedReplacesSystemDrawing>.
     Unset, it is on for .NET, and on for .NET Framework when the C# version is 10 or later (otherwise a message says
-    why it is off). C# projects only: Visual Basic has no extern aliases.
+    why it is off). C# projects only: Visual Basic has no extern aliases (see SystemDrawingManagedHideSystemDrawing).
   -->
   <Target Name="SystemDrawingManagedAliasSystemDrawing"
           AfterTargets="ResolveAssemblyReferences"
@@ -79,6 +79,39 @@
     <!-- .NET Framework: the structs and the other types SDM does not define, through global using aliases. -->
     <ItemGroup Condition="'$(_SdmApply)' == 'true' and '$(_SdmIsNetFramework)' == 'true' and '$(SystemDrawingManagedGlobalUsings)' != 'false' and '@(_SdmDrawingReference->WithMetadataValue('Filename', 'System.Drawing'))' != ''">
       <Compile Include="$(MSBuildThisFileDirectory)SystemDrawing-NT.NetFramework.cs" Link="Properties\SystemDrawing-NT.NetFramework.cs" Visible="false" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Visual Basic has no extern aliases: System.Drawing.Common and SDM both referenced make every System.Drawing class
+    ambiguous (BC30560). On .NET, when nothing the project compiles against needs System.Drawing.Common (no Windows
+    Desktop framework: console, service, ASP.NET, WinForms-NT), System.Drawing.Common and the System.Drawing.dll facade
+    are removed from the compile references (their runtime assemblies stay, for SDM's conversions). Windows Forms and
+    WPF on the Windows Desktop framework, and .NET Framework, type their own API with System.Drawing: they are left as
+    they are, with a message. Same opt-out as the C# target; references with aliases set by the project are kept.
+  -->
+  <Target Name="SystemDrawingManagedHideSystemDrawing"
+          AfterTargets="ResolveAssemblyReferences"
+          BeforeTargets="FindReferenceAssembliesForReferences;CoreCompile"
+          Condition="'$(SystemDrawingManagedReplacesSystemDrawing)' != 'false' and '$(Language)' == 'VB'">
+
+    <PropertyGroup>
+      <_SdmVbIsReferenced Condition="'@(ReferencePath->WithMetadataValue('Filename', 'System.Drawing.Managed'))' != ''">true</_SdmVbIsReferenced>
+      <_SdmVbDesktop Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework' or '$(UseWindowsForms)' == 'true' or '$(UseWPF)' == 'true' or '@(FrameworkReference->WithMetadataValue('Identity', 'Microsoft.WindowsDesktop.App'))' != '' or '@(FrameworkReference->WithMetadataValue('Identity', 'Microsoft.WindowsDesktop.App.WindowsForms'))' != '' or '@(FrameworkReference->WithMetadataValue('Identity', 'Microsoft.WindowsDesktop.App.WPF'))' != ''">true</_SdmVbDesktop>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_SdmVbIsReferenced)' == 'true'">
+      <_SdmVbDrawingReference Remove="@(_SdmVbDrawingReference)" />
+      <_SdmVbDrawingReference Include="@(ReferencePath)"
+                              Condition="('%(Filename)' == 'System.Drawing.Common' or '%(Filename)' == 'System.Drawing') and '$([System.String]::Copy(`%(ReferencePath.Aliases)`).Trim())' == ''" />
+    </ItemGroup>
+
+    <Message Importance="high"
+             Condition="'$(_SdmVbIsReferenced)' == 'true' and '$(_SdmVbDesktop)' == 'true' and '@(_SdmVbDrawingReference)' != ''"
+             Text="System.Drawing.Managed: Visual Basic has no extern aliases, and this project's framework (Windows Forms, WPF or .NET Framework) needs System.Drawing.Common, so System.Drawing class names are ambiguous (BC30560). Use SDM from a C# library, or WinForms-NT: see the README (Visual Basic)." />
+
+    <ItemGroup Condition="'$(_SdmVbIsReferenced)' == 'true' and '$(_SdmVbDesktop)' != 'true'">
+      <ReferencePath Remove="@(_SdmVbDrawingReference)" />
     </ItemGroup>
   </Target>
 </Project>

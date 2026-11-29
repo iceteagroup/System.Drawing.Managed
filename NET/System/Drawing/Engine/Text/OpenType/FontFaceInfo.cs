@@ -8,7 +8,13 @@ namespace System.Drawing.Engine.Text.OpenType;
 /// </summary>
 internal sealed class FontFaceInfo
 {
+	/// <summary>The coverage state when the cmap cannot be read alone: the face is loaded to answer.</summary>
+	private static readonly object Unknown = new();
+
 	private readonly FontFileHandle file;
+
+	// The cmap read alone (MayHaveGlyph): null until first needed, then a CmapTable or Unknown.
+	private object? coverage;
 
 	internal FontFaceInfo(FontFileHandle file, int faceIndex)
 	{
@@ -85,10 +91,61 @@ internal sealed class FontFaceInfo
 	/// <summary>Gets a value indicating whether the face is monospaced (post.isFixedPitch or PANOSE proportion 9).</summary>
 	public bool IsFixedPitch { get; internal init; }
 
+	/// <summary>
+	/// Gets the GDI metrics of the face read when it was indexed, or null when they come from the loaded face (named
+	/// instances of variable fonts, whose metrics MVAR may vary; faces whose tables could not be read).
+	/// </summary>
+	internal GdiFontMetrics? Metrics { get; init; }
+
 	/// <summary>Loads (once per file) and returns the face.</summary>
 	/// <exception cref="InvalidDataException">The font is malformed.</exception>
 	/// <exception cref="NotSupportedException">The font flavour is not supported.</exception>
 	public OpenTypeFace LoadFace() => this.file.Load().GetFace(this.FaceIndex, this.Coordinates);
+
+	/// <summary>
+	/// Returns whether the face may have a glyph for <paramref name="codePoint"/>, without loading the font file: a
+	/// file that is not in memory yet answers from its <c>cmap</c> table alone, read once and kept (a few kilobytes,
+	/// where the file can be megabytes). <see langword="false"/> means the face certainly has no glyph (the loaded face
+	/// maps through the same cmap); <see langword="true"/> means it maps the character, or that the cmap could not be
+	/// read alone (WOFF/WOFF2, an unreadable file), in which case the caller loads the face to know.
+	/// </summary>
+	/// <param name="codePoint">The code point.</param>
+	/// <returns>Whether loading the face can find a glyph.</returns>
+	/// <remarks>
+	/// Font fallback tests the faces of a chain one after another for each character the font of the text does not
+	/// have: with this, a face is loaded only when it has the character (a character no font has loads none).
+	/// </remarks>
+	public bool MayHaveGlyph(int codePoint)
+	{
+		if (this.file.IsLoaded)
+		{
+			try
+			{
+				return this.LoadFace().GetGlyphIndex(codePoint) != 0;
+			}
+			catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException or UnauthorizedAccessException or ArgumentException)
+			{
+				return false;
+			}
+		}
+
+		object? state = Volatile.Read(ref this.coverage);
+		if (state is null)
+		{
+			try
+			{
+				state = FontInfoReader.ReadCmap(this.file.Path!, this.FaceIndex) ?? (object)Unknown;
+			}
+			catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException or UnauthorizedAccessException or ArgumentException)
+			{
+				state = Unknown;
+			}
+
+			state = Interlocked.CompareExchange(ref this.coverage, state, null) ?? state;
+		}
+
+		return state is not CmapTable cmap || cmap.GetGlyph(codePoint) != 0;
+	}
 
 	/// <inheritdoc/>
 	public override string ToString() => $"{this.FamilyName} {this.SubfamilyName} ({this.Path ?? "memory"}#{this.FaceIndex})";

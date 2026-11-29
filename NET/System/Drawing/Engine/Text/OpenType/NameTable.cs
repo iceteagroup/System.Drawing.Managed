@@ -29,6 +29,12 @@ internal sealed class NameTable
 	/// <summary>Gets the language tags of a version 1 table (language IDs 0x8000 + index).</summary>
 	public IReadOnlyList<string> LanguageTags { get; }
 
+	/// <summary>Creates a table of decoded records (the font index cache).</summary>
+	/// <param name="records">The records.</param>
+	/// <param name="languageTags">The language tags of a version 1 table.</param>
+	/// <returns>The table.</returns>
+	internal static NameTable Create(NameRecord[] records, string[] languageTags) => new(records, languageTags);
+
 	/// <summary>Parses the table.</summary>
 	public static NameTable Parse(ReadOnlySpan<byte> data)
 	{

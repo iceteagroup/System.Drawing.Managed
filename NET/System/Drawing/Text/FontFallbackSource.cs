@@ -32,7 +32,7 @@ internal sealed class FontFallbackSource : IFallbackFontSource
 	private static int generation;
 
 	private readonly FontStyleFlags style;
-	private readonly ConcurrentDictionary<ChainKey, LayoutFace[]> chains = new();
+	private readonly ConcurrentDictionary<ChainKey, FallbackChain> chains = new();
 	private EmojiFaces? emojiFaces;
 
 	private FontFallbackSource(FontStyleFlags style) => this.style = style;
@@ -122,7 +122,7 @@ internal sealed class FontFallbackSource : IFallbackFontSource
 
 		commonKinds &= ~1u;
 		var key = new ChainKey(primary.Face.Id, low, high, count, Volatile.Read(ref generation), chromiumWindows, commonKinds);
-		if (this.chains.TryGetValue(key, out LayoutFace[]? chain))
+		if (this.chains.TryGetValue(key, out FallbackChain? chain))
 		{
 			return chain;
 		}
@@ -162,18 +162,20 @@ internal sealed class FontFallbackSource : IFallbackFontSource
 		// The families registered by the application come last (FontRegistry).
 		AddNames(names, FontRegistry.RegisteredFamilyNames, primaryName);
 
-		var faces = new List<LayoutFace>(names.Count);
+		// The faces are matched, not loaded: the layout loads a face when it has a character the text needs
+		// (FallbackChain). Loading them all here read every font file of the chain into memory at the first text with a
+		// character outside ASCII (with hundreds of registered fonts, hundreds of megabytes).
+		var matches = new List<FontMatch>(names.Count);
 		foreach (string name in names)
 		{
 			FontMatch? match = InstalledFonts.Index.Match(FontRegistry.ApplyAlias(name), this.style);
-			LayoutFace? face = match is null ? null : InstalledFonts.GetLayoutFace(match);
-			if (face is not null && face.Face != primary.Face && !faces.Contains(face))
+			if (match is not null && !matches.Contains(match))
 			{
-				faces.Add(face);
+				matches.Add(match);
 			}
 		}
 
-		chain = faces.ToArray();
+		chain = new FallbackChain(matches.ToArray(), primary.Face, InstalledFonts.GetLayoutFace);
 
 		// Bounded: the keys include the primary face, and faces of private font collections come and go.
 		if (this.chains.Count >= MaxChains)

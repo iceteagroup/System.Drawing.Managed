@@ -21,6 +21,8 @@
     <Compile Include="../../Polyfills/ZlibCoreStream.cs" LinkBase="Polyfills" />
     <EmbeddedResource Include="../../NET/System/Drawing/Engine/Text/Unicode/Dictionaries/*.bin" LinkBase="Engine/Text/Unicode/Dictionaries" LogicalName="System.Drawing.Engine.Text.Unicode.Dictionaries.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../NET/System/Drawing/Engine/**/*.bin" Exclude="../../NET/System/Drawing/Engine/Text/Unicode/Dictionaries/*.bin" LinkBase="Engine" />
+    <!--The color test fonts (ColorFonts/make_color_fonts.py) and their Chromium reference.-->
+    <None Include="Text/OpenType/ColorFonts/*.ttf;Text/OpenType/ColorFonts/*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

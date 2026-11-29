@@ -32,10 +32,44 @@ internal sealed partial class TextGeometry
 	/// </summary>
 	public IReadOnlyList<ColorLayerFill> ColorLayers => this.colorLayers;
 
+	/// <summary>
+	/// Gets or sets the straight ARGB text color for the painted color glyphs that take it (COLR version 1 palette index
+	/// 0xFFFF, SVG currentColor): the brush's color, or black for other brushes. Set before building.
+	/// </summary>
+	public uint Foreground { get; set; } = 0xFF000000u;
+
+	/// <summary>
+	/// Gets or sets a value indicating whether painted color glyphs (COLR version 1, SVG) are drawn as images; false
+	/// draws them from their outlines (outline-only output, such as GDI recordings).
+	/// </summary>
+	public bool PaintColorGlyphs { get; set; } = true;
+
+	/// <summary>Gets or sets the palette of the color glyphs (CSS <c>font-palette</c>), or null for the default.</summary>
+	public FontPaletteSelection? Palette { get; set; }
+
+	/// <summary>
+	/// Returns whether the image of a painted glyph depends on more than the glyph and its size (the text color, a
+	/// palette other than the default): such glyphs are resampled, as the mask cache does not key on them.
+	/// </summary>
+	private bool IsVariablePaint(LayoutFace face, int glyph)
+		=> face.Face.Painted is { } painted && (painted.UsesForeground(glyph) || (this.Palette?.Resolve(face.Face) is not null && painted.Paints?.Contains(glyph) == true));
+
+	/// <summary>
+	/// Returns the image of a painted color glyph (COLR version 1, SVG) at <paramref name="pixelsPerEm"/>, or null when
+	/// the glyph is not one or draws nothing (it is then drawn from its outline).
+	/// </summary>
+	private BitmapGlyph? GetPaintedGlyph(LayoutFace face, int glyph, float pixelsPerEm)
+		=> this.PaintColorGlyphs && face.Face.Painted is { } painted && painted.Contains(glyph) ? painted.GetGlyph(glyph, pixelsPerEm, this.Foreground, this.Palette) : null;
+
+	/// <summary>Returns the color image of <paramref name="glyph"/>: painted, else the face's color bitmap.</summary>
+	private BitmapGlyph? GetColorBitmap(LayoutFace face, int glyph, float pixelsPerEm)
+		=> this.GetPaintedGlyph(face, glyph, pixelsPerEm) ?? face.Face.Bitmaps?.GetGlyph(glyph, pixelsPerEm, true);
+
 	/// <summary>Returns the color layers of <paramref name="glyph"/> in <paramref name="face"/>, if it is a layered color glyph.</summary>
-	private static bool TryGetLayers(LayoutFace face, int glyph, out ReadOnlySpan<ColorLayer> layers)
+	private bool TryGetLayers(LayoutFace face, int glyph, out ReadOnlySpan<ColorLayer> layers)
 	{
-		if (face.Face.ColorLayers is { } table && table.TryGetLayers(glyph, out layers))
+		// A glyph with a COLR version 1 paint graph (or an SVG document) is drawn from it, not from its version 0 layers.
+		if (face.Face.GetColorLayers(this.Palette) is { } table && table.TryGetLayers(glyph, out layers) && face.Face.Painted?.Contains(glyph) != true)
 		{
 			return true;
 		}

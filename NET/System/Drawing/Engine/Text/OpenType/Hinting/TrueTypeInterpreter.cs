@@ -41,7 +41,11 @@ internal sealed partial class TrueTypeInterpreter
 	private int[] storage = [];
 	private FunctionDefinition[] functions = [];
 	private FunctionDefinition[] idefs = new FunctionDefinition[256];
-	private byte[] code = [];
+	// The font file the programs are read from (an array or a read-only mapping).
+	private ReadOnlyMemory<byte> code;
+
+	/// <summary>Gets the bytes of the font file the programs are read from.</summary>
+	private ReadOnlySpan<byte> Code => this.code.Span;
 	private GraphicsState gs;
 	private int sp;
 	private int stackLimit;
@@ -100,7 +104,7 @@ internal sealed partial class TrueTypeInterpreter
 	public static void Return(TrueTypeInterpreter interpreter)
 	{
 		interpreter.inUse = false;
-		interpreter.code = [];
+		interpreter.code = default;
 		interpreter.functions = [];
 		if (ReferenceEquals(cached, interpreter)
 			&& (interpreter.glyph.Capacity > MaxCachedElements || interpreter.twilight.Capacity > MaxCachedElements
@@ -123,7 +127,7 @@ internal sealed partial class TrueTypeInterpreter
 	{
 		Arguments.ThrowIfNull(face);
 		double sizeScale = pixelsPerEm * 64.0 / face.UnitsPerEm;
-		this.code = face.File;
+		this.code = face.File.Memory;
 		this.mode = mode;
 		this.variable = face.IsVariable;
 		this.scale = sizeScale;
@@ -185,7 +189,7 @@ internal sealed partial class TrueTypeInterpreter
 	{
 		Arguments.ThrowIfNull(face);
 		Arguments.ThrowIfNull(size);
-		this.code = face.File;
+		this.code = face.File.Memory;
 		this.mode = size.Mode;
 		this.variable = face.IsVariable;
 		this.scale = size.Scale;
@@ -448,11 +452,11 @@ internal sealed partial class TrueTypeInterpreter
 	/// <summary>Returns the length of the instruction at <paramref name="pc"/> (push data included).</summary>
 	private int InstructionLength(int pc, int end)
 	{
-		byte op = this.code[pc];
+		byte op = this.Code[pc];
 		int length = op switch
 		{
-			0x40 => pc + 1 < end ? 2 + this.code[pc + 1] : -1,
-			0x41 => pc + 1 < end ? 2 + (2 * this.code[pc + 1]) : -1,
+			0x40 => pc + 1 < end ? 2 + this.Code[pc + 1] : -1,
+			0x41 => pc + 1 < end ? 2 + (2 * this.Code[pc + 1]) : -1,
 			>= 0xB0 and <= 0xB7 => 1 + (op - 0xAF),
 			>= 0xB8 and <= 0xBF => 1 + (2 * (op - 0xB7)),
 			_ => 1,

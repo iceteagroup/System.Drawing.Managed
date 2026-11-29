@@ -21,5 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="../../System.Drawing.Managed.csproj" />
     <Compile Include="../System.Drawing.Concurrency.Stress/TestFontFiles.cs" Link="Shared/TestFontFiles.cs" />
+    <!--The color test fonts of the engine tests (OpenType SVG and COLR version 1 glyphs drawn through the public API).-->
+    <None Include="../System.Drawing.Engine.Tests/Text/OpenType/ColorFonts/*.ttf" LinkBase="ColorFonts" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

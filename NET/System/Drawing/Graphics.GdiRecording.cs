@@ -31,6 +31,7 @@ public sealed partial class Graphics
 		TextLayoutFormat layoutFormat = TextLayoutBridge.ToLayoutFormat(format, mode, TextLayoutBridge.GetUnitsPerCssPixel(font, emSize), this.cssTextOptions);
 		TextLayout layout = TextLayout.Rent();
 		TextGeometry geometry = TextGeometry.Rent();
+		geometry.PaintColorGlyphs = false;
 		try
 		{
 			layout.GridFitScale = this.GetGridFitScale(worldToDevice);

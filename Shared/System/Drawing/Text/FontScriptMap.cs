@@ -21,13 +21,20 @@ public static class FontScriptMap
 	/// character is drawn with an installed font that has it rather than as a missing-glyph box.
 	/// Ordered from the most common Windows and macOS fonts to Linux fonts and the last-resort Unifont.
 	/// </summary>
+	/// <remarks>
+	/// The Linux fonts with Latin and symbol coverage (Noto Sans, DejaVu Sans, Noto Sans Symbols and Symbols2, FreeSans,
+	/// FreeSerif) come before the CJK collections and the last-resort fonts (Droid Sans Fallback, Unifont): those map
+	/// many symbols too (arrows, geometric shapes, check marks), and a symbol drawn with them loaded a 19 MB collection
+	/// where a font of a few hundred kilobytes has it. Han, Kana and Hangul take the CJK fonts from their script lists
+	/// (<see cref="Map"/>) before this list.
+	/// </remarks>
 	internal static readonly string[] LastResort =
 	{
 		"Segoe UI", "Arial", "Tahoma", "Segoe UI Symbol", "Segoe UI Emoji", "Microsoft YaHei", "SimSun",
 		"Malgun Gothic", "Yu Gothic", "Nirmala UI", "Ebrima", "Arial Unicode MS",
 		"Helvetica Neue", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Apple Symbols",
-		"Noto Sans", "DejaVu Sans", "Noto Sans CJK SC", "Noto Sans CJK JP", "Noto Sans Symbols", "Noto Sans Symbols2",
-		"WenQuanYi Zen Hei", "WenQuanYi Micro Hei", "Droid Sans Fallback", "FreeSans", "FreeSerif",
+		"Noto Sans", "DejaVu Sans", "Noto Sans Symbols", "Noto Sans Symbols2", "FreeSans", "FreeSerif",
+		"Noto Sans CJK SC", "Noto Sans CJK JP", "WenQuanYi Zen Hei", "WenQuanYi Micro Hei", "Droid Sans Fallback",
 		"Unifont", "Unifont Upper"
 	};
 

@@ -60,6 +60,7 @@ public static class CssTextMeasurer
 		css.UnitsPerPixel = 1F;
 		css.FontScaling = TextLayoutBridge.ToFontScaling(options?.Platform ?? CssTextOptions.DefaultPlatform);
 		css.Firefox = (options?.Browser ?? CssTextOptions.DefaultBrowser) == CssBrowser.Firefox;
+		TextLayoutBridge.ApplyTextFeatures(css, options);
 
 		float px = font.Unit is GraphicsUnit.Pixel or GraphicsUnit.World ? font.Size : font.SizeInPoints * 96F / 72F;
 		float width = maxWidth > 0 && MathCompat.IsFinite(maxWidth) ? maxWidth : 0F;

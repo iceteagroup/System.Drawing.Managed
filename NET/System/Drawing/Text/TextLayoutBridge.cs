@@ -33,6 +33,13 @@ internal static class TextLayoutBridge
 	[ThreadStatic]
 	private static CssLayoutOptions? cssScratch;
 
+	// The GDI default format with font settings (TextLayoutFormat.Default is shared and never changed).
+	[ThreadStatic]
+	private static TextLayoutFormat? gdiDefaultScratch;
+
+	[ThreadStatic]
+	private static TextFontSettings? fontSettingsScratch;
+
 	/// <summary>
 	/// Gets or sets the default <see cref="Graphics.TextLayoutMode"/> of the process. Read once from the
 	/// <see cref="TextLayoutModeSwitch"/> AppContext switch; the setter is for tests.
@@ -84,6 +91,7 @@ internal static class TextLayoutBridge
 		result.TabStops = format.TabStops;
 		result.Kerning = format.Kerning || (format.IsTypographic && TypographicKerning);
 		result.Css = null;
+		result.FontSettings = null;
 		return result;
 	}
 
@@ -107,7 +115,20 @@ internal static class TextLayoutBridge
 	{
 		if (mode != TextLayoutMode.Css)
 		{
-			return ToLayoutFormat(format);
+			TextLayoutFormat gdi = ToLayoutFormat(format);
+			if (GetFontSettings(options) is not { } settings)
+			{
+				return gdi;
+			}
+
+			// The font settings of CssTextOptions apply to the GDI layout too (on a copy: the default format is shared).
+			if (ReferenceEquals(gdi, TextLayoutFormat.Default))
+			{
+				gdi = gdiDefaultScratch ??= new TextLayoutFormat();
+			}
+
+			gdi.FontSettings = settings;
+			return gdi;
 		}
 
 		TextLayoutFormat result;
@@ -137,8 +158,75 @@ internal static class TextLayoutBridge
 		css.UnitsPerPixel = unitsPerPixel > 0 && MathCompat.IsFinite(unitsPerPixel) ? unitsPerPixel : 1F;
 		css.FontScaling = ToFontScaling(options?.Platform ?? CssTextOptions.DefaultPlatform);
 		css.Firefox = (options?.Browser ?? CssTextOptions.DefaultBrowser) == CssBrowser.Firefox;
+		ApplyTextFeatures(css, options);
 		result.Css = css;
+		result.FontSettings = null;
 		return result;
+	}
+
+	/// <summary>
+	/// Returns the font settings of <paramref name="options"/> that apply to the GDI layout (font-feature-settings,
+	/// font-variation-settings, text-decoration-skip-ink), or null when none is set.
+	/// </summary>
+	/// <param name="options">The CSS properties, or null.</param>
+	/// <returns>The settings (a per-thread instance), or null.</returns>
+	private static TextFontSettings? GetFontSettings(CssTextOptions? options)
+	{
+		if (options is null)
+		{
+			return null;
+		}
+
+		var features = Engine.Text.Shaping.FontFeatureSettings.Parse(options.FontFeatureSettings);
+		var variations = Engine.Text.OpenType.FontVariationSettings.Parse(options.FontVariationSettings);
+		bool skipInk = options.TextDecorationSkipInk == CssTextDecorationSkipInk.Auto;
+		if (features is null && variations is null && !skipInk)
+		{
+			return null;
+		}
+
+		TextFontSettings settings = fontSettingsScratch ??= new TextFontSettings();
+		settings.Features = features;
+		settings.Variations = variations;
+		settings.SkipInk = skipInk;
+		return settings;
+	}
+
+	/// <summary>
+	/// Sets the text properties of <paramref name="options"/> beyond white space and line height on
+	/// <paramref name="css"/> (all of them, as the instance is reused): spacing, word breaking, hyphens, justification,
+	/// skip-ink, font features and variations. <see cref="CssLayoutOptions.UnitsPerPixel"/> must be set first.
+	/// </summary>
+	/// <param name="css">The engine options.</param>
+	/// <param name="options">The CSS properties, or null for the defaults.</param>
+	internal static void ApplyTextFeatures(CssLayoutOptions css, CssTextOptions? options)
+	{
+		float px = css.UnitsPerPixel;
+		css.LetterSpacing = options is not null && MathCompat.IsFinite(options.LetterSpacing) ? options.LetterSpacing * px : 0F;
+		css.WordSpacing = options is not null && MathCompat.IsFinite(options.WordSpacing) ? options.WordSpacing * px : 0F;
+		css.WordBreak = options?.WordBreak switch
+		{
+			CssWordBreak.BreakAll => CssWordBreakMode.BreakAll,
+			CssWordBreak.KeepAll => CssWordBreakMode.KeepAll,
+			_ => CssWordBreakMode.Normal,
+		};
+		css.Hyphens = options?.Hyphens switch
+		{
+			CssHyphens.None => CssHyphensMode.None,
+			CssHyphens.Manual => CssHyphensMode.Manual,
+			_ => CssHyphensMode.Unset,
+		};
+		css.Justify = options?.TextAlign == CssTextAlign.Justify && options.TextJustify != CssTextJustify.None;
+		css.JustifyMode = options?.TextJustify switch
+		{
+			CssTextJustify.InterWord => CssJustifyMode.InterWord,
+			CssTextJustify.InterCharacter => CssJustifyMode.InterCharacter,
+			CssTextJustify.None => CssJustifyMode.None,
+			_ => CssJustifyMode.Auto,
+		};
+		css.SkipInk = options?.TextDecorationSkipInk == CssTextDecorationSkipInk.Auto;
+		css.Features = Engine.Text.Shaping.FontFeatureSettings.Parse(options?.FontFeatureSettings);
+		css.Variations = Engine.Text.OpenType.FontVariationSettings.Parse(options?.FontVariationSettings);
 	}
 
 	/// <summary>Returns the engine <c>white-space</c> mode of <paramref name="value"/>.</summary>

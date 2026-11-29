@@ -29,55 +29,65 @@ namespace System.Drawing.Engine.Text.OpenType;
 internal sealed class GdiFontMetrics
 {
 	/// <summary>Gets the em height (units per em).</summary>
-	public int EmHeight { get; private init; }
+	public int EmHeight { get; internal init; }
 
 	/// <summary>Gets the cell ascent (GDI+ <c>FontFamily.GetCellAscent</c>).</summary>
-	public int CellAscent { get; private init; }
+	public int CellAscent { get; internal init; }
 
 	/// <summary>Gets the cell descent (GDI+ <c>FontFamily.GetCellDescent</c>), positive.</summary>
-	public int CellDescent { get; private init; }
+	public int CellDescent { get; internal init; }
 
 	/// <summary>Gets the external leading (GDI <c>tmExternalLeading</c>).</summary>
-	public int ExternalLeading { get; private init; }
+	public int ExternalLeading { get; internal init; }
 
 	/// <summary>Gets the line spacing (GDI+ <c>FontFamily.GetLineSpacing</c>).</summary>
-	public int LineSpacing { get; private init; }
+	public int LineSpacing { get; internal init; }
 
 	/// <summary>Gets the underline position: distance of the underline's top edge above the baseline (usually negative).</summary>
-	public int UnderlinePosition { get; private init; }
+	public int UnderlinePosition { get; internal init; }
 
 	/// <summary>Gets the underline thickness.</summary>
-	public int UnderlineThickness { get; private init; }
+	public int UnderlineThickness { get; internal init; }
 
 	/// <summary>Gets the strikeout position: distance of the strikeout's bottom edge above the baseline.</summary>
-	public int StrikeoutPosition { get; private init; }
+	public int StrikeoutPosition { get; internal init; }
 
 	/// <summary>Gets the strikeout thickness.</summary>
-	public int StrikeoutThickness { get; private init; }
+	public int StrikeoutThickness { get; internal init; }
 
 	/// <summary>Gets the x-height (OS/2 v2+, else 0).</summary>
-	public int XHeight { get; private init; }
+	public int XHeight { get; internal init; }
 
 	/// <summary>Gets the cap height (OS/2 v2+, else 0).</summary>
-	public int CapHeight { get; private init; }
+	public int CapHeight { get; internal init; }
 
 	/// <summary>Gets the average character width (OS/2 xAvgCharWidth).</summary>
-	public int AverageCharWidth { get; private init; }
+	public int AverageCharWidth { get; internal init; }
 
 	/// <summary>Gets the largest advance width (hhea).</summary>
-	public int MaxAdvanceWidth { get; private init; }
+	public int MaxAdvanceWidth { get; internal init; }
 
 	/// <summary>Gets the italic angle in degrees (post), negative for right-leaning italics.</summary>
-	public float ItalicAngle { get; private init; }
+	public float ItalicAngle { get; internal init; }
 
 	/// <summary>Computes the metrics of <paramref name="face"/>.</summary>
 	public static GdiFontMetrics Compute(OpenTypeFace face)
 	{
 		Arguments.ThrowIfNull(face);
-		int upem = face.UnitsPerEm;
-		HorizontalHeaderTable hhea = face.Hhea;
-		Os2Table? os2 = face.Os2;
+		return Compute(face.UnitsPerEm, face.Hhea, face.Os2, face.Post);
+	}
 
+	/// <summary>
+	/// Computes the metrics from the tables they come from, which the font index reads without loading the face
+	/// (<see cref="FontFaceInfo.Metrics"/>).
+	/// </summary>
+	/// <param name="upem">The units per em (head).</param>
+	/// <param name="hhea">The horizontal header.</param>
+	/// <param name="os2">The OS/2 table, if any.</param>
+	/// <param name="post">The post table, if any.</param>
+	/// <returns>The metrics.</returns>
+	public static GdiFontMetrics Compute(int upem, HorizontalHeaderTable hhea, Os2Table? os2, PostTable? post)
+	{
 		int ascent, descent;
 		int? typoGap = null;
 		if (os2 is { HasTypoAndWinMetrics: true, UseTypoMetrics: true } && os2.TypoAscender - os2.TypoDescender > 0)
@@ -101,8 +111,8 @@ internal sealed class GdiFontMetrics
 		int hheaHeight = hhea.Ascender - hhea.Descender;
 		int leading = typoGap ?? Math.Max(0, hhea.LineGap - ((ascent + descent) - hheaHeight));
 
-		int underlineThickness = face.Post is { UnderlineThickness: > 0 } p ? p.UnderlineThickness : Math.Max(1, upem / 14);
-		int underlinePosition = face.Post is { } post && (post.UnderlinePosition != 0 || post.UnderlineThickness != 0)
+		int underlineThickness = post is { UnderlineThickness: > 0 } p ? p.UnderlineThickness : Math.Max(1, upem / 14);
+		int underlinePosition = post is not null && (post.UnderlinePosition != 0 || post.UnderlineThickness != 0)
 			? post.UnderlinePosition
 			: -Math.Max(1, descent / 2);
 
@@ -126,7 +136,7 @@ internal sealed class GdiFontMetrics
 			CapHeight = os2?.CapHeight ?? 0,
 			AverageCharWidth = os2?.XAvgCharWidth ?? 0,
 			MaxAdvanceWidth = hhea.AdvanceMax,
-			ItalicAngle = face.Post?.ItalicAngle ?? 0,
+			ItalicAngle = post?.ItalicAngle ?? 0,
 		};
 	}
 

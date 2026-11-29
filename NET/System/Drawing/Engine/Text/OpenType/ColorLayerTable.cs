@@ -46,10 +46,18 @@ internal sealed class ColorLayerTable
 	/// <param name="glyphCount">The number of glyphs of the face.</param>
 	/// <returns>The layered glyphs, or null.</returns>
 	public static ColorLayerTable? Create(ReadOnlySpan<byte> colr, ReadOnlySpan<byte> cpal, int glyphCount)
+		=> CreateWithPalette(colr, ReadPalette(cpal), glyphCount);
+
+	/// <summary>Reads the layered glyphs of a face with the colors of <paramref name="palette"/>, or returns null.</summary>
+	/// <param name="colr">The <c>COLR</c> table.</param>
+	/// <param name="palette">The palette (straight ARGB): a CPAL palette, with overrides.</param>
+	/// <param name="glyphCount">The number of glyphs of the face.</param>
+	/// <returns>The layered glyphs, or null.</returns>
+	public static ColorLayerTable? CreateWithPalette(ReadOnlySpan<byte> colr, uint[] palette, int glyphCount)
 	{
 		try
 		{
-			return Parse(colr, cpal, glyphCount);
+			return Parse(colr, palette, glyphCount);
 		}
 		catch (Exception ex) when (ex is InvalidDataException or IndexOutOfRangeException or ArgumentOutOfRangeException or OverflowException)
 		{
@@ -79,7 +87,7 @@ internal sealed class ColorLayerTable
 		return true;
 	}
 
-	private static ColorLayerTable? Parse(ReadOnlySpan<byte> colr, ReadOnlySpan<byte> cpal, int glyphCount)
+	private static ColorLayerTable? Parse(ReadOnlySpan<byte> colr, uint[] palette, int glyphCount)
 	{
 		if (colr.Length < 14)
 		{
@@ -94,8 +102,6 @@ internal sealed class ColorLayerTable
 		{
 			return null;
 		}
-
-		uint[] palette = ReadPalette(cpal);
 
 		// The layer records, with their colors resolved (null: left out).
 		var resolved = new ColorLayer?[layerCount];
@@ -157,7 +163,29 @@ internal sealed class ColorLayerTable
 	}
 
 	/// <summary>Reads the first palette of a <c>CPAL</c> table as straight ARGB colors (empty when there is none).</summary>
-	private static uint[] ReadPalette(ReadOnlySpan<byte> cpal)
+	internal static uint[] ReadPalette(ReadOnlySpan<byte> cpal) => ReadPalette(cpal, 0);
+
+	/// <summary>Returns the number of palettes of a CPAL table.</summary>
+	internal static int PaletteCount(ReadOnlySpan<byte> cpal) => cpal.Length < 14 ? 0 : BigEndian.U16(cpal, 4);
+
+	/// <summary>
+	/// Returns the type flags of palette <paramref name="index"/> (CPAL version 1: bit 0 usable with a light background,
+	/// bit 1 with a dark background), or 0.
+	/// </summary>
+	internal static uint PaletteType(ReadOnlySpan<byte> cpal, int index)
+	{
+		int palettes = PaletteCount(cpal);
+		if (cpal.Length < 14 || BigEndian.U16(cpal, 0) < 1 || (uint)index >= (uint)palettes)
+		{
+			return 0;
+		}
+
+		int types = BigEndian.Offset32(cpal, 12 + (2 * palettes));
+		return types != 0 && BigEndian.InRange(cpal, types + (4 * index), 4) ? BigEndian.U32(cpal, types + (4 * index)) : 0;
+	}
+
+	/// <summary>Returns palette <paramref name="index"/> of a CPAL table (straight ARGB), or an empty palette.</summary>
+	internal static uint[] ReadPalette(ReadOnlySpan<byte> cpal, int index)
 	{
 		if (cpal.Length < 14)
 		{
@@ -173,7 +201,12 @@ internal sealed class ColorLayerTable
 			return [];
 		}
 
-		int first = BigEndian.U16(cpal, 12);
+		if ((uint)index >= (uint)palettes || !BigEndian.InRange(cpal, 12 + (2 * index), 2))
+		{
+			return [];
+		}
+
+		int first = BigEndian.U16(cpal, 12 + (2 * index));
 		int usable = Math.Max(0, Math.Min(entries, records - first));
 		uint[] colors = new uint[usable];
 		for (int i = 0; i < usable; i++)

@@ -23,7 +23,7 @@ internal sealed class CffTable
 	/// </summary>
 	private static readonly ushort[] StandardEncodingSids = BuildStandardEncoding();
 
-	private readonly byte[] data;
+	private readonly ReadOnlyMemory<byte> data;
 	private readonly CffIndex charStrings;
 	private readonly CffIndex globalSubrs;
 	private readonly CffIndex strings;
@@ -45,7 +45,7 @@ internal sealed class CffTable
 	private int[]? charset;
 	private Dictionary<int, int>? sidToGlyph;
 
-	private CffTable(byte[] data, bool cff2, CffIndex charStrings, CffIndex globalSubrs, CffIndex strings, CffPrivate[] privates, int fdSelect, int charset, int encoding, int[] regions, double[]? fontMatrix, int unitsPerEm)
+	private CffTable(ReadOnlyMemory<byte> data, bool cff2, CffIndex charStrings, CffIndex globalSubrs, CffIndex strings, CffPrivate[] privates, int fdSelect, int charset, int encoding, int[] regions, double[]? fontMatrix, int unitsPerEm)
 	{
 		this.data = data;
 		this.IsCff2 = cff2;
@@ -89,10 +89,17 @@ internal sealed class CffTable
 	/// <param name="cff2">Whether this is CFF2.</param>
 	/// <param name="unitsPerEm">The head unitsPerEm, used with a non-default FontMatrix.</param>
 	public static CffTable Parse(ReadOnlySpan<byte> table, bool cff2, int unitsPerEm)
-	{
-		byte[] data = table.ToArray();
-		return cff2 ? ParseCff2(data, unitsPerEm) : ParseCff(data, unitsPerEm);
-	}
+		=> Parse((ReadOnlyMemory<byte>)table.ToArray(), cff2, unitsPerEm);
+
+	/// <summary>
+	/// Parses a <c>CFF </c> or <c>CFF2</c> table over the font data without copying it (the charstrings of a CJK font
+	/// are most of the file: with a mapped file they stay in the shared mapping).
+	/// </summary>
+	/// <param name="table">The table bytes, kept by the table.</param>
+	/// <param name="cff2">Whether this is CFF2.</param>
+	/// <param name="unitsPerEm">The head unitsPerEm, used with a non-default FontMatrix.</param>
+	public static CffTable Parse(ReadOnlyMemory<byte> table, bool cff2, int unitsPerEm)
+		=> cff2 ? ParseCff2(table, unitsPerEm) : ParseCff(table, unitsPerEm);
 
 	/// <summary>Returns the font dict index used by <paramref name="glyph"/>.</summary>
 	public int GetFontDictIndex(int glyph)
@@ -102,7 +109,7 @@ internal sealed class CffTable
 			return 0;
 		}
 
-		ReadOnlySpan<byte> d = this.data;
+		ReadOnlySpan<byte> d = this.data.Span;
 		int o = this.fdSelectOffset;
 		int format = BigEndian.U8(d, o);
 		int fd;
@@ -219,7 +226,7 @@ internal sealed class CffTable
 			return 0;
 		}
 
-		ReadOnlySpan<byte> d = this.data;
+		ReadOnlySpan<byte> d = this.data.Span;
 		int o = this.encodingOffset;
 		int format = BigEndian.U8(d, o);
 		int glyph = 0;
@@ -312,9 +319,9 @@ internal sealed class CffTable
 		=> Math.Abs(m.M11 - 1) < 1e-4 && Math.Abs(m.M22 - 1) < 1e-4 && Math.Abs(m.M12) < 1e-6 && Math.Abs(m.M21) < 1e-6
 			&& Math.Abs(m.M31) < 1e-3 && Math.Abs(m.M32) < 1e-3;
 
-	private static CffTable ParseCff(byte[] data, int unitsPerEm)
+	private static CffTable ParseCff(ReadOnlyMemory<byte> data, int unitsPerEm)
 	{
-		ReadOnlySpan<byte> d = data;
+		ReadOnlySpan<byte> d = data.Span;
 		int major = BigEndian.U8(d, 0);
 		int hdrSize = BigEndian.U8(d, 2);
 		if (major != 1 || hdrSize < 4)
@@ -374,9 +381,9 @@ internal sealed class CffTable
 		};
 	}
 
-	private static CffTable ParseCff2(byte[] data, int unitsPerEm)
+	private static CffTable ParseCff2(ReadOnlyMemory<byte> data, int unitsPerEm)
 	{
-		ReadOnlySpan<byte> d = data;
+		ReadOnlySpan<byte> d = data.Span;
 		int major = BigEndian.U8(d, 0);
 		int hdrSize = BigEndian.U8(d, 2);
 		int topLength = BigEndian.U16(d, 3);
@@ -418,7 +425,7 @@ internal sealed class CffTable
 			return;
 		}
 
-		ReadOnlySpan<byte> d = this.data;
+		ReadOnlySpan<byte> d = this.data.Span;
 		int ivs = this.variationStoreOffset;
 		long regionList = ivs + (long)BigEndian.U32(d, ivs + 2);
 		if (!BigEndian.InRange(d, regionList, 4))
@@ -488,7 +495,7 @@ internal sealed class CffTable
 		return result;
 	}
 
-	private static CffPrivate[] ReadFdArray(byte[] data, int offset, bool cff2, int[]? regions = null)
+	private static CffPrivate[] ReadFdArray(ReadOnlyMemory<byte> data, int offset, bool cff2, int[]? regions = null)
 	{
 		CffIndex fdArray = CffIndex.Read(data, offset, cff2);
 		if (fdArray.Count == 0 || fdArray.Count > 256 * (cff2 ? 256 : 1))
@@ -508,7 +515,7 @@ internal sealed class CffTable
 		return result;
 	}
 
-	private static CffPrivate ReadPrivate(byte[] data, CffDict dict, bool cff2, int[]? regions = null)
+	private static CffPrivate ReadPrivate(ReadOnlyMemory<byte> data, CffDict dict, bool cff2, int[]? regions = null)
 	{
 		var priv = new CffPrivate();
 		double[]? p = dict.Get(18);
@@ -526,7 +533,7 @@ internal sealed class CffTable
 		int offset = (int)p[1];
 		Func<int, int>? regionCount = regions is null ? null
 			: vs => (uint)vs < (uint)regions.Length ? regions[vs] : throw BigEndian.Invalid("Invalid CFF2 vsindex.");
-		CffDict pd = CffDict.Parse(BigEndian.Slice(data, offset, size), cff2, regionCount);
+		CffDict pd = CffDict.Parse(BigEndian.Slice(data.Span, offset, size), cff2, regionCount);
 		priv.DefaultWidthX = pd.GetNumber(20, 0);
 		priv.NominalWidthX = pd.GetNumber(21, 0);
 		priv.VsIndex = pd.GetInt(22, 0);
@@ -565,7 +572,7 @@ internal sealed class CffTable
 			return map;
 		}
 
-		ReadOnlySpan<byte> d = this.data;
+		ReadOnlySpan<byte> d = this.data.Span;
 		int format = BigEndian.U8(d, o);
 		int pos = o + 1;
 		int g = 1;

@@ -9,8 +9,9 @@ internal enum X11SessionKind
 	X11,
 
 	/// <summary>
-	/// A Wayland session. XWayland (the <c>DISPLAY</c> of a Wayland session) shows only the X11 windows: the Wayland
-	/// windows and the desktop are not in its root window, which reads black or stale where they are.
+	/// A Wayland session, captured through the desktop portal. XWayland (the <c>DISPLAY</c> of a Wayland session) shows
+	/// only the X11 windows: the Wayland windows and the desktop are not in its root window, which reads black or stale
+	/// where they are.
 	/// </summary>
 	Wayland,
 
@@ -20,7 +21,7 @@ internal enum X11SessionKind
 
 /// <summary>
 /// Detects the graphical session from the environment (<c>WAYLAND_DISPLAY</c>, <c>XDG_SESSION_TYPE</c>,
-/// <c>DISPLAY</c>) before the X11 backend connects to it.
+/// <c>DISPLAY</c>) before the X11 or Wayland backend connects to it.
 /// </summary>
 internal sealed class X11Session
 {
@@ -37,7 +38,7 @@ internal sealed class X11Session
 	/// <summary>Gets the X11 display name (<c>DISPLAY</c>) of an X11 session.</summary>
 	public string? Display { get; }
 
-	/// <summary>Gets the reason the desktop cannot be captured, or a description of the X11 session.</summary>
+	/// <summary>Gets the reason the desktop cannot be captured, or a description of the session.</summary>
 	public string Message { get; }
 
 	/// <summary>Detects the session.</summary>
@@ -58,10 +59,8 @@ internal sealed class X11Session
 		if (!string.IsNullOrEmpty(wayland) || string.Equals(sessionType, "wayland", StringComparison.OrdinalIgnoreCase))
 		{
 			string which = !string.IsNullOrEmpty(wayland) ? $"WAYLAND_DISPLAY={wayland}" : "XDG_SESSION_TYPE=wayland";
-			string message = $"CopyFromScreen cannot capture the desktop of a Wayland session ({which}): XWayland gives X11 "
-				+ "applications only their own windows, not the whole desktop, and a Wayland compositor allows screen capture "
-				+ "only through the xdg-desktop-portal, which SDM does not use. Run the application in an X11 session to "
-				+ "capture the screen.";
+			string message = $"Wayland session ({which}): the desktop is captured through the Screenshot portal of "
+				+ "xdg-desktop-portal (XWayland gives X11 applications only their own windows).";
 			return new X11Session(X11SessionKind.Wayland, null, message);
 		}
 

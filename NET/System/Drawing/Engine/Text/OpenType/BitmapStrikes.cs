@@ -32,7 +32,7 @@ internal sealed class BitmapStrikes
 	private const uint PngType = 0x706E6720; // 'png '
 	private const uint DupeType = 0x64757065; // 'dupe'
 
-	private readonly byte[] file;
+	private readonly FontData file;
 	private readonly TableRecord eblc;
 	private readonly TableRecord ebdt;
 	private readonly TableRecord cblc;
@@ -45,7 +45,7 @@ internal sealed class BitmapStrikes
 	private readonly Dictionary<(int Strike, int Glyph), BitmapGlyph?> cache = new();
 	private long cachedBytes;
 
-	private BitmapStrikes(byte[] file, SfntDirectory directory, int glyphCount, int unitsPerEm, Func<int, int> advanceWidth)
+	private BitmapStrikes(FontData file, SfntDirectory directory, int glyphCount, int unitsPerEm, Func<int, int> advanceWidth)
 	{
 		this.file = file;
 		this.glyphCount = glyphCount;
@@ -476,7 +476,7 @@ internal sealed class BitmapStrikes
 			return null;
 		}
 
-		ReadOnlySpan<byte> d = new(this.file, location.Offset, location.Length);
+		ReadOnlySpan<byte> d = this.file.Slice(location.Offset, location.Length);
 		GlyphMetrics m = location.Metrics;
 		int p = 0;
 		switch (location.ImageFormat)
@@ -624,7 +624,7 @@ internal sealed class BitmapStrikes
 	{
 		try
 		{
-			DecodedImage image = PngDecoder.Decode(new ReadOnlyMemory<byte>(this.file, offset, length));
+			DecodedImage image = PngDecoder.Decode(this.file.Memory.Slice(offset, length));
 			PixelBuffer buffer = image.Frames[0].Pixels;
 			int w = buffer.Width, h = buffer.Height;
 			if (w <= 0 || h <= 0 || w > MaxSide || h > MaxSide)
@@ -688,7 +688,7 @@ internal sealed class BitmapStrikes
 			(sbyte)BigEndian.U8(d, p + 6),
 			BigEndian.U8(d, p + 7));
 
-	private ReadOnlySpan<byte> Span(TableRecord table) => new(this.file, table.Offset, table.Length);
+	private ReadOnlySpan<byte> Span(TableRecord table) => this.file.Slice(table.Offset, table.Length);
 
 	/// <summary>Where the image data of a glyph lies and the metrics its index subtable gives (formats 2 and 5).</summary>
 	private readonly record struct Location(int ImageFormat, int Offset, int Length, bool HasMetrics, GlyphMetrics Metrics);

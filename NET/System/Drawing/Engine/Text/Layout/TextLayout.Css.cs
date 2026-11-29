@@ -1,7 +1,9 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Engine.Geometry;
 using System.Drawing.Engine.Text.OpenType;
 using System.Drawing.Engine.Text.Unicode;
+using System.Numerics;
 
 namespace System.Drawing.Engine.Text.Layout;
 
@@ -34,6 +36,9 @@ namespace System.Drawing.Engine.Text.Layout;
 /// </remarks>
 internal sealed partial class TextLayout
 {
+	// Chromium's largest gap around the ink an underline skips, in CSS pixels (kDecorationClipMaxDilation).
+	private const float SkipInkMaxDilation = 13F;
+
 	private CssLayoutOptions? css;
 
 	// The per-line boxes of the CSS layout where fallback fonts make lines taller (see SetCssLineBoxes), or null.
@@ -362,6 +367,241 @@ internal sealed partial class TextLayout
 	}
 
 	/// <summary>
+	/// Justifies a line (CSS <c>text-align: justify</c>): a line that wraps (not the last of its paragraph, nor one with
+	/// an ellipsis) gets the space it lacks to the available width at its justification opportunities (CSS Text 3, 7.3):
+	/// the word separators (<c>inter-word</c>), every character (<c>inter-character</c>), or both, the characters of CJK
+	/// text counting as words (<c>auto</c>). Returns the stretched width, or null when the line is not justified.
+	/// </summary>
+	private float? JustifyCssLine(ref Line line, float width)
+	{
+		if (!line.SoftWrap || line.HasEllipsis || !(width < this.avail))
+		{
+			return null;
+		}
+
+		// The content: the trailing white space hangs and is not stretched.
+		int end = line.End;
+		while (end > line.Start && this.kinds[end - 1] is CharKind.Space or CharKind.Break or CharKind.Invisible or CharKind.Trail)
+		{
+			end--;
+		}
+
+		CssJustifyMode mode = this.css!.JustifyMode;
+		int last = -1;
+		for (int i = line.Start; i < end; i++)
+		{
+			if (this.IsJustifiedUnit(i))
+			{
+				last = i;
+			}
+		}
+
+		// The opportunities: after each separator or character of the line but the last.
+		int count = 0;
+		for (int pass = 0; pass < 2; pass++)
+		{
+			float each = pass == 1 ? (this.avail - width) / count : 0F;
+			for (int i = line.Start; i < end; i++)
+			{
+				if (i == last || !this.IsJustifiedUnit(i))
+				{
+					continue;
+				}
+
+				bool opportunity = mode switch
+				{
+					CssJustifyMode.InterCharacter => true,
+					CssJustifyMode.InterWord => this.kinds[i] == CharKind.Space && IsWordSeparator(this.chars[i]),
+					_ => (this.kinds[i] == CharKind.Space && IsWordSeparator(this.chars[i])) || IsCjk(this.CodePointAt(i)) || IsCjk(this.CodePointAfter(i)),
+				};
+				if (!opportunity)
+				{
+					continue;
+				}
+
+				if (pass == 0)
+				{
+					count++;
+				}
+				else
+				{
+					this.justify![i] = each;
+				}
+			}
+
+			if (count == 0)
+			{
+				return null;
+			}
+		}
+
+		return this.avail;
+	}
+
+	/// <summary>Returns whether code unit <paramref name="i"/> starts a character that justification may stretch after.</summary>
+	private bool IsJustifiedUnit(int i)
+		=> this.kinds[i] is CharKind.Glyph or CharKind.Space && !(this.shaped && this.clusterRole[i] == RoleContinuation)
+		&& !(this.kinds[i] == CharKind.Glyph && this.advances[i] == 0);
+
+	/// <summary>Returns the code point at <paramref name="i"/>.</summary>
+	private int CodePointAt(int i)
+		=> char.IsHighSurrogate(this.chars[i]) && i + 1 < this.length && char.IsLowSurrogate(this.chars[i + 1]) ? char.ConvertToUtf32(this.chars[i], this.chars[i + 1]) : this.chars[i];
+
+	/// <summary>Returns the code point of the character after the one at <paramref name="i"/>, or 0.</summary>
+	private int CodePointAfter(int i)
+	{
+		int next = i + (char.IsHighSurrogate(this.chars[i]) ? 2 : 1);
+		while (next < this.length && this.shaped && this.clusterRole[next] == RoleContinuation)
+		{
+			next++;
+		}
+
+		return next < this.length ? this.CodePointAt(next) : 0;
+	}
+
+	/// <summary>Returns whether a code point is CJK text, justified between its characters (ideographs, kana, Hangul, CJK punctuation, full-width forms).</summary>
+	private static bool IsCjk(int cp)
+		=> cp is (>= 0x1100 and <= 0x11FF) or (>= 0x2E80 and <= 0x9FFF) or (>= 0xA960 and <= 0xA97F) or (>= 0xAC00 and <= 0xD7FF)
+			or (>= 0xF900 and <= 0xFAFF) or (>= 0xFE30 and <= 0xFE4F) or (>= 0xFF00 and <= 0xFFEF) or (>= 0x20000 and <= 0x3FFFF);
+
+	/// <summary>
+	/// Adds an underline that skips the glyph ink (CSS <c>text-decoration-skip-ink: auto</c>), as Chromium draws it:
+	/// where the outline of a glyph of the line crosses the underline band, the underline is cut over the glyph's
+	/// crossing extended on each side by the CSS underline thickness (a tenth of the font size, at most 13 px).
+	/// </summary>
+	private void AddSkipInkUnderline(RectangleF underline, int firstPlaced)
+	{
+		// The gap around the ink is the CSS underline thickness, text-decoration-thickness: auto (a tenth of the font
+		// size; measured in Chromium: 24, 48 and 72 px, and explicit thicknesses of 1 and 6 px), at most 13 px.
+		float dilation = this.css is { } css ? Math.Min(this.font.EmSize / 10F, SkipInkMaxDilation * css.UnitsPerPixel) : this.font.EmSize / 10F;
+		var gaps = new List<(float Left, float Right)>();
+		var lines = new Polylines();
+		var sink = new TextGeometry.FlatteningSink();
+		for (int k = firstPlaced; k < this.placedCount; k++)
+		{
+			PlacedGlyph g = this.placed[k];
+			LayoutFace face = this.faces[g.FaceIndex];
+			GlyphOutline outline = face.Face.GetGlyphOutline(g.Glyph);
+			if (outline.IsEmpty)
+			{
+				continue;
+			}
+
+			float scale = this.font.EmSize / face.UnitsPerEm;
+			Matrix3x2 toLayout = new(scale, 0, 0, -scale, g.X, g.Y);
+			if (face.SimulateItalic)
+			{
+				toLayout = new Matrix3x2(1, 0, -SyntheticStyle.ItalicShear, 1, 0, 0) * toLayout;
+			}
+
+			lines.Clear();
+			sink.Reset(lines, 0.05F * scale * face.UnitsPerEm / 64F);
+			outline.Replay(sink, toLayout);
+			sink.Finish();
+			if (Intercept(lines, underline.Top, underline.Bottom) is { } x)
+			{
+				gaps.Add((x.Left - dilation, x.Right + dilation));
+			}
+		}
+
+		gaps.Sort((a, b) => a.Left.CompareTo(b.Left));
+		float left = underline.Left;
+		foreach ((float gl, float gr) in gaps)
+		{
+			if (gl > left)
+			{
+				this.decorations.Add(RectangleF.FromLTRB(left, underline.Top, Math.Min(gl, underline.Right), underline.Bottom));
+			}
+
+			left = Math.Max(left, gr);
+			if (left >= underline.Right)
+			{
+				return;
+			}
+		}
+
+		if (left < underline.Right)
+		{
+			this.decorations.Add(RectangleF.FromLTRB(left, underline.Top, underline.Right, underline.Bottom));
+		}
+	}
+
+	/// <summary>
+	/// Returns the horizontal extent of the parts of closed figures between <paramref name="top"/> and
+	/// <paramref name="bottom"/> (the edges clipped to the band), or null when none is in it.
+	/// </summary>
+	private static (float Left, float Right)? Intercept(Polylines figures, float top, float bottom)
+	{
+		float min = float.PositiveInfinity, max = float.NegativeInfinity;
+		for (int f = 0; f < figures.FigureCount; f++)
+		{
+			ReadOnlySpan<PointF> pts = figures.GetFigure(f);
+			for (int i = 0; i < pts.Length; i++)
+			{
+				PointF a = pts[i], b = pts[(i + 1) % pts.Length];
+				float y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y);
+				if (y1 < top || y0 > bottom)
+				{
+					continue;
+				}
+
+				// The part of the edge in the band.
+				float ta = 0F, tb = 1F;
+				if (a.Y != b.Y)
+				{
+					float t0 = (top - a.Y) / (b.Y - a.Y), t1 = (bottom - a.Y) / (b.Y - a.Y);
+					ta = Math.Max(0F, Math.Min(t0, t1));
+					tb = Math.Min(1F, Math.Max(t0, t1));
+				}
+
+				float xa = a.X + ((b.X - a.X) * ta), xb = a.X + ((b.X - a.X) * tb);
+				min = Math.Min(min, Math.Min(xa, xb));
+				max = Math.Max(max, Math.Max(xa, xb));
+			}
+		}
+
+		return min <= max ? (min, max) : null;
+	}
+
+	/// <summary>Returns whether a line that ends at <paramref name="end"/> ends at a soft hyphen that shows a hyphen.</summary>
+	private bool EndsWithShownHyphen(int end)
+		=> this.css!.Hyphens == CssHyphensMode.Manual && end > 0 && this.chars[end - 1] == '\u00AD';
+
+	/// <summary>
+	/// Adds CSS <c>letter-spacing</c> after each typographic character unit (a grapheme cluster: the head of a shaped
+	/// cluster) and <c>word-spacing</c> to each word separator (CSS Text 3, 8.1 and 8.2).
+	/// </summary>
+	private void ApplyCssSpacing()
+	{
+		CssLayoutOptions css = this.css!;
+		for (int i = 0; i < this.length; i++)
+		{
+			CharKind kind = this.kinds[i];
+			if (kind is not (CharKind.Glyph or CharKind.Space) || (this.shaped && this.clusterRole[i] == RoleContinuation))
+			{
+				continue;
+			}
+
+			// Marks join the character before them (unshaped marks have no advance of their own).
+			if (kind == CharKind.Glyph && this.advances[i] == 0 && IsMark(char.IsSurrogate(this.chars[i]) && i + 1 < this.length ? char.ConvertToUtf32(this.chars[i], this.chars[i + 1]) : this.chars[i]))
+			{
+				continue;
+			}
+
+			float extra = css.LetterSpacing;
+			if (kind == CharKind.Space && IsWordSeparator(this.chars[i]))
+			{
+				extra += css.WordSpacing;
+			}
+
+			this.advances[i] += extra;
+		}
+	}
+
+	/// <summary>Returns whether <paramref name="c"/> is a CSS word separator (CSS Text 3, 8.1).</summary>
+	private static bool IsWordSeparator(char c) => c is ' ' or '\u00A0' or '\u1361';
+
+	/// <summary>
 	/// Records the kerning between consecutive clusters of one face (see <see cref="kernAfter"/>): Chromium shapes each
 	/// line on its own, so a pair split by a line break is not kerned (measured: Arial 20 px "VA" broken after the V
 	/// leaves the V its whole advance).
@@ -465,7 +705,7 @@ internal sealed partial class TextLayout
 			}
 			else
 			{
-				LineBreaker.GetBreakOpportunities(new ReadOnlySpan<char>(this.chars, 0, n), this.breaks, CssLineBreakTailoring.Instance);
+				LineBreaker.GetBreakOpportunities(new ReadOnlySpan<char>(this.chars, 0, n), this.breaks, CssLineBreakTailoring.For(options.WordBreak, options.Hyphens));
 			}
 		}
 
@@ -531,6 +771,7 @@ internal sealed partial class TextLayout
 			int contentEnd = lineEnd == end ? next : lineEnd;
 			this.AddLine(s, lineEnd, contentEnd, end);
 			this.lines[this.lineCount - 1].SoftWrap = lineEnd < end;
+			this.lines[this.lineCount - 1].HasHyphen = lineEnd < end && this.EndsWithShownHyphen(lineEnd);
 			if (!wrap && this.alongBounded && this.format.Trimming != TextTrimming.None && this.MeasureRun(s, end).Width > this.avail + Epsilon)
 			{
 				this.TrimLine(ref this.lines[this.lineCount - 1], end);
@@ -562,7 +803,11 @@ internal sealed partial class TextLayout
 					return i;
 				}
 
-				lastBreak = i;
+				// A break at a soft hyphen that shows a hyphen: only when the line fits with the hyphen.
+				if (!this.EndsWithShownHyphen(i) || !this.ExceedsCssLine(pos + this.HyphenWidth(i - 1)))
+				{
+					lastBreak = i;
+				}
 			}
 
 			CharKind kind = this.kinds[i];

@@ -48,8 +48,80 @@ internal enum CssLineHeightKind : byte
 /// The settings of the CSS text layout (<see cref="TextLayoutFormat.Css"/>): the CSS properties that change the
 /// layout of a run of text in one font, and the size of a CSS pixel in layout units.
 /// </summary>
+/// <summary>The CSS <c>word-break</c> property.</summary>
+internal enum CssWordBreakMode : byte
+{
+	/// <summary><c>normal</c>: the Unicode line breaking rules.</summary>
+	Normal,
+
+	/// <summary><c>break-all</c>: lines may break between any two letters.</summary>
+	BreakAll,
+
+	/// <summary><c>keep-all</c>: no breaks between the letters of CJK text (only at spaces and punctuation).</summary>
+	KeepAll,
+}
+
+/// <summary>The CSS <c>hyphens</c> property.</summary>
+internal enum CssHyphensMode : byte
+{
+	/// <summary>SDM's behavior before the property: a soft hyphen is a break opportunity that shows no hyphen.</summary>
+	Unset,
+
+	/// <summary><c>none</c>: soft hyphens are not break opportunities.</summary>
+	None,
+
+	/// <summary><c>manual</c>: a line that ends at a soft hyphen shows a hyphen.</summary>
+	Manual,
+}
+
+/// <summary>The CSS <c>text-justify</c> property.</summary>
+internal enum CssJustifyMode : byte
+{
+	/// <summary><c>auto</c>: between words, and between the characters of CJK text (as Chromium).</summary>
+	Auto,
+
+	/// <summary><c>inter-word</c>: between words only.</summary>
+	InterWord,
+
+	/// <summary><c>inter-character</c>: between characters.</summary>
+	InterCharacter,
+
+	/// <summary><c>none</c>: no justification.</summary>
+	None,
+}
+
 internal sealed class CssLayoutOptions
 {
+	/// <summary>Gets or sets the CSS <c>letter-spacing</c>, in layout units (added after each character).</summary>
+	public float LetterSpacing { get; set; }
+
+	/// <summary>Gets or sets the CSS <c>word-spacing</c>, in layout units (added to each word separator).</summary>
+	public float WordSpacing { get; set; }
+
+	/// <summary>Gets or sets the CSS <c>word-break</c> property.</summary>
+	public CssWordBreakMode WordBreak { get; set; }
+
+	/// <summary>Gets or sets the CSS <c>hyphens</c> property.</summary>
+	public CssHyphensMode Hyphens { get; set; }
+
+	/// <summary>Gets or sets a value indicating whether the lines are justified (CSS <c>text-align: justify</c>).</summary>
+	public bool Justify { get; set; }
+
+	/// <summary>Gets or sets the CSS <c>text-justify</c> property.</summary>
+	public CssJustifyMode JustifyMode { get; set; }
+
+	/// <summary>Gets or sets a value indicating whether underlines skip the glyph ink (CSS <c>text-decoration-skip-ink: auto</c>).</summary>
+	public bool SkipInk { get; set; }
+
+	/// <summary>Gets or sets the OpenType features turned on or off (CSS <c>font-feature-settings</c>), or null.</summary>
+	public Shaping.FontFeatureSettings? Features { get; set; }
+
+	/// <summary>Gets or sets the variation axis values (CSS <c>font-variation-settings</c>), or null.</summary>
+	public OpenType.FontVariationSettings? Variations { get; set; }
+
+	/// <summary>Gets a value indicating whether the text has spacing (letter or word spacing).</summary>
+	public bool HasSpacing => this.LetterSpacing != 0 || this.WordSpacing != 0;
+
 	/// <summary>Gets or sets the <c>white-space</c> property.</summary>
 	public CssWhiteSpaceMode WhiteSpace { get; set; } = CssWhiteSpaceMode.PreWrap;
 

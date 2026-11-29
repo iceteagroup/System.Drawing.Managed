@@ -671,7 +671,8 @@ namespace System.Drawing
 		/// <returns>The height, in pixels, of this <see cref="Font"/>.</returns>
 		public float GetHeight(float dpi)
 		{
-			GdiFontMetrics metrics = this.Face.Metrics;
+			// From the font index when the face is not loaded (Height on every font of a list loaded every face).
+			GdiFontMetrics metrics = this.face?.Metrics ?? this.FontFamily.GetMetrics(this.Style);
 			return metrics.LineSpacing * this.GetSizeInPixels(dpi) / metrics.EmHeight;
 		}
 

@@ -73,6 +73,9 @@ internal sealed partial class TextGeometry
 		geometry.placements.Clear();
 		geometry.colorGlyphs.Clear();
 		geometry.colorLayers.Clear();
+		geometry.Foreground = 0xFF000000u;
+		geometry.PaintColorGlyphs = true;
+		geometry.Palette = null;
 
 		// The cache is per thread (a server can run hundreds): the contours of a long text are not kept.
 		if (ReferenceEquals(cached, geometry)
@@ -124,7 +127,13 @@ internal sealed partial class TextGeometry
 			}
 
 			transform *= Matrix3x2.CreateTranslation(g.X, g.Y) * toWorld;
-			if (TryGetLayers(face, g.Glyph, out ReadOnlySpan<ColorLayer> layers))
+			if (this.GetPaintedGlyph(face, g.Glyph, pixelsPerEm) is not null && this.TryAddColorGlyph(face, g, em, pixelsPerEm, toWorld))
+			{
+				// A painted color glyph (COLR version 1, SVG): its image, resampled.
+				continue;
+			}
+
+			if (this.TryGetLayers(face, g.Glyph, out ReadOnlySpan<ColorLayer> layers))
 			{
 				// A layered color glyph: the contours of its layers, each with its color.
 				this.AddLayerContours(face, layers, pixelsPerEm, hinting, transform, tolerance, em);
@@ -270,13 +279,12 @@ internal sealed partial class TextGeometry
 	/// </summary>
 	private bool TryAddColorGlyph(LayoutFace face, PlacedGlyph g, float em, float pixelsPerEm, in Matrix3x2 toWorld)
 	{
-		if (face.Face.Bitmaps is not { HasColor: true } bitmaps || bitmaps.GetGlyph(g.Glyph, pixelsPerEm, true) is not { IsColor: true } bitmap
-			|| bitmap.Width == 0 || bitmap.Height == 0)
+		if (this.GetColorBitmap(face, g.Glyph, pixelsPerEm) is not { IsColor: true } bitmap || bitmap.Width == 0 || bitmap.Height == 0)
 		{
 			return false;
 		}
 
-		float kx = em / bitmap.Strike.PixelsPerEmX, ky = em / bitmap.Strike.PixelsPerEmY;
+		float kx = em / bitmap.PixelsPerEmX, ky = em / bitmap.PixelsPerEmY;
 		Matrix3x2 m = new(kx, 0, 0, ky, bitmap.BearingX * kx, -bitmap.BearingY * ky);
 		if (face.SimulateItalic)
 		{

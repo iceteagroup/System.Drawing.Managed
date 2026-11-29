@@ -43,6 +43,15 @@ build DirectSdcGlobal "(i) direct System.Drawing.Common with Aliases=global and 
 build_fails NetFx.CSharp73 CS0433 "(j) net48 with C# 7.3: System.Drawing.dll stays global"
 if dotnet build NetFx.CSharp73 -nologo -v q -p:SystemDrawingManagedReplacesSystemDrawing=true 2>&1 | grep -q "error SDM0001"; then pass "(j) net48 with C# 7.3 and the property set: SDM0001"; else fail "(j) net48 with C# 7.3 and the property set: no SDM0001"; fi
 
+build Vb.Console "(k) Visual Basic console without System.Drawing.Common: System.Drawing is SDM"
+if out=$(dotnet artifacts/build/bin/Vb.Console/debug/Vb.Console.dll 2>&1); then pass "(k) runs: $out"; else fail "(k) run: $out"; fi
+build Vb.Sdc "(l) Visual Basic with System.Drawing.Common: removed from the compile references"
+if out=$(dotnet artifacts/build/bin/Vb.Sdc/debug/Vb.Sdc.dll 2>&1); then pass "(l) runs: $out"; else fail "(l) run: $out"; fi
+if [ -n "$(find artifacts/build/bin/Vb.Sdc -name 'System.Drawing.Common.dll' 2>/dev/null)" ]; then pass "(l) System.Drawing.Common is still in the output"; else fail "(l) System.Drawing.Common is not in the output"; fi
+build_fails Vb.OptOut BC30560 "(m) Visual Basic opt-out: System.Drawing.Common stays, ambiguous"
+build_fails Vb.WinForms BC30560 "(n) Visual Basic Windows Forms: ambiguous"
+if dotnet build Vb.WinForms -nologo -v n 2>&1 | grep -q "Visual Basic has no extern aliases"; then pass "(n) the package's message"; else fail "(n) no message from the package"; fi
+
 echo
 echo "$failures failed"
 if [ "${1:-}" = "--clean" ]; then rm -rf artifacts */bin */obj; fi

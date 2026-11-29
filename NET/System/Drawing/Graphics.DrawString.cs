@@ -120,6 +120,13 @@ public sealed partial class Graphics
 		TextLayoutFormat layoutFormat = TextLayoutBridge.ToLayoutFormat(format, layoutMode, TextLayoutBridge.GetUnitsPerCssPixel(font, emSize), this.cssTextOptions);
 		TextLayout layout = TextLayout.Rent();
 		TextGeometry geometry = TextGeometry.Rent();
+		geometry.Foreground = brush is SolidBrush textBrush ? unchecked((uint)textBrush.Color.ToArgb()) : 0xFF000000u;
+		// The palette of the color glyphs (CssTextOptions.FontPalette applies to both layout modes).
+		if (this.cssTextOptions?.FontPalette is { } palette && !palette.Selection.IsDefault)
+		{
+			geometry.Palette = palette.Selection;
+		}
+
 		try
 		{
 			layout.GridFitScale = this.GetGridFitScale(worldToDevice);

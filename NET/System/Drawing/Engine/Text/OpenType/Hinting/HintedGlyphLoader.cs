@@ -129,11 +129,11 @@ internal static class HintedGlyphLoader
 		short xMin = 0, yMax = 0;
 		if (length >= 10)
 		{
-			xMin = BigEndian.I16(face.File, offset + 2);
-			yMax = BigEndian.I16(face.File, offset + 8);
+			xMin = BigEndian.I16(face.File.Span, offset + 2);
+			yMax = BigEndian.I16(face.File.Span, offset + 8);
 		}
 
-		ReadOnlySpan<byte> g = length == 0 ? default : BigEndian.Slice(face.File, offset, length);
+		ReadOnlySpan<byte> g = length == 0 ? default : BigEndian.Slice(face.File.Span, offset, length);
 		short contours = length == 0 ? (short)0 : BigEndian.I16(g, 0);
 		GlyphPoints? points = null;
 		int instructionOffset = 0, instructionLength = 0;

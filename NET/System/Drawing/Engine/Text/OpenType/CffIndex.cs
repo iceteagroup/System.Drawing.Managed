@@ -5,12 +5,12 @@ namespace System.Drawing.Engine.Text.OpenType;
 /// <summary>An INDEX structure of CFF (16-bit count) or CFF2 (32-bit count), bounds-checked.</summary>
 internal readonly struct CffIndex
 {
-	private readonly byte[] data;
+	private readonly ReadOnlyMemory<byte> data;
 	private readonly int offsetsStart;
 	private readonly int offSize;
 	private readonly int dataStart;
 
-	private CffIndex(byte[] data, int count, int offSize, int offsetsStart, int dataStart, int end)
+	private CffIndex(ReadOnlyMemory<byte> data, int count, int offSize, int offsetsStart, int dataStart, int end)
 	{
 		this.data = data;
 		this.Count = count;
@@ -27,9 +27,9 @@ internal readonly struct CffIndex
 	public int End { get; }
 
 	/// <summary>Reads an INDEX at <paramref name="offset"/> of <paramref name="data"/>.</summary>
-	public static CffIndex Read(byte[] data, int offset, bool cff2)
+	public static CffIndex Read(ReadOnlyMemory<byte> data, int offset, bool cff2)
 	{
-		ReadOnlySpan<byte> d = data;
+		ReadOnlySpan<byte> d = data.Span;
 		uint count = cff2 ? BigEndian.U32(d, offset) : BigEndian.U16(d, offset);
 		int header = cff2 ? 4 : 2;
 		if (count == 0)
@@ -84,12 +84,12 @@ internal readonly struct CffIndex
 	public ReadOnlySpan<byte> Get(int i)
 	{
 		(int o, int l) = this.GetRange(i);
-		return new ReadOnlySpan<byte>(this.data, o, l);
+		return this.data.Span.Slice(o, l);
 	}
 
 	private long ReadOffset(int i)
 	{
-		ReadOnlySpan<byte> d = this.data;
+		ReadOnlySpan<byte> d = this.data.Span;
 		int at = this.offsetsStart + (i * this.offSize);
 		return this.offSize switch
 		{
