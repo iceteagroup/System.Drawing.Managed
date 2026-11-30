@@ -146,3 +146,17 @@ Licensed under the Creative Commons Attribution 4.0 International License (CC BY
 https://creativecommons.org/licenses/by/4.0/
 Source: https://github.com/dotnet/dotnet-api-docs
 Changes were made: the text was edited and extended to describe this library.
+
+-------------------------------------------------------------------------------------------
+AV1 Bitstream & Decoding Process Specification (Alliance for Open Media)
+-------------------------------------------------------------------------------------------
+
+The constant tables of the AV1 decoder (NET/System/Drawing/Engine/Codecs/Av1/Av1Tables.g.cs
+and Av1QuantizerMatrix.bin: scan orders, default CDFs, quantizer and quantizer matrix tables,
+filter taps and the other tables of the specification) are generated from the AV1
+specification by tools/Av1Tables/make_tables.py, and the decoding processes are implemented
+from its text.
+
+Copyright 2018, The Alliance for Open Media.
+Licensing information is available at http://aomedia.org/license/
+Source: https://github.com/AOMediaCodec/av1-spec

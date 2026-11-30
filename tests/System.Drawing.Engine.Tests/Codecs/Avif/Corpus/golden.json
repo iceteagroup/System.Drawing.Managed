@@ -1,0 +1,288 @@
+{
+ "aom-10bit.avif": {
+  "format": "420p10",
+  "height": 64,
+  "planes": [
+   "c1b3430a06cf31069744de35a9734298",
+   "907bded079de1059183ade5c39f76472",
+   "353fbf0682e19dd2023cb218e9652271"
+  ],
+  "png": "aom-10bit.png",
+  "width": 96
+ },
+ "aom-12bit.avif": {
+  "format": "444p12",
+  "height": 64,
+  "planes": [
+   "65bd4445cf60fb6d60a49f7f9227dec3",
+   "e69fa24acd2d968148eb3abd4a70ed6a",
+   "65b71e1c4de32de5139fc9dd60695bc0"
+  ],
+  "png": "aom-12bit.png",
+  "width": 96
+ },
+ "aom-400.avif": {
+  "format": "mono",
+  "height": 64,
+  "planes": [
+   "4f1576f4e123108baab4bcc1af535942",
+   null,
+   null
+  ],
+  "png": "aom-400.png",
+  "width": 96
+ },
+ "aom-420-s0.avif": {
+  "format": "420jpeg",
+  "height": 64,
+  "planes": [
+   "d4aba8e26fab0ebbbd8ddc2af975d0db",
+   "7ea18cdb7354d102dc5add761281ad85",
+   "aa91b576eb8982099896a3ee860185ec"
+  ],
+  "png": "aom-420-s0.png",
+  "width": 96
+ },
+ "aom-420.avif": {
+  "format": "420jpeg",
+  "height": 64,
+  "planes": [
+   "79358a9ae2eff951ac85fbb50426ac31",
+   "63db0a3ca4eb57ebf146c25283d4f37e",
+   "c9f6e653f2de9ba0b96ad67c62696825"
+  ],
+  "png": "aom-420.png",
+  "width": 96
+ },
+ "aom-422.avif": {
+  "format": "422",
+  "height": 64,
+  "planes": [
+   "98349464ebe40ff656fda2b99c491000",
+   "44ba045dde8246edd3239f973fd6efbb",
+   "8447d4529a98006f73f871121ffda4ca"
+  ],
+  "png": "aom-422.png",
+  "width": 96
+ },
+ "aom-444.avif": {
+  "format": "444",
+  "height": 64,
+  "planes": [
+   "8e05439a03ce45435430006555464c27",
+   "4a4279dc9e8b9380d4d18a0402145d0f",
+   "2ec46d216285e89d34f7f6e7da7ee099"
+  ],
+  "png": "aom-444.png",
+  "width": 96
+ },
+ "aom-alpha.avif": {
+  "format": "420jpeg",
+  "height": 60,
+  "planes": [
+   "10abb900efec22972eeb48337434ea9d",
+   "b3130f6dbcceee5f5f004c41b67a71f8",
+   "7f95cb2d623b031086f3142c56b455d2"
+  ],
+  "png": "aom-alpha.png",
+  "width": 80
+ },
+ "aom-clap.avif": {
+  "format": "420jpeg",
+  "height": 64,
+  "planes": [
+   "79358a9ae2eff951ac85fbb50426ac31",
+   "63db0a3ca4eb57ebf146c25283d4f37e",
+   "c9f6e653f2de9ba0b96ad67c62696825"
+  ],
+  "png": "aom-clap.png",
+  "width": 96
+ },
+ "aom-deltaq.avif": {
+  "format": "420jpeg",
+  "height": 200,
+  "planes": [
+   "11e7bff5e9caa95a24df71dbfbf57a42",
+   "6fd1ae9fff143d04396d9f79ef72bd71",
+   "81bcb4bcfd8ec0f9993eac7132759e96"
+  ],
+  "png": "aom-deltaq.png",
+  "width": 272
+ },
+ "aom-grain.avif": {
+  "format": "420jpeg",
+  "height": 64,
+  "planes": [
+   "330c818171cc03945987194b11e1c5c1",
+   "0d6f61376673bb6afb02f96645bb5aca",
+   "70eea656d737f10750592d4313c013a3"
+  ],
+  "png": "aom-grain.png",
+  "width": 96
+ },
+ "aom-grain10.avif": {
+  "format": "420p10",
+  "height": 64,
+  "planes": [
+   "bfb3b4cf92b8a85ea9f7560570807922",
+   "33ca57e9c5a80be6c9979649adfad1d2",
+   "94d808aea81ac8c5330fcb6413ebf674"
+  ],
+  "png": "aom-grain10.png",
+  "width": 96
+ },
+ "aom-grid.avif": {
+  "format": "420jpeg",
+  "height": 128,
+  "planes": [
+   "b6c9b73df50cce1e0ecd0d04927c5123",
+   "e8cfdc2fe6d02408141c24af87eb3a40",
+   "4810660c6047216fdf3bdfb0fc94eabc"
+  ],
+  "png": "aom-grid.png",
+  "width": 128
+ },
+ "aom-large.avif": {
+  "format": "420jpeg",
+  "height": 200,
+  "planes": [
+   "4c31d0a0818295ec764b78761d2bab93",
+   "c8e7297fe2e24af1d58532dbea546dc3",
+   "9674cf2df3fcb2ff44a594e6cf898efd"
+  ],
+  "png": "aom-large.png",
+  "width": 272
+ },
+ "aom-limited.avif": {
+  "format": "420jpeg",
+  "height": 64,
+  "planes": [
+   "e801fb62e1605e48449d3d9af2cef953",
+   "58eef954558817ceb6ccb1f25ba9dfe1",
+   "faf3ff2638376a23d7fffb7a1d3a1fac"
+  ],
+  "png": "aom-limited.png",
+  "width": 96
+ },
+ "aom-lossless.avif": {
+  "format": "444",
+  "height": 64,
+  "planes": [
+   "080cd781ae42f5e1613c8d31fee0e7fb",
+   "b25c42043cee34d24b96c50b1d7216a0",
+   "93a74dd0182e23efca9309edee65007a"
+  ],
+  "png": "aom-lossless.png",
+  "width": 96
+ },
+ "aom-odd.avif": {
+  "format": "420jpeg",
+  "height": 53,
+  "planes": [
+   "6a8a02da77ff531ee936a7266cd1692a",
+   "eafea5fba7b32729c5372938259b7c31",
+   "63b9c4918a0099419f15fef5ffda591e"
+  ],
+  "png": "aom-odd.png",
+  "width": 77
+ },
+ "aom-qm.avif": {
+  "format": "420jpeg",
+  "height": 64,
+  "planes": [
+   "fcd0f7f54244b2f45e1b790116469427",
+   "80b57a2978bc3f1d7e950958a29151bf",
+   "810054b1dc0d840e5ba916b788f0bfa1"
+  ],
+  "png": "aom-qm.png",
+  "width": 96
+ },
+ "aom-rot.avif": {
+  "format": "420jpeg",
+  "height": 53,
+  "planes": [
+   "d4e9ec6b1738958c40e87a7ab610a7d0",
+   "dbc31ff3b4b5ee761db4afb6312dfa02",
+   "66b26ca3de3fd5ad663ea0907fe4f4b9"
+  ],
+  "png": "aom-rot.png",
+  "width": 77
+ },
+ "aom-screen.avif": {
+  "format": "444",
+  "height": 72,
+  "planes": [
+   "770060c9d163f5aaa7373ef605df1b31",
+   "ddeef1bdee43ca97ea16850c8b86ce96",
+   "1b75c87d04e4c0e62be99aa272ea84f0"
+  ],
+  "png": "aom-screen.png",
+  "width": 96
+ },
+ "aom-thin.avif": {
+  "format": "420jpeg",
+  "height": 3,
+  "planes": [
+   "c2314c0fdf9e5c7afc17aba5794cdcc9",
+   "180e999165e06c00f9666597c3af0d67",
+   "c6bc77e69da719007f1300951ea07e8b"
+  ],
+  "png": "aom-thin.png",
+  "width": 130
+ },
+ "aom-tiles.avif": {
+  "format": "420jpeg",
+  "height": 200,
+  "planes": [
+   "20b886726ba82a931cd522c68c13ff68",
+   "819f3bc39b04cb5f396a8a4adc5c6af3",
+   "c8d650f2e9ef4b0f9f411b30652802bf"
+  ],
+  "png": "aom-tiles.png",
+  "width": 272
+ },
+ "aom-tiny.avif": {
+  "format": "420jpeg",
+  "height": 1,
+  "planes": [
+   "93b885adfe0da089cdf634904fd59f71",
+   "8d39dd7eef115ea6975446ef4082951f",
+   "8d39dd7eef115ea6975446ef4082951f"
+  ],
+  "png": "aom-tiny.png",
+  "width": 1
+ },
+ "rav1e-420.avif": {
+  "format": "420jpeg",
+  "height": 64,
+  "planes": [
+   "6313ff1337046645a47a3b67f5b7ae68",
+   "c277ed9c09c56b2a1f19bdbb557b02ce",
+   "4134f9f417a340a750fe1182f8cf441a"
+  ],
+  "png": "rav1e-420.png",
+  "width": 96
+ },
+ "rav1e-444-10.avif": {
+  "format": "444p10",
+  "height": 53,
+  "planes": [
+   "78b5f21a624fe250a4eb09279dd543ff",
+   "c53261c66818c327d469be87e7b02e23",
+   "9db67511e87ec91b066a8223d8c666b6"
+  ],
+  "png": "rav1e-444-10.png",
+  "width": 77
+ },
+ "svt-420.avif": {
+  "format": "420jpeg",
+  "height": 200,
+  "planes": [
+   "90a403de4da4146a1b7811266200e10f",
+   "68af81b704ce8f6c1b0fa42a625fe923",
+   "4107e76143d2901f23fae81c92974232"
+  ],
+  "png": "svt-420.png",
+  "width": 272
+ }
+}

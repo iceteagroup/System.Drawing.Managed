@@ -83,8 +83,8 @@ namespace System.Drawing.Imaging
 		public static ImageFormat Webp { get; } = new ImageFormat(new Guid("{b96b3cb7-0728-11d3-9d7b-0000f81ef32e}"));
 
 		/// <summary>
-		/// Gets the High Efficiency Image File Format (HEIF). SDM has no HEIF codec: images in this format cannot be
-		/// loaded or saved.
+		/// Gets the High Efficiency Image File Format (HEIF). SDM loads AVIF images (AV1 in HEIF) of this format; it
+		/// cannot save them.
 		/// </summary>
 		public static ImageFormat Heif { get; } = new ImageFormat(new Guid("{b96b3cb6-0728-11d3-9d7b-0000f81ef32e}"));
 

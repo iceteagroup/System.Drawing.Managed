@@ -4,6 +4,7 @@ using System.Drawing.Engine.Codecs;
 using System.Drawing.Engine.Codecs.Bmp;
 using System.Drawing.Engine.Codecs.Common;
 using System.Drawing.Engine.Codecs.Gif;
+using System.Drawing.Engine.Codecs.Heif;
 using System.Drawing.Engine.Codecs.Ico;
 using System.Drawing.Engine.Codecs.Jpeg;
 using System.Drawing.Engine.Codecs.Png;
@@ -80,6 +81,11 @@ internal static class ImageCodecs
 		if (data.Length >= 12 && data.StartsWith("RIFF"u8) && data.Slice(8, 4).SequenceEqual("WEBP"u8))
 		{
 			return ImageFormat.Webp.Guid;
+		}
+
+		if (HeifFile.IsHeif(data))
+		{
+			return RawFormats.Heif;
 		}
 
 		return Guid.Empty;
@@ -337,6 +343,16 @@ internal static class ImageCodecs
 			DecodedImageData result = FromDecoded(webp, hasRealDpi: false);
 			result.Lossless = metadata.IsLossless;
 			return result;
+		}
+
+		if (format == RawFormats.Heif)
+		{
+			// AVIF is decoded by SDM; HEIC (HEVC) by the operating system's decoder.
+			HeifFile heif = HeifFile.Read(data);
+			DecodedImage decoded = AvifDecoder.IsAvif(heif)
+				? AvifDecoder.Decode(heif, CodecLimits.Default)
+				: HeicDecoder.Decode(data, heif, CodecLimits.Default);
+			return FromDecoded(decoded, hasRealDpi: false);
 		}
 
 		throw new InvalidDataException("The data is not a supported image format.");

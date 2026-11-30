@@ -94,6 +94,8 @@
       packed next to the README).-->
   <ItemGroup>
     <EmbeddedResource Include="NET\System\Drawing\Engine\Text\Unicode\Dictionaries\*.bin" LogicalName="System.Drawing.Engine.Text.Unicode.Dictionaries.%(Filename)%(Extension)" />
+    <!--The AV1 quantizer matrices (tools/Av1Tables/make_tables.py).-->
+    <EmbeddedResource Include="NET\System\Drawing\Engine\Codecs\Av1\Av1QuantizerMatrix.bin" LogicalName="System.Drawing.Engine.Codecs.Av1.Av1QuantizerMatrix.bin" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Resources\LICENSE-Unicode-ICU-dictionaries.txt">

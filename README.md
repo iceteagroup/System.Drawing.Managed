@@ -32,8 +32,30 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](http
 | BMP, GIF, JPEG, PNG, TIFF | yes | yes |
 | ICO | yes | no encoder (as in GDI+); `Icon.Save` writes ICO files |
 | WebP | yes | yes |
+| **AVIF** (AV1 in HEIF) | yes, decoded by SDM | no encoder |
+| **HEIC** (HEVC in HEIF) | yes, decoded by the operating system's decoder | no encoder |
 | WMF, EMF, EMF+ (`Metafile`) | yes, played as vectors | as a raster format |
 | **SVG, SVGZ** (`System.Drawing.Svg.SvgImage`) | yes, rendered as vectors | original bytes (`ImageFormat.Svg`) or a raster format |
+
+### AVIF and HEIC
+
+AVIF and HEIC images load as `ImageFormat.Heif` (`Image.RawFormat`), recognized by content. Both are HEIF files: SDM
+reads the container itself (the primary image, grids of cells, the alpha plane, ICC profile and Exif as property items)
+and applies its display transforms in the order MIAF requires: clean aperture (crop), rotation (`irot`), mirroring
+(`imir`). An image with alpha is `Format32bppArgb`, one without `Format24bppRgb`; 10- and 12-bit images are reduced to 8
+bits per channel. Colors are not converted between color spaces (a Display P3 image keeps its values).
+
+- **AVIF is decoded by SDM**, in managed code on every platform: a decoder of AV1 key frames written from the AV1
+  specification (all of it but intra block copy: 8 to 12 bits, 4:0:0 to 4:4:4, palette, filter intra, CfL, quantizer
+  matrices, the loop filter, CDEF, superres, loop restoration and film grain). It decodes the corpus of
+  `tools/AvifCorpus` (files from libaom, rav1e and SVT-AV1) bit for bit as dav1d does, and its RGB is within 3 levels of
+  libavif's and 2 of Chrome's (YUV to RGB rounding). A 2400 x 1600 photo takes about 0.7 s on one core. Chrome shows a
+  clean aperture uncropped; SDM crops, as HEIF and MIAF say.
+- **HEIC is decoded by the operating system**, as HEVC is covered by patent licensing: Windows Imaging Component with the
+  HEIF Image Extensions and HEVC Video Extensions (Microsoft Store), ImageIO on macOS and iOS, `AImageDecoder` on
+  Android 11 and later, libheif with an HEVC plugin (`libheif1`, `libheif-plugin-libde265`) on Linux and FreeBSD. Without
+  one, loading throws an exception that says what to install. Tested with libheif; the Windows, Apple and Android paths
+  are not tested by the repository's test suites.
 
 SVG goes beyond GDI+, which cannot load it (its `Image.FromFile` throws `OutOfMemoryException`, `ExternalException` from .NET 10 on): with SDM,
 `Image.FromFile("drawing.svg")` returns an `SvgImage` that behaves like a metafile. The format is recognized by

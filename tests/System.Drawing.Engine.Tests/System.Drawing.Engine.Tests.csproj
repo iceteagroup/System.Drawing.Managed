@@ -20,9 +20,14 @@
     <!--The zlib stream of the net48 build (Polyfills/ZLibStream.cs), tested here against the framework's ZLibStream.-->
     <Compile Include="../../Polyfills/ZlibCoreStream.cs" LinkBase="Polyfills" />
     <EmbeddedResource Include="../../NET/System/Drawing/Engine/Text/Unicode/Dictionaries/*.bin" LinkBase="Engine/Text/Unicode/Dictionaries" LogicalName="System.Drawing.Engine.Text.Unicode.Dictionaries.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../NET/System/Drawing/Engine/**/*.bin" Exclude="../../NET/System/Drawing/Engine/Text/Unicode/Dictionaries/*.bin" LinkBase="Engine" />
+    <EmbeddedResource Include="../../NET/System/Drawing/Engine/**/*.bin" Exclude="../../NET/System/Drawing/Engine/Text/Unicode/Dictionaries/*.bin;../../NET/System/Drawing/Engine/Codecs/Av1/*.bin" LinkBase="Engine" />
+    <EmbeddedResource Include="../../NET/System/Drawing/Engine/Codecs/Av1/Av1QuantizerMatrix.bin" LinkBase="Engine/Codecs/Av1" LogicalName="System.Drawing.Engine.Codecs.Av1.Av1QuantizerMatrix.bin" />
     <!--The color test fonts (ColorFonts/make_color_fonts.py) and their Chromium reference.-->
     <None Include="Text/OpenType/ColorFonts/*.ttf;Text/OpenType/ColorFonts/*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!--The AVIF corpus (tools/AvifCorpus/make_corpus.py): files, dav1d plane hashes (golden.json) and avifdec PNGs.-->
+    <None Include="Codecs/Avif/Corpus/*" CopyToOutputDirectory="PreserveNewest" />
+    <!--HEIC files (heif-enc with x265) and their RGBA images by heif-convert.-->
+    <None Include="Codecs/Heic/*.heic;Codecs/Heic/*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

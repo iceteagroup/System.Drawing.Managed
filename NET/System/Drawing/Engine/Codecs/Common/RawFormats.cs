@@ -43,4 +43,7 @@ internal static class RawFormats
 	/// differs). Added by the WebP stream (C5).
 	/// </summary>
 	public static readonly Guid Webp = new("b96b3cb7-0728-11d3-9d7b-0000f81ef32e");
+
+	/// <summary>HEIF (AVIF and HEIC): the GUID of System.Drawing.Common's <c>ImageFormat.Heif</c>.</summary>
+	public static readonly Guid Heif = new("b96b3cb6-0728-11d3-9d7b-0000f81ef32e");
 }
