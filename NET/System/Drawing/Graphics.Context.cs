@@ -1,13 +1,10 @@
 // Copyright (c) Ice Tea Group LLC.
 
-extern alias sdc;
-
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
-using Gdi = sdc::System.Drawing;
 
 namespace System.Drawing;
 
@@ -179,14 +176,15 @@ public sealed partial class Graphics
 	/// Performs a bit-block transfer of color data from the screen to the drawing surface of this
 	/// <see cref="Graphics"/>, with <see cref="CopyPixelOperation.SourceCopy"/>.
 	/// </summary>
-	/// <param name="upperLeftSource">The point at the upper-left corner of the source rectangle, in screen coordinates.</param>
+	/// <param name="upperLeftSource">The point at the upper-left corner of the source rectangle, in the platform's screen
+	/// coordinates, or the host's when <see cref="ScreenCoordinateConverter.Current"/> is set.</param>
 	/// <param name="upperLeftDestination">The point at the upper-left corner of the destination rectangle, in device pixels.</param>
 	/// <param name="blockRegionSize">The size of the area to be transferred.</param>
 	/// <remarks>See <see cref="CopyFromScreen(int, int, int, int, Size, CopyPixelOperation)"/> for the platforms,
 	/// the permissions and the coordinates.</remarks>
 	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
 	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: a platform without screen capture
-	/// and no <see cref="ScreenCaptureProvider"/>, a session without a display, or a Wayland session without the desktop
+	/// (Android, iOS, browsers), a session without a display, or a Wayland session without the desktop
 	/// portal.</exception>
 	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
 	/// permission. Wayland: the user denied the screenshot.</exception>
@@ -198,7 +196,8 @@ public sealed partial class Graphics
 	/// Performs a bit-block transfer of color data from the screen to the drawing surface of this
 	/// <see cref="Graphics"/>.
 	/// </summary>
-	/// <param name="upperLeftSource">The point at the upper-left corner of the source rectangle, in screen coordinates.</param>
+	/// <param name="upperLeftSource">The point at the upper-left corner of the source rectangle, in the platform's screen
+	/// coordinates, or the host's when <see cref="ScreenCoordinateConverter.Current"/> is set.</param>
 	/// <param name="upperLeftDestination">The point at the upper-left corner of the destination rectangle, in device pixels.</param>
 	/// <param name="blockRegionSize">The size of the area to be transferred.</param>
 	/// <param name="copyPixelOperation">How the source colors combine with the destination colors.</param>
@@ -207,10 +206,11 @@ public sealed partial class Graphics
 	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
 	/// <exception cref="InvalidEnumArgumentException"><paramref name="copyPixelOperation"/> is not a member of
 	/// <see cref="CopyPixelOperation"/>.</exception>
-	/// <exception cref="NotSupportedException">Outside Windows: <paramref name="copyPixelOperation"/> is not
-	/// <see cref="CopyPixelOperation.SourceCopy"/>, or the target is not a <see cref="Bitmap"/>.</exception>
+	/// <exception cref="NotSupportedException">Outside Windows, or on Windows with a
+	/// <see cref="ScreenCoordinateConverter"/> that changes the size of the source: <paramref name="copyPixelOperation"/>
+	/// is not <see cref="CopyPixelOperation.SourceCopy"/>, or the target is not a <see cref="Bitmap"/>.</exception>
 	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: a platform without screen capture
-	/// and no <see cref="ScreenCaptureProvider"/>, a session without a display, or a Wayland session without the desktop
+	/// (Android, iOS, browsers), a session without a display, or a Wayland session without the desktop
 	/// portal.</exception>
 	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
 	/// permission. Wayland: the user denied the screenshot.</exception>
@@ -221,10 +221,10 @@ public sealed partial class Graphics
 	/// Performs a bit-block transfer of color data from the screen to the drawing surface of this
 	/// <see cref="Graphics"/>, with <see cref="CopyPixelOperation.SourceCopy"/>.
 	/// </summary>
-	/// <param name="sourceX">The x-coordinate of the point at the upper-left corner of the source rectangle, in screen
-	/// coordinates.</param>
-	/// <param name="sourceY">The y-coordinate of the point at the upper-left corner of the source rectangle, in screen
-	/// coordinates.</param>
+	/// <param name="sourceX">The x-coordinate of the point at the upper-left corner of the source rectangle, in the
+	/// platform's screen coordinates, or the host's when <see cref="ScreenCoordinateConverter.Current"/> is set.</param>
+	/// <param name="sourceY">The y-coordinate of the point at the upper-left corner of the source rectangle, in the
+	/// platform's screen coordinates, or the host's when <see cref="ScreenCoordinateConverter.Current"/> is set.</param>
 	/// <param name="destinationX">The x-coordinate of the point at the upper-left corner of the destination rectangle, in
 	/// device pixels.</param>
 	/// <param name="destinationY">The y-coordinate of the point at the upper-left corner of the destination rectangle, in
@@ -234,7 +234,7 @@ public sealed partial class Graphics
 	/// the permissions and the coordinates.</remarks>
 	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
 	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: a platform without screen capture
-	/// and no <see cref="ScreenCaptureProvider"/>, a session without a display, or a Wayland session without the desktop
+	/// (Android, iOS, browsers), a session without a display, or a Wayland session without the desktop
 	/// portal.</exception>
 	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
 	/// permission. Wayland: the user denied the screenshot.</exception>
@@ -246,10 +246,10 @@ public sealed partial class Graphics
 	/// Performs a bit-block transfer of color data from the screen to the drawing surface of this
 	/// <see cref="Graphics"/>.
 	/// </summary>
-	/// <param name="sourceX">The x-coordinate of the point at the upper-left corner of the source rectangle, in screen
-	/// coordinates.</param>
-	/// <param name="sourceY">The y-coordinate of the point at the upper-left corner of the source rectangle, in screen
-	/// coordinates.</param>
+	/// <param name="sourceX">The x-coordinate of the point at the upper-left corner of the source rectangle, in the
+	/// platform's screen coordinates, or the host's when <see cref="ScreenCoordinateConverter.Current"/> is set.</param>
+	/// <param name="sourceY">The y-coordinate of the point at the upper-left corner of the source rectangle, in the
+	/// platform's screen coordinates, or the host's when <see cref="ScreenCoordinateConverter.Current"/> is set.</param>
 	/// <param name="destinationX">The x-coordinate of the point at the upper-left corner of the destination rectangle, in
 	/// device pixels.</param>
 	/// <param name="destinationY">The y-coordinate of the point at the upper-left corner of the destination rectangle, in
@@ -264,11 +264,11 @@ public sealed partial class Graphics
 	/// copies nothing.
 	/// </para>
 	/// <para>
-	/// <b>Windows</b>: the copy goes through the device context of <see cref="GetHdc"/> and System.Drawing.Common's
-	/// <c>CopyFromScreen</c> (GDI's <c>BitBlt</c>), with every <see cref="CopyPixelOperation"/>. The source is in pixels
-	/// of the virtual screen, which spans all the monitors: the monitors left of or above the primary one have negative
-	/// coordinates, and a process that is not DPI aware sees them scaled by Windows. The target must be a
-	/// <see cref="Bitmap"/> or a metafile being recorded, and System.Drawing.Common must be part of the application.
+	/// <b>Windows</b>: GDI's <c>BitBlt</c> from the screen's device context to the device context of
+	/// <see cref="GetHdc"/>, with every <see cref="CopyPixelOperation"/>, as System.Drawing.Common does (SDM calls GDI
+	/// itself: System.Drawing.Common is not needed). The source is in pixels of the virtual screen, which spans all the
+	/// monitors: the monitors left of or above the primary one have negative coordinates, and a process that is not DPI
+	/// aware sees them scaled by Windows. The target must be a <see cref="Bitmap"/> or a metafile being recorded.
 	/// </para>
 	/// <para>
 	/// <b>Linux and FreeBSD, X11</b>: the source is read from the root window of the display of <c>DISPLAY</c>
@@ -307,43 +307,93 @@ public sealed partial class Graphics
 	/// format: the pixels are converted).
 	/// </para>
 	/// <para>
-	/// <b>Android, iOS, browsers</b>: the operating system gives applications no access to the screen. A host that
-	/// draws the application's windows (WinForms-NT) supplies their pixels through
-	/// <see cref="ScreenCaptureProvider.Current"/>; without one the call throws a
-	/// <see cref="PlatformNotSupportedException"/>. A provider, once set, replaces the capture of every platform, with
-	/// the rules of the managed path above (<see cref="CopyPixelOperation.SourceCopy"/> only, a <see cref="Bitmap"/>
-	/// target), Windows included.
+	/// <b>Android, iOS, browsers</b>: the operating system gives applications no access to the screen; the call throws a
+	/// <see cref="PlatformNotSupportedException"/>.
+	/// </para>
+	/// <para>
+	/// <b>Host coordinates</b>: the source is in the platform's screen coordinates (above), or the host's when
+	/// <see cref="ScreenCoordinateConverter.Current"/> is set (a UI framework in logical units on a scaled screen). The
+	/// source rectangle is then mapped with <see cref="ScreenCoordinateConverter.ToPlatform(Rectangle)"/>, that
+	/// rectangle of the screen is captured, and it is resampled to <paramref name="blockRegionSize"/> (nearest
+	/// neighbour at the centers of the destination pixels: each pixel is the exact color of one screen pixel, never a
+	/// blend). The destination and <paramref name="blockRegionSize"/> stay in pixels of the target bitmap. When the
+	/// mapped rectangle has the size of the block, only its position changes and the copy is the same as without a
+	/// converter (on Windows with every operation); otherwise the rules of the managed path apply on every platform,
+	/// Windows included (<see cref="CopyPixelOperation.SourceCopy"/> only, a <see cref="Bitmap"/> target).
 	/// </para>
 	/// </remarks>
 	/// <exception cref="ArgumentException">The <see cref="Graphics"/> is disposed.</exception>
 	/// <exception cref="InvalidEnumArgumentException"><paramref name="copyPixelOperation"/> is not a member of
 	/// <see cref="CopyPixelOperation"/>.</exception>
-	/// <exception cref="NotSupportedException">Outside Windows: <paramref name="copyPixelOperation"/> is not
-	/// <see cref="CopyPixelOperation.SourceCopy"/>, or the target is not a <see cref="Bitmap"/>.</exception>
+	/// <exception cref="NotSupportedException">Outside Windows, or on Windows with a
+	/// <see cref="ScreenCoordinateConverter"/> that changes the size of the source: <paramref name="copyPixelOperation"/>
+	/// is not <see cref="CopyPixelOperation.SourceCopy"/>, or the target is not a <see cref="Bitmap"/>.</exception>
 	/// <exception cref="PlatformNotSupportedException">The desktop cannot be captured: a platform without screen capture
-	/// and no <see cref="ScreenCaptureProvider"/>, a session without a display, or a Wayland session without the desktop
+	/// (Android, iOS, browsers), a session without a display, or a Wayland session without the desktop
 	/// portal.</exception>
 	/// <exception cref="UnauthorizedAccessException">macOS: the application does not have the Screen Recording
 	/// permission. Wayland: the user denied the screenshot.</exception>
 	public void CopyFromScreen(int sourceX, int sourceY, int destinationX, int destinationY, Size blockRegionSize, CopyPixelOperation copyPixelOperation)
 	{
 		this.ThrowIfDisposed();
-		if (Interop.Screen.ScreenCapture.BackendOverride is not null || ScreenCaptureProvider.Current is not null || !OperatingSystem.IsWindowsVersionAtLeast(6, 1))
+		Interop.Screen.ScreenCapture.ValidateOperation(copyPixelOperation);
+		bool managed = Interop.Screen.ScreenCapture.BackendOverride is not null || !OperatingSystem.IsWindowsVersionAtLeast(6, 1);
+
+		// Host coordinates: the source rectangle in the platform's coordinates. Of the same size, only the position
+		// changes; otherwise the captured block is resampled to the size of the block.
+		if (ScreenCoordinateConverter.Current is { } converter && blockRegionSize.Width > 0 && blockRegionSize.Height > 0)
+		{
+			Rectangle platform = converter.ToPlatform(new Rectangle(sourceX, sourceY, blockRegionSize.Width, blockRegionSize.Height));
+			if (platform.Size != blockRegionSize)
+			{
+				this.CopyFromScreenScaled(platform, destinationX, destinationY, blockRegionSize, copyPixelOperation, managed);
+				return;
+			}
+
+			(sourceX, sourceY) = (platform.X, platform.Y);
+		}
+
+		if (managed || !OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 		{
 			this.CopyFromScreenManaged(sourceX, sourceY, destinationX, destinationY, blockRegionSize, copyPixelOperation);
 			return;
 		}
 
-		SystemDrawingCommon.Require("CopyFromScreen");
 		IntPtr hdc = this.GetHdc();
 		try
 		{
-			CopyFromScreenCore(hdc, sourceX, sourceY, destinationX, destinationY, blockRegionSize, copyPixelOperation);
+			GdiHandles.CopyFromScreen(hdc, sourceX, sourceY, destinationX, destinationY, blockRegionSize, (uint)copyPixelOperation);
 		}
 		finally
 		{
 			this.ReleaseHdc(hdc);
 		}
+	}
+
+	/// <summary>
+	/// The copy of a source a <see cref="ScreenCoordinateConverter"/> maps to a rectangle of another size: captured with
+	/// the backend of the platform (GDI on Windows) and resampled into the target bitmap.
+	/// </summary>
+	private void CopyFromScreenScaled(Rectangle platform, int destinationX, int destinationY, Size blockRegionSize, CopyPixelOperation copyPixelOperation, bool managed)
+	{
+		if (copyPixelOperation != CopyPixelOperation.SourceCopy)
+		{
+			if (managed)
+			{
+				Interop.Screen.ScreenCapture.ThrowIfUnsupported(copyPixelOperation);
+			}
+
+			throw new NotSupportedException(
+				$"CopyFromScreen with a ScreenCoordinateConverter that changes the size of the source resamples the block: only CopyPixelOperation.SourceCopy is supported, not CopyPixelOperation.{copyPixelOperation}.");
+		}
+
+		if (this.image is not Bitmap bitmap || this.recorder is not null)
+		{
+			throw new NotSupportedException("CopyFromScreen with a ScreenCoordinateConverter that changes the size of the source needs a Graphics that draws on a Bitmap.");
+		}
+
+		Interop.Screen.IScreenCaptureBackend backend = Interop.Screen.ScreenCapture.GetBackend();
+		Interop.Screen.ScreenCapture.CopyScaledToBitmap(backend, bitmap, platform, destinationX, (long)destinationY - this.BandTop, blockRegionSize);
 	}
 
 	/// <summary>
@@ -365,20 +415,5 @@ public sealed partial class Graphics
 
 		// Device rows of a band of a page start at BandTop.
 		Interop.Screen.ScreenCapture.CopyToBitmap(backend, bitmap, sourceX, sourceY, destinationX, (long)destinationY - this.BandTop, blockRegionSize);
-	}
-
-	/// <summary>Copies from the screen to a device context through System.Drawing.Common.</summary>
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void CopyFromScreenCore(IntPtr hdc, int sourceX, int sourceY, int destinationX, int destinationY, Size blockRegionSize, CopyPixelOperation copyPixelOperation)
-	{
-		using Gdi.Graphics native = Gdi.Graphics.FromHdc(hdc);
-		native.CopyFromScreen(
-			sourceX,
-			sourceY,
-			destinationX,
-			destinationY,
-			blockRegionSize,
-			(Gdi.CopyPixelOperation)copyPixelOperation);
 	}
 }

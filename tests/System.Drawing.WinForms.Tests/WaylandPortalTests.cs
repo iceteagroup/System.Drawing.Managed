@@ -27,7 +27,7 @@ public sealed class WaylandPortalTests : IDisposable
 	public void Dispose()
 	{
 		ScreenCapture.BackendOverride = null;
-		ScreenCaptureProvider.Current = null;
+		ScreenCoordinateConverter.Current = null;
 	}
 
 	[Fact]

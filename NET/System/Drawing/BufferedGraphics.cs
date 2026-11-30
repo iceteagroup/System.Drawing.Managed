@@ -1,12 +1,9 @@
 // Copyright (c) Ice Tea Group LLC.
 
-extern alias sdc;
-
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
-using Gdi = sdc::System.Drawing;
 
 namespace System.Drawing;
 
@@ -139,43 +136,7 @@ public sealed class BufferedGraphics : IDisposable
 			return;
 		}
 
-		SystemDrawingCommon.Require("device contexts (BufferedGraphics.Render)");
-		RenderToDeviceContext(bitmap, targetDC, this.targetRectangle);
-	}
-
-	/// <summary>Copies the buffer to a device context through GDI+.</summary>
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static unsafe void RenderToDeviceContext(Bitmap bitmap, IntPtr targetDC, Rectangle targetRectangle)
-	{
-		int width = Math.Max(1, targetRectangle.Width);
-		int height = Math.Max(1, targetRectangle.Height);
-		using Gdi.Bitmap native = new(width, height, Gdi.Imaging.PixelFormat.Format32bppPArgb);
-		var rect = new Rectangle(0, 0, width, height);
-		BitmapData source = bitmap.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-		try
-		{
-			Gdi.Imaging.BitmapData dest = native.LockBits(rect, Gdi.Imaging.ImageLockMode.WriteOnly, Gdi.Imaging.PixelFormat.Format32bppPArgb);
-			try
-			{
-				for (int y = 0; y < height; y++)
-				{
-					new ReadOnlySpan<byte>((byte*)source.Scan0 + ((long)y * source.Stride), width * 4)
-						.CopyTo(new Span<byte>((byte*)dest.Scan0 + ((long)y * dest.Stride), width * 4));
-				}
-			}
-			finally
-			{
-				native.UnlockBits(dest);
-			}
-		}
-		finally
-		{
-			bitmap.UnlockBits(source);
-		}
-
-		using Gdi.Graphics g = Gdi.Graphics.FromHdc(targetDC);
-		g.CompositingMode = Gdi.Drawing2D.CompositingMode.SourceCopy;
-		g.DrawImage(native, targetRectangle.X, targetRectangle.Y, width, height);
+		Rectangle target = this.targetRectangle;
+		GdiHandles.CopyToDeviceContext(bitmap, PixelFormat.Format32bppPArgb, targetDC, target.X, target.Y, Math.Max(1, target.Width), Math.Max(1, target.Height));
 	}
 }

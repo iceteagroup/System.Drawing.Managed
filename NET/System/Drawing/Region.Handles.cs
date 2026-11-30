@@ -1,11 +1,8 @@
 // Copyright (c) Ice Tea Group LLC.
 
-extern alias sdc;
-
 using System.Drawing.Drawing2D;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
-using Gdi = sdc::System.Drawing;
 
 namespace System.Drawing;
 
@@ -13,7 +10,7 @@ namespace System.Drawing;
 /// The GDI region handles (HRGN) of <see cref="Region"/>.
 /// </summary>
 /// <remarks>
-/// On Windows, when System.Drawing.Common is part of the application, the handles are real GDI regions. Elsewhere
+/// On Windows the handles are real GDI regions. Elsewhere
 /// <see cref="GetHrgn"/> returns a handle that only <see cref="FromHrgn"/> understands (see the remarks of
 /// <see cref="Bitmap.GetHbitmap()"/>); <see cref="ReleaseHrgn"/> frees it.
 /// </remarks>
@@ -41,9 +38,9 @@ public sealed partial class Region
 			}
 		}
 
-		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && !StandInHandles.IsStandIn(hrgn) && SystemDrawingCommon.IsAvailable)
+		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && !StandInHandles.IsStandIn(hrgn))
 		{
-			return FromHrgnCore(hrgn);
+			return GdiHandles.FromHrgn(hrgn);
 		}
 
 		throw new ArgumentException("Parameter is not valid.", nameof(hrgn));
@@ -78,11 +75,11 @@ public sealed partial class Region
 				device.Transform(toDevice);
 			}
 
-			if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && SystemDrawingCommon.IsAvailable)
+			if (OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 			{
 				using (device)
 				{
-					return GetHrgnCore(device);
+					return GdiHandles.ToHrgn(device);
 				}
 			}
 
@@ -118,52 +115,9 @@ public sealed partial class Region
 			return;
 		}
 
-		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && SystemDrawingCommon.IsAvailable)
+		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 		{
-			ReleaseHrgnCore(regionHandle);
+			GdiHandles.Free(regionHandle);
 		}
-	}
-
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static Region FromHrgnCore(IntPtr hrgn)
-	{
-		using Gdi.Region native = Gdi.Region.FromHrgn(hrgn);
-		using Gdi.Drawing2D.Matrix identity = new();
-		Region region = new();
-		region.MakeEmpty();
-		foreach (RectangleF r in native.GetRegionScans(identity))
-		{
-			region.Union(new RectangleF(r.X, r.Y, r.Width, r.Height));
-		}
-
-		return region;
-	}
-
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static IntPtr GetHrgnCore(Region device)
-	{
-		using Gdi.Region native = new();
-		native.MakeEmpty();
-		using (Matrix identity = new())
-		{
-			foreach (RectangleF r in device.GetRegionScans(identity))
-			{
-				native.Union(r);
-			}
-		}
-
-		using Gdi.Bitmap surface = new(1, 1);
-		using Gdi.Graphics graphics = Gdi.Graphics.FromImage(surface);
-		return native.GetHrgn(graphics);
-	}
-
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void ReleaseHrgnCore(IntPtr hrgn)
-	{
-		using Gdi.Region native = new();
-		native.ReleaseHrgn(hrgn);
 	}
 }

@@ -175,6 +175,14 @@ only: compiled applications bind as before), and the remarks of all of them star
 - `Font.FromHdc` and `Bitmap.FromResource` work only on Windows. `Brush.SetNativeBrush` keeps the handle without using
   it. `Brush`, `SolidBrush` and `Image` have the `protected virtual void Dispose(bool)` of System.Drawing.Common.
 
+On Windows all of these, and `Graphics.GetHdc`, `BufferedGraphics.Render(IntPtr)`, `Graphics.CopyFromScreen`, the icon
+handles (`Icon.Handle`, `Icon.FromHandle`, `Bitmap.GetHicon`, `Bitmap.FromHicon`) and `Icon.ExtractAssociatedIcon` and
+`ExtractIcon`, call the Win32 GDI, USER and shell functions themselves: SDM never needs System.Drawing.Common to run.
+Only the implicit casts to and from System.Drawing.Common's `Image`, `Font` and `Icon` use it, and only applications
+that have it call them. `GetHbitmap` gives a 32 bits-per-pixel DIB section with premultiplied alpha, blended over the
+background color (`Color.FromArgb(0)` keeps the transparency), as GDI+ does; `GetHdc` of a bitmap gives the device
+context of a DIB section with its pixels, and what GDI draws on it comes back opaque, the other pixels keep their alpha.
+
 ## APIs for WinForms
 
 The System.Drawing.Common APIs WinForms needs, on every target (the .NET 9 ones too):
@@ -187,7 +195,7 @@ The System.Drawing.Common APIs WinForms needs, on every target (the .NET 9 ones 
   and `true` draws nothing;
 - `Graphics.GetNearestColor` (the color itself: a `Graphics` never draws on an indexed image);
 - `System.Drawing.IDeviceContext`, implemented by `Graphics`: `GetHdc` works on Windows (the bitmap is copied into a
-  GDI+ bitmap and back on `ReleaseHdc`) and throws `PlatformNotSupportedException` elsewhere;
+  DIB section and back on `ReleaseHdc`) and throws `PlatformNotSupportedException` elsewhere;
 - `BufferedGraphics`, `BufferedGraphicsContext` and `BufferedGraphicsManager`: an offscreen 32 bpp premultiplied
   bitmap reused by its context (cleared each time), rendered with `SourceCopy` like GDI's `BitBlt`; the device
   context overloads are Windows-only.
@@ -200,12 +208,12 @@ and an empty block copies nothing). It works on every platform:
 
 | Platform | How | Source coordinates | `CopyPixelOperation` |
 |---|---|---|---|
-| Windows | GDI `BitBlt` through `GetHdc` and System.Drawing.Common (unchanged) | pixels of the virtual screen; monitors left of or above the primary one are negative | all |
+| Windows | GDI `BitBlt` from the screen's device context to `GetHdc` (SDM calls GDI itself) | pixels of the virtual screen; monitors left of or above the primary one are negative | all |
 | Linux, FreeBSD (X11) | `XGetImage` of the root window, libX11.so.6 loaded at run time | physical pixels of the root window, which spans all monitors from (0, 0); never negative | `SourceCopy` |
 | Linux, FreeBSD (Wayland) | the Screenshot portal of xdg-desktop-portal (`org.freedesktop.portal.Screenshot`) over D-Bus, through GLib's GIO (libgio-2.0.so.0) loaded at run time | pixels of the portal's screenshot of the whole desktop, from its upper-left corner; never negative | `SourceCopy` |
 | macOS 14 and later | ScreenCaptureKit (`SCScreenshotManager`) | points of the global display space (`CGDisplayBounds`): (0, 0) is the upper-left corner of the main display, other displays may be negative | `SourceCopy` |
 | macOS 12, 13 | `CGWindowListCreateImage` | as above | `SourceCopy` |
-| Android, iOS, browsers | the host's `ScreenCaptureProvider` (WinForms-NT supplies its windows) | the provider's | `SourceCopy` |
+| Android, iOS, browsers | none: `PlatformNotSupportedException` | | |
 
 - **Retina.** On macOS one point becomes one pixel: a display with a backing scale factor of 2 is captured at its
   physical resolution (2 x 2 pixels per point) and filtered down, so a 100 x 100 block is 100 x 100 points of the
@@ -222,29 +230,48 @@ and an empty block copies nothing). It works on every platform:
   deletes. Each call is a full screenshot: about 65 ms on a headless Sway, more on large desktops. Tested against the
   real xdg-desktop-portal on Sway and against a mock portal on a private bus (`WaylandPortalTests`).
 - **Android, iOS, browsers.** These systems give applications no access to the screen (Android only through
-  `MediaProjection` with a consent dialog, iOS and browsers only for the application's own content). A host that
-  draws the application's windows sets `ScreenCaptureProvider.Current`, and `CopyFromScreen` copies what the provider
-  returns:
+  `MediaProjection` with a consent dialog, iOS and browsers only for the application's own content):
+  `CopyFromScreen` throws `PlatformNotSupportedException`.
+- **Host coordinates.** The source is in the platform's screen coordinates (the table). A host whose coordinates
+  differ, such as a UI framework working in logical units (96-DPI pixels) on a scaled screen, sets
+  `ScreenCoordinateConverter.Current` once at startup. SDM then maps the source rectangle with `ToPlatform`, captures
+  that rectangle of the screen and resamples it to `blockRegionSize` (nearest neighbour at pixel centers: each pixel is
+  the exact color of one screen pixel, never a blend). The destination and `blockRegionSize` stay in pixels of the
+  bitmap. So `g.CopyFromScreen(Control.MousePosition, Point.Empty, size)` reads the pixels under the cursor at 150 %
+  too. A mapping that keeps the size only moves the source (on Windows with every `CopyPixelOperation`); one that
+  scales accepts only `SourceCopy` and a `Bitmap` target, on Windows too. `CopyFromScreen` is the only SDM API with
+  screen coordinates today; any added later converts through the same converter. The methods are called from any
+  thread, also concurrently.
 
   ```csharp
-  sealed class WindowsCapture : ScreenCaptureProvider
+  sealed class LogicalScreen : ScreenCoordinateConverter
   {
-      public override void Capture(Rectangle source, Span<int> pixels)
+      // The scale of the monitor under a point (1.5 at 150 %), from the host's monitor list.
+      static double ScaleAt(Point p) => Host.MonitorAt(p).Scale;
+
+      public override Point ToPlatform(Point host)
       {
-          // Fill pixels (source.Width per row, ARGB, opaque black on entry) from the windows under source.
+          double scale = ScaleAt(host);
+          return new Point((int)Math.Round(host.X * scale), (int)Math.Round(host.Y * scale));
+      }
+
+      public override Point ToHost(Point platform)
+      {
+          double scale = Host.MonitorAtPhysical(platform).Scale;
+          return new Point((int)Math.Round(platform.X / scale), (int)Math.Round(platform.Y / scale));
       }
   }
 
-  ScreenCaptureProvider.Current = new WindowsCapture();
+  ScreenCoordinateConverter.Current = new LogicalScreen();
   ```
 
-  A provider replaces the platform's capture everywhere, Windows included (tests, kiosks, remote sessions); without
-  one, Android, iOS and browsers throw `PlatformNotSupportedException`.
+  The default `ToPlatform(Rectangle)` maps the two corners; a host with monitors of different scales overrides it
+  when a rectangle can span them.
 - **Unavailable capture** throws `PlatformNotSupportedException` with the reason: no `DISPLAY` and no Wayland session
   (console, SSH, services, containers); an X server that refuses the connection or a missing libX11; a Wayland session
   without xdg-desktop-portal, its Screenshot portal, the D-Bus session bus or GIO; a macOS process without access to
-  the window server; a platform without capture and no provider.
-- **Outside Windows** (and with a provider) only `SourceCopy` is supported: the other operations combine the screen
+  the window server; a platform without capture.
+- **Outside Windows** (and with a converter that scales) only `SourceCopy` is supported: the other operations combine the screen
   with the destination or with the brush of a GDI device context and throw `NotSupportedException` (before the session
   is looked at), as does a `Graphics` that does not draw on a `Bitmap`. Values that are not `CopyPixelOperation`
   members throw `InvalidEnumArgumentException` everywhere, as with System.Drawing.Common. The copied pixels are opaque

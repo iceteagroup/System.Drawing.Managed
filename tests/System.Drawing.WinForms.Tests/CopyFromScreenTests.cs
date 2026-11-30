@@ -53,7 +53,7 @@ public sealed class CopyFromScreenTests : IDisposable
 	public void Dispose()
 	{
 		ScreenCapture.BackendOverride = null;
-		ScreenCaptureProvider.Current = null;
+		ScreenCoordinateConverter.Current = null;
 	}
 
 	[Fact]
@@ -680,7 +680,7 @@ public sealed class CopyFromScreenTests : IDisposable
 	}
 
 	/// <summary>A screen whose pixel at (x, y) is <see cref="Pixel"/>; it records the rectangles it is asked for.</summary>
-	private sealed class PatternBackend : IScreenCaptureBackend
+	internal sealed class PatternBackend : IScreenCaptureBackend
 	{
 		public List<Rectangle> Requests { get; } = [];
 

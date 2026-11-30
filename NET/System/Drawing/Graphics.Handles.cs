@@ -1,12 +1,8 @@
 // Copyright (c) Ice Tea Group LLC.
 
-extern alias sdc;
-
 using System.ComponentModel;
 using System.Drawing.Imaging;
-using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
-using Gdi = sdc::System.Drawing;
 
 namespace System.Drawing;
 
@@ -27,12 +23,11 @@ public partial class Graphics
 	/// <para><b>Compatibility member.</b> It exists for binary compatibility with System.Drawing.Common and is
 	/// obsolete (warning SDM0002): window, device context and GDI handles are real only on Windows.</para>
 	/// <para>
-	/// With <see cref="IntPtr.Zero"/> the graphics has the resolution of the screen (the system DPI on Windows with
-	/// System.Drawing.Common, else 96 dpi) for measuring text and converting units, as applications use it; what is
-	/// drawn on it is discarded.
+	/// With <see cref="IntPtr.Zero"/> the graphics has the resolution of the screen (the system DPI on Windows, else 96
+	/// dpi) for measuring text and converting units, as applications use it; what is drawn on it is discarded.
 	/// </para>
 	/// <para>
-	/// On Windows, with System.Drawing.Common, the graphics of a window draws on a copy of the window's client area that
+	/// On Windows the graphics of a window draws on a copy of the window's client area that
 	/// is copied to the window by <see cref="Flush()"/> and <see cref="Dispose()"/>. Elsewhere there are no window
 	/// handles of the system: the graphics is one that measures, as for <see cref="IntPtr.Zero"/>.
 	/// </para>
@@ -61,7 +56,6 @@ public partial class Graphics
 	{
 		if (hwnd != IntPtr.Zero && OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 		{
-			SystemDrawingCommon.Require("window handles (Graphics.FromHwnd)");
 			return HdcSurface.OpenWindow(hwnd);
 		}
 
@@ -107,7 +101,6 @@ public partial class Graphics
 			throw new PlatformNotSupportedException("Device contexts (HDC) exist only on Windows.");
 		}
 
-		SystemDrawingCommon.Require("device contexts (Graphics.FromHdc)");
 		return HdcSurface.OpenDeviceContext(hdc);
 	}
 
@@ -128,8 +121,7 @@ public partial class Graphics
 
 	/// <summary>Returns a handle to the Windows halftone palette.</summary>
 	/// <returns>
-	/// The handle (shared, never freed). Without GDI (not Windows, or no System.Drawing.Common) a handle that native code
-	/// cannot use.
+	/// The handle (shared, never freed). Outside Windows, where there is no GDI, a handle that native code cannot use.
 	/// </returns>
 	/// <remarks><para><b>Compatibility member.</b> It exists for binary compatibility with System.Drawing.Common and
 	/// is obsolete (warning SDM0002): window, device context and GDI handles are real only on
@@ -140,9 +132,7 @@ public partial class Graphics
 	[Obsolete(Compatibility.HandleMessage)]
 #endif
 	public static IntPtr GetHalftonePalette()
-		=> OperatingSystem.IsWindowsVersionAtLeast(6, 1) && SystemDrawingCommon.IsAvailable
-			? HdcSurface.HalftonePalette()
-			: StandInHandles.HalftonePalette;
+		=> OperatingSystem.IsWindowsVersionAtLeast(6, 1) ? GdiHandles.HalftonePalette() : StandInHandles.HalftonePalette;
 
 	/// <summary>A graphics on a 1 x 1 bitmap at the resolution of the screen, for measuring.</summary>
 	private static Graphics CreateMeasuring()
@@ -202,60 +192,36 @@ public partial class Graphics
 		private readonly int width;
 		private readonly int height;
 
-		// The System.Drawing.Common graphics of a window whose device context this is (FromHwnd), typed object so that
-		// loading Graphics does not load System.Drawing.Common.
-		private object? window;
+		// The window whose device context this is (FromHwnd), released on Close; zero for FromHdc.
+		private IntPtr hwnd;
 
-		private HdcSurface(IntPtr hdc, object? window, int width, int height)
+		private HdcSurface(IntPtr hdc, IntPtr hwnd, int width, int height)
 		{
 			this.hdc = hdc;
-			this.window = window;
+			this.hwnd = hwnd;
 			this.width = width;
 			this.height = height;
 		}
 
-		[MethodImpl(MethodImplOptions.NoInlining)]
-		public static IntPtr HalftonePalette() => Gdi.Graphics.GetHalftonePalette();
+		public static Graphics OpenDeviceContext(IntPtr hdc) => Open(hdc, IntPtr.Zero);
 
-		[MethodImpl(MethodImplOptions.NoInlining)]
-		public static Graphics OpenDeviceContext(IntPtr hdc)
-		{
-			using Gdi.Graphics probe = Gdi.Graphics.FromHdc(hdc);
-			return Open(hdc, null, probe);
-		}
-
-		[MethodImpl(MethodImplOptions.NoInlining)]
 		public static Graphics OpenWindow(IntPtr hwnd)
 		{
-			Gdi.Graphics window = Gdi.Graphics.FromHwnd(hwnd);
+			IntPtr hdc = GdiHandles.GetWindowDC(hwnd);
 			try
 			{
-				return Open(IntPtr.Zero, window, window);
+				return Open(hdc, hwnd);
 			}
 			catch
 			{
-				window.Dispose();
+				GdiHandles.ReleaseWindowDC(hwnd, hdc);
 				throw;
 			}
 		}
 
-		[MethodImpl(MethodImplOptions.NoInlining)]
 		public void Copy(Bitmap bitmap)
-		{
-			using Gdi.Bitmap native = GdiPixels.ToGdi(bitmap, PixelFormat.Format32bppRgb);
-			using Gdi.Graphics graphics = Gdi.Graphics.FromImage(native);
-			IntPtr source = graphics.GetHdc();
-			try
-			{
-				GdiPixels.BitBlt(this.hdc, 0, 0, this.width, this.height, source, 0, 0, GdiPixels.SrcCopy);
-			}
-			finally
-			{
-				graphics.ReleaseHdc(source);
-			}
-		}
+			=> GdiHandles.CopyToDeviceContext(bitmap, PixelFormat.Format32bppRgb, this.hdc, 0, 0, this.width, this.height);
 
-		[MethodImpl(MethodImplOptions.NoInlining)]
 		public void Close(Bitmap bitmap)
 		{
 			try
@@ -264,65 +230,32 @@ public partial class Graphics
 			}
 			finally
 			{
-				if (this.window is Gdi.Graphics window)
+				if (this.hwnd != IntPtr.Zero)
 				{
-					this.window = null;
-					window.ReleaseHdc(this.hdc);
-					window.Dispose();
+					GdiHandles.ReleaseWindowDC(this.hwnd, this.hdc);
+					this.hwnd = IntPtr.Zero;
 				}
 			}
 		}
 
 		// GDI+ parity: unverified (a printer device context, whose page unit GDI+ sets to 1/100 inch: here the graphics
 		// is a display graphics at the printer's resolution).
-		private static Graphics Open(IntPtr hdc, Gdi.Graphics? window, Gdi.Graphics probe)
+		private static Graphics Open(IntPtr hdc, IntPtr hwnd)
 		{
-			probe.PageUnit = Gdi.GraphicsUnit.Pixel;
-			RectangleF visible = probe.VisibleClipBounds;
-			float dpiX = probe.DpiX;
-			float dpiY = probe.DpiY;
-			int width = Math.Max(1, (int)Math.Ceiling(visible.Right));
-			int height = Math.Max(1, (int)Math.Ceiling(visible.Bottom));
-			if (window is not null)
-			{
-				hdc = window.GetHdc();
-			}
-
-			Bitmap copy;
-			using (Gdi.Bitmap native = new(width, height, Gdi.Imaging.PixelFormat.Format32bppRgb))
-			{
-				using (Gdi.Graphics graphics = Gdi.Graphics.FromImage(native))
-				{
-					IntPtr target = graphics.GetHdc();
-					try
-					{
-						GdiPixels.BitBlt(target, 0, 0, width, height, hdc, 0, 0, GdiPixels.SrcCopy);
-					}
-					finally
-					{
-						graphics.ReleaseHdc(target);
-					}
-				}
-
-				copy = GdiPixels.FromGdi(native);
-			}
-
+			// The visible area (the clip box from the origin) and the resolution of the device context.
+			GdiHandles.GetDeviceContextBounds(hdc, out int width, out int height, out float dpiX, out float dpiY);
+			Bitmap copy = GdiHandles.CopyFromDeviceContext(hdc, width, height);
 			try
 			{
 				copy.SetResolution(dpiX, dpiY);
 				Graphics result = FromImage(copy);
 				result.ownedImage = copy;
-				result.hdcSurface = new HdcSurface(hdc, window, width, height);
+				result.hdcSurface = new HdcSurface(hdc, hwnd, width, height);
 				return result;
 			}
 			catch
 			{
 				copy.Dispose();
-				if (window is not null)
-				{
-					window.ReleaseHdc(hdc);
-				}
-
 				throw;
 			}
 		}

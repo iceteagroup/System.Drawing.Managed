@@ -1,12 +1,9 @@
 // Copyright (c) Ice Tea Group LLC.
 
-extern alias sdc;
-
 using System.ComponentModel;
 using System.Drawing.Imaging;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
-using Gdi = sdc::System.Drawing;
 
 namespace System.Drawing;
 
@@ -36,8 +33,7 @@ public partial class Bitmap
 			throw new PlatformNotSupportedException("Bitmap resources of Windows modules are read only on Windows.");
 		}
 
-		SystemDrawingCommon.Require("bitmap resources (Bitmap.FromResource)");
-		return FromResourceCore(hinstance, bitmapName);
+		return GdiHandles.FromResource(hinstance, bitmapName);
 	}
 
 	/// <summary>Creates a GDI bitmap (HBITMAP) from this <see cref="Bitmap"/>, over light gray where it is transparent.</summary>
@@ -61,7 +57,8 @@ public partial class Bitmap
 	/// <para><b>Compatibility member.</b> It exists for binary compatibility with System.Drawing.Common and is
 	/// obsolete (warning SDM0002): window, device context and GDI handles are real only on Windows.</para>
 	/// <para>
-	/// On Windows, when System.Drawing.Common is part of the application, the handle is a real GDI bitmap.
+	/// On Windows the handle is a real GDI bitmap: a 32 bits-per-pixel DIB section with premultiplied alpha, the bitmap
+	/// blended over <paramref name="background"/>, as GDI+ makes it.
 	/// </para>
 	/// <para>
 	/// Elsewhere there is no GDI: the handle is one that SDM resolves again (<see cref="Image.FromHbitmap(IntPtr)"/>)
@@ -82,9 +79,9 @@ public partial class Bitmap
 			throw new ArgumentException("Parameter is not valid.");
 		}
 
-		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && SystemDrawingCommon.IsAvailable)
+		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 		{
-			return this.GetHbitmapCore(background);
+			return GdiHandles.ToHbitmap(this, background);
 		}
 
 		Bitmap copy = new(this.Width, this.Height, PixelFormat.Format32bppRgb);
@@ -104,21 +101,5 @@ public partial class Bitmap
 			copy.Dispose();
 			throw;
 		}
-	}
-
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static Bitmap FromResourceCore(IntPtr hinstance, string bitmapName)
-	{
-		using Gdi.Bitmap native = Gdi.Bitmap.FromResource(hinstance, bitmapName);
-		return GdiPixels.FromGdi(native);
-	}
-
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private IntPtr GetHbitmapCore(Color background)
-	{
-		using Gdi.Bitmap native = GdiPixels.ToGdi(this);
-		return native.GetHbitmap(background);
 	}
 }

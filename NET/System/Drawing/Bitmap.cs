@@ -1,7 +1,5 @@
 // Copyright (c) Ice Tea Group LLC.
 
-extern alias sdc;
-
 using System.Drawing.Engine.Pixels;
 using System.Drawing.Imaging;
 using System.Numerics;
@@ -9,7 +7,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Runtime.Versioning;
-using Gdi = sdc::System.Drawing;
 
 namespace System.Drawing
 {
@@ -516,17 +513,7 @@ namespace System.Drawing
 				throw new PlatformNotSupportedException("Icon handles (HICON) exist only on Windows.");
 			}
 
-			SystemDrawingCommon.Require("icon handles (Bitmap.FromHicon)");
-			return FromHiconCore(hicon);
-		}
-
-		/// <summary>Copies the icon of a handle through System.Drawing.Common.</summary>
-		[SupportedOSPlatform("windows6.1")]
-		[MethodImpl(MethodImplOptions.NoInlining)]
-		private static Bitmap FromHiconCore(IntPtr hicon)
-		{
-			using Gdi.Bitmap native = Gdi.Bitmap.FromHicon(hicon);
-			return GdiPixels.FromGdi(native);
+			return GdiHandles.FromHicon(hicon);
 		}
 
 		/// <summary>
@@ -542,18 +529,7 @@ namespace System.Drawing
 				throw new PlatformNotSupportedException("Icon handles (HICON) exist only on Windows.");
 			}
 
-			SystemDrawingCommon.Require("icon handles (Bitmap.GetHicon)");
-			return this.GetHiconCore();
-		}
-
-		/// <summary>Creates the icon handle through System.Drawing.Common.</summary>
-		[SupportedOSPlatform("windows6.1")]
-		[MethodImpl(MethodImplOptions.NoInlining)]
-		private IntPtr GetHiconCore()
-		{
-			// The pixels as they are now (the conversion operator caches an encoded copy).
-			using Gdi.Bitmap native = GdiPixels.ToGdi(this);
-			return native.GetHicon();
+			return GdiHandles.ToHicon(this);
 		}
 
 		/// <summary>

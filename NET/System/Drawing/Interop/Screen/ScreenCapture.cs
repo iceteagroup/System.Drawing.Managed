@@ -70,13 +70,12 @@ internal static class ScreenCapture
 	}
 
 	/// <summary>
-	/// Returns the backend of the current platform: the test override, else <see cref="ScreenCaptureProvider.Current"/>,
-	/// else X11 or the Wayland desktop portal on Linux and FreeBSD, ScreenCaptureKit (or the CoreGraphics window list
-	/// before macOS 14) on macOS.
+	/// Returns the backend of the current platform: the test override, else GDI on Windows, X11 or the Wayland desktop
+	/// portal on Linux and FreeBSD, ScreenCaptureKit (or the CoreGraphics window list before macOS 14) on macOS.
 	/// </summary>
 	/// <returns>The backend.</returns>
-	/// <exception cref="PlatformNotSupportedException">The platform has no screen capture and no provider is set, or the
-	/// session has no desktop that can be captured (no display).</exception>
+	/// <exception cref="PlatformNotSupportedException">The platform has no screen capture (Android, iOS, browsers), or
+	/// the session has no desktop that can be captured (no display).</exception>
 	internal static IScreenCaptureBackend GetBackend() => GetBackend(Environment.GetEnvironmentVariable);
 
 	/// <summary>Returns the backend, reading the session from <paramref name="environment"/>.</summary>
@@ -89,9 +88,9 @@ internal static class ScreenCapture
 			return backend;
 		}
 
-		if (ScreenCaptureProvider.Current is { } provider)
+		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 		{
-			return new ScreenCaptureProvider.Backend(provider);
+			return GdiScreenCapture.Instance;
 		}
 
 #if NETFRAMEWORK
@@ -172,12 +171,99 @@ internal static class ScreenCapture
 		}
 	}
 
-	/// <summary>Returns the message of a platform without screen capture (Android, iOS, browsers) and no provider.</summary>
+	/// <summary>
+	/// Captures a rectangle of the screen in the platform's coordinates and writes it into <paramref name="target"/>
+	/// resampled to <paramref name="size"/> (nearest neighbour, sampling at the centers of the destination pixels: each
+	/// pixel is the exact color of one screen pixel, never a blend): the block lands with its upper-left corner at
+	/// (<paramref name="destinationX"/>, <paramref name="destinationY"/>) of the bitmap, clipped to the bitmap. Only the
+	/// part of the source the kept pixels sample is captured.
+	/// </summary>
+	/// <param name="backend">The backend.</param>
+	/// <param name="target">The bitmap.</param>
+	/// <param name="source">The source, in the platform's screen coordinates.</param>
+	/// <param name="destinationX">The x-coordinate of the destination, in pixels of the bitmap.</param>
+	/// <param name="destinationY">The y-coordinate of the destination, in pixels of the bitmap.</param>
+	/// <param name="size">The size of the block in the bitmap.</param>
+	internal static void CopyScaledToBitmap(IScreenCaptureBackend backend, Bitmap target, Rectangle source, long destinationX, long destinationY, Size size)
+	{
+		if (size.Width <= 0 || size.Height <= 0)
+		{
+			return;
+		}
+
+		long left = Math.Max(destinationX, 0L);
+		long top = Math.Max(destinationY, 0L);
+		long right = Math.Min(destinationX + size.Width, target.Width);
+		long bottom = Math.Min(destinationY + size.Height, target.Height);
+		if (right <= left || bottom <= top)
+		{
+			return;
+		}
+
+		int width = (int)(right - left);
+		int height = (int)(bottom - top);
+		uint[] block = ArrayPool<uint>.Shared.Rent(width * height);
+		try
+		{
+			Span<uint> result = block.AsSpan(0, width * height);
+			result.Fill(OpaqueBlack);
+			if (source.Width > 0 && source.Height > 0)
+			{
+				// The column and row of the source each kept pixel samples, and the part of the source they span.
+				int[] columns = new int[width], rows = new int[height];
+				for (int x = 0; x < width; x++)
+				{
+					columns[x] = Sample(left + x - destinationX, size.Width, source.Width);
+				}
+
+				for (int y = 0; y < height; y++)
+				{
+					rows[y] = Sample(top + y - destinationY, size.Height, source.Height);
+				}
+
+				int firstColumn = columns[0], firstRow = rows[0];
+				int spanWidth = columns[width - 1] - firstColumn + 1, spanHeight = rows[height - 1] - firstRow + 1;
+				long captureX = (long)source.X + firstColumn, captureY = (long)source.Y + firstRow;
+				if (captureX >= int.MinValue && captureX + spanWidth - 1 <= int.MaxValue && captureY >= int.MinValue && captureY + spanHeight - 1 <= int.MaxValue)
+				{
+					uint[] captured = ArrayPool<uint>.Shared.Rent(checked(spanWidth * spanHeight));
+					try
+					{
+						Span<uint> screen = captured.AsSpan(0, spanWidth * spanHeight);
+						screen.Fill(OpaqueBlack);
+						backend.Capture(new Rectangle((int)captureX, (int)captureY, spanWidth, spanHeight), screen);
+						for (int y = 0; y < height; y++)
+						{
+							int row = (rows[y] - firstRow) * spanWidth;
+							for (int x = 0; x < width; x++)
+							{
+								result[(y * width) + x] = screen[row + columns[x] - firstColumn] | OpaqueBlack;
+							}
+						}
+					}
+					finally
+					{
+						ArrayPool<uint>.Shared.Return(captured);
+					}
+				}
+			}
+
+			Write(target, new Rectangle((int)left, (int)top, width, height), result);
+		}
+		finally
+		{
+			ArrayPool<uint>.Shared.Return(block);
+		}
+
+		// The source pixel under the center of destination pixel i of n, for a source of m pixels.
+		static int Sample(long i, int n, int m) => (int)Math.Min(m - 1, Math.Max(0, (long)Math.Floor((i + 0.5) * m / n)));
+	}
+
+	/// <summary>Returns the message of a platform without screen capture (Android, iOS, browsers).</summary>
 	/// <returns>The message.</returns>
-	private static string NoCaptureMessage()
+	internal static string NoCaptureMessage()
 		=> $"CopyFromScreen has no screen capture on {RuntimeInformation.OSDescription}: the operating system gives applications no access "
-			+ "to the screen. A host that draws the application's windows (WinForms-NT) supplies them through "
-			+ "System.Drawing.ScreenCaptureProvider.Current; Windows, macOS, and Linux and FreeBSD (X11 or Wayland) capture the screen themselves.";
+			+ "to the screen. CopyFromScreen captures the screen on Windows, macOS, and Linux and FreeBSD (X11 or Wayland).";
 
 	/// <summary>Writes opaque 32 bpp pixels into a rectangle of a bitmap of any (non-indexed) pixel format.</summary>
 	/// <param name="target">The bitmap.</param>

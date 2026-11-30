@@ -65,6 +65,9 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 	// backing field for the GdiIcon property (a System.Drawing.Common Icon), typed IDisposable so that using and disposing
 	// a Icon never loads System.Drawing.Common, which applications without Windows Forms or WPF do not have.
 	private IDisposable? gdiIcon;
+
+	// The icon handle of Handle (Windows), created on first use and destroyed with the icon.
+	private IntPtr handle;
 	private bool isDisposed;
 
 	/// <summary>
@@ -263,8 +266,7 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 				throw new PlatformNotSupportedException("Icon handles (HICON) exist only on Windows.");
 			}
 
-			SystemDrawingCommon.Require("icon handles (Icon.Handle)");
-			return this.GetGdiHandle();
+			return this.GetHandle();
 		}
 	}
 
@@ -389,10 +391,10 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 			throw new FileNotFoundException(filePath);
 		}
 
-		// The shell's icon through System.Drawing.Common on Windows; SDM's own lookup without it.
-		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && SystemDrawingCommon.IsAvailable)
+		// The shell's icon on Windows; SDM's own lookup elsewhere.
+		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 		{
-			return ExtractAssociatedIconCore(filePath);
+			return FromIconBitmap(GdiHandles.ExtractAssociatedIcon(filePath));
 		}
 
 		byte[] data = ReadFileBytes(filePath);
@@ -453,9 +455,9 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 		}
 
 #if NET
-		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && SystemDrawingCommon.IsAvailable)
+		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 		{
-			return ExtractIconCore(filePath, id, size);
+			return FromIconBitmap(GdiHandles.ExtractIcon(filePath, id, size));
 		}
 #endif
 
@@ -480,43 +482,43 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 			throw new ArgumentException("Value of '0' is not valid for 'handle'.", nameof(handle));
 		}
 
-		SystemDrawingCommon.Require("icon handles (Icon.FromHandle)");
-		return FromHandleCore(handle);
+		return FromIconBitmap(GdiHandles.FromHicon(handle))!;
 	}
 
-	/// <summary>Copies the icon of a handle through System.Drawing.Common.</summary>
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static Icon FromHandleCore(IntPtr handle)
+	/// <summary>Makes an icon of the image of an icon handle, and disposes the image.</summary>
+	private static Icon? FromIconBitmap(Bitmap? bitmap)
 	{
-		using Gdi.Icon native = Gdi.Icon.FromHandle(handle);
-		return FromGdiBitmap(native);
+		if (bitmap is null)
+		{
+			return null;
+		}
+
+		using (bitmap)
+		{
+			return FromPixels(PixelOperations.ConvertTo(bitmap.Raster, PixelLayout.Format32bppArgb));
+		}
 	}
 
-	/// <summary>Extracts the shell's icon of a file through System.Drawing.Common.</summary>
+	/// <summary>Gets the icon handle of this icon, created from its image on first use.</summary>
 	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static Icon? ExtractAssociatedIconCore(string filePath)
+	private IntPtr GetHandle()
 	{
-		using Gdi.Icon? native = Gdi.Icon.ExtractAssociatedIcon(filePath);
-		return native is null ? null : FromGdiBitmap(native);
-	}
+		if (this.handle == IntPtr.Zero)
+		{
+			IntPtr created;
+			lock (this.image)
+			{
+				created = GdiHandles.ToHicon(this.image);
+			}
 
-#if NET
-	/// <summary>Extracts an icon of a file through System.Drawing.Common.</summary>
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static Icon? ExtractIconCore(string filePath, int id, int size)
-	{
-		using Gdi.Icon? native = Gdi.Icon.ExtractIcon(filePath, id, size);
-		return native is null ? null : FromGdiBitmap(native);
-	}
-#endif
+			if (Interlocked.CompareExchange(ref this.handle, created, IntPtr.Zero) != IntPtr.Zero)
+			{
+				GdiHandles.FreeIcon(created);
+			}
+		}
 
-	/// <summary>Gets the handle of the System.Drawing.Common icon of this icon.</summary>
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private IntPtr GetGdiHandle() => this.GdiIcon.Handle;
+		return this.handle;
+	}
 
 	/// <summary>
 	/// Clones the <see cref="Icon"/>, creating a duplicate image.
@@ -782,6 +784,12 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 		}
 
 		this.isDisposed = true;
+		IntPtr hicon = Interlocked.Exchange(ref this.handle, IntPtr.Zero);
+		if (hicon != IntPtr.Zero && OperatingSystem.IsWindowsVersionAtLeast(6, 1))
+		{
+			GdiHandles.FreeIcon(hicon);
+		}
+
 		if (disposing)
 		{
 			this.image.Dispose();

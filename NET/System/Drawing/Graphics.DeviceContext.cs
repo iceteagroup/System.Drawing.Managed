@@ -1,14 +1,10 @@
 // Copyright (c) Ice Tea Group LLC.
 
-extern alias sdc;
-
 using System.ComponentModel;
 using System.Drawing.Imaging;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Gdi = sdc::System.Drawing;
 
 namespace System.Drawing;
 
@@ -33,10 +29,11 @@ public partial class Graphics : IDeviceContext
 	/// being recorded.</exception>
 	/// <remarks>
 	/// <para>
-	/// On Windows the pixels of the target image are copied into a GDI+ bitmap whose device context is returned, and
-	/// copied back by <see cref="ReleaseHdc()"/>: GDI drawing done on the handle in between lands in the image. Like
-	/// GDI+, the device context does not apply the world transformation or the clip of this <see cref="Graphics"/>,
-	/// and this <see cref="Graphics"/> must not be used until the handle is released.
+	/// On Windows the pixels of the target image are copied into a 32 bits-per-pixel DIB section whose device context
+	/// is returned, and copied back by <see cref="ReleaseHdc()"/>: GDI drawing done on the handle in between lands in
+	/// the image, opaque (GDI has no alpha); the pixels GDI did not change keep their alpha. Like GDI+, the device
+	/// context does not apply the world transformation or the clip of this <see cref="Graphics"/>, and this
+	/// <see cref="Graphics"/> must not be used until the handle is released.
 	/// </para>
 	/// <para>
 	/// A graphics that records into a metafile (a print preview page, for example) returns the device context of a GDI
@@ -46,7 +43,7 @@ public partial class Graphics : IDeviceContext
 	/// settings), mapped onto the surface.
 	/// </para>
 	/// </remarks>
-	// GDI+ parity: unverified (the alpha of pixels GDI draws on the handle comes from GDI+'s own ReleaseHdc).
+	// GDI+ parity: unverified (the alpha GDI+ gives the pixels GDI draws on the handle, and those it does not change).
 	public IntPtr GetHdc()
 	{
 		this.ThrowIfDisposed();
@@ -71,7 +68,6 @@ public partial class Graphics : IDeviceContext
 			throw new NotSupportedException("A device context is available only for a Graphics that draws on a Bitmap or records a Metafile.");
 		}
 
-		SystemDrawingCommon.Require("device contexts (Graphics.GetHdc)");
 		this.deviceContext = DeviceContextSession.Open(bitmap);
 		return this.deviceContext.Hdc;
 	}
@@ -155,21 +151,21 @@ public partial class Graphics : IDeviceContext
 	private void ReleaseDeviceContextOnDispose() => this.ReleaseHdc();
 
 	/// <summary>
-	/// A GDI+ bitmap with the pixels of the target image and its device context, between <see cref="GetHdc"/> and
+	/// A DIB section with the pixels of the target image and its device context, between <see cref="GetHdc"/> and
 	/// <see cref="ReleaseHdc()"/>.
 	/// </summary>
 	private sealed class DeviceContextSession
 	{
 		private readonly Bitmap? target;
-		private readonly object? native;
-		private readonly object? nativeGraphics;
+		private readonly object? surface;
+		private readonly byte[]? original;
 		private readonly Graphics? recording;
 
-		private DeviceContextSession(Bitmap target, object native, object nativeGraphics, IntPtr hdc)
+		private DeviceContextSession(Bitmap target, object surface, byte[] original, IntPtr hdc)
 		{
 			this.target = target;
-			this.native = native;
-			this.nativeGraphics = nativeGraphics;
+			this.surface = surface;
+			this.original = original;
 			this.Hdc = hdc;
 		}
 
@@ -182,26 +178,24 @@ public partial class Graphics : IDeviceContext
 		/// <summary>Gets the device context handle.</summary>
 		public IntPtr Hdc { get; }
 
-		/// <summary>Copies the image into a GDI+ bitmap and takes the device context of a graphics on it.</summary>
+		/// <summary>Copies the image into a DIB section and returns the session of its memory device context.</summary>
 		/// <param name="target">The image.</param>
 		/// <returns>The session.</returns>
 		[SupportedOSPlatform("windows6.1")]
-		[MethodImpl(MethodImplOptions.NoInlining)]
-		public static DeviceContextSession Open(Bitmap target)
+		public static unsafe DeviceContextSession Open(Bitmap target)
 		{
-			Gdi.Bitmap native = new(target.Width, target.Height, Gdi.Imaging.PixelFormat.Format32bppArgb);
-			Gdi.Graphics? graphics = null;
+			int width = target.Width, height = target.Height;
+			GdiHandles.DibSurface surface = new(width, height);
 			try
 			{
-				Copy(target, native, toNative: true);
-				graphics = Gdi.Graphics.FromImage(native);
-				IntPtr hdc = graphics.GetHdc();
-				return new DeviceContextSession(target, native, graphics, hdc);
+				GdiHandles.ReadPixels(target, PixelFormat.Format32bppArgb, surface.Bits);
+				byte[] original = new byte[(long)width * height * 4];
+				Marshal.Copy((IntPtr)surface.Bits, original, 0, original.Length);
+				return new DeviceContextSession(target, surface, original, surface.Hdc);
 			}
 			catch
 			{
-				graphics?.Dispose();
-				native.Dispose();
+				surface.Dispose();
 				throw;
 			}
 		}
@@ -236,9 +230,12 @@ public partial class Graphics : IDeviceContext
 			return new DeviceContextSession(graphics, hdc);
 		}
 
-		/// <summary>Releases the device context and copies the GDI+ bitmap back into the image.</summary>
+		/// <summary>
+		/// Copies the DIB section back into the image and frees it: the pixels GDI changed become opaque, the others
+		/// keep their alpha.
+		/// </summary>
 		[SupportedOSPlatform("windows6.1")]
-		public void Close()
+		public unsafe void Close()
 		{
 			if (this.recording is { } recording)
 			{
@@ -246,18 +243,27 @@ public partial class Graphics : IDeviceContext
 				return;
 			}
 
-			var native = (Gdi.Bitmap)this.native!;
-			var graphics = (Gdi.Graphics)this.nativeGraphics!;
+			var surface = (GdiHandles.DibSurface)this.surface!;
 			try
 			{
-				graphics.ReleaseHdc(this.Hdc);
-				graphics.Flush();
-				Copy(this.target!, native, toNative: false);
+				byte* bits = surface.Bits;
+				byte[] original = this.original!;
+				fixed (byte* before = original)
+				{
+					for (long i = 0; i < original.Length; i += 4)
+					{
+						if (*(uint*)(bits + i) != *(uint*)(before + i))
+						{
+							bits[i + 3] = 255;
+						}
+					}
+				}
+
+				GdiHandles.WritePixels(this.target!, PixelFormat.Format32bppArgb, bits);
 			}
 			finally
 			{
-				graphics.Dispose();
-				native.Dispose();
+				surface.Dispose();
 			}
 		}
 
@@ -316,45 +322,6 @@ public partial class Graphics : IDeviceContext
 			{
 				Vector2 v = Vector2.Transform(new Vector2(x, y), deviceToWorld);
 				return new PointF(v.X, v.Y);
-			}
-		}
-
-		[SupportedOSPlatform("windows6.1")]
-		private static unsafe void Copy(Bitmap managed, Gdi.Bitmap native, bool toNative)
-		{
-			var rect = new Rectangle(0, 0, managed.Width, managed.Height);
-			BitmapData m = managed.LockBits(rect, toNative ? ImageLockMode.ReadOnly : ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-			try
-			{
-				Gdi.Imaging.BitmapData n = native.LockBits(
-					rect,
-					toNative ? Gdi.Imaging.ImageLockMode.WriteOnly : Gdi.Imaging.ImageLockMode.ReadOnly,
-					Gdi.Imaging.PixelFormat.Format32bppArgb);
-				try
-				{
-					int rowBytes = managed.Width * 4;
-					for (int y = 0; y < managed.Height; y++)
-					{
-						var managedRow = new Span<byte>((byte*)m.Scan0 + ((long)y * m.Stride), rowBytes);
-						var nativeRow = new Span<byte>((byte*)n.Scan0 + ((long)y * n.Stride), rowBytes);
-						if (toNative)
-						{
-							managedRow.CopyTo(nativeRow);
-						}
-						else
-						{
-							nativeRow.CopyTo(managedRow);
-						}
-					}
-				}
-				finally
-				{
-					native.UnlockBits(n);
-				}
-			}
-			finally
-			{
-				managed.UnlockBits(m);
 			}
 		}
 	}

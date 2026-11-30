@@ -1,11 +1,8 @@
 // Copyright (c) Ice Tea Group LLC.
 
-extern alias sdc;
-
 using System.Drawing.Imaging;
 using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
-using Gdi = sdc::System.Drawing;
 
 namespace System.Drawing;
 
@@ -50,20 +47,12 @@ public partial class Image
 			}
 		}
 
-		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && !StandInHandles.IsStandIn(hbitmap) && SystemDrawingCommon.IsAvailable)
+		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && !StandInHandles.IsStandIn(hbitmap))
 		{
-			return FromHbitmapCore(hbitmap, hpalette);
+			return GdiHandles.FromHbitmap(hbitmap, hpalette);
 		}
 
 		// GDI+ parity: unverified (the exception GDI+ gives for a handle that is not a bitmap).
 		throw new ArgumentException("Parameter is not valid.", nameof(hbitmap));
-	}
-
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static Bitmap FromHbitmapCore(IntPtr hbitmap, IntPtr hpalette)
-	{
-		using Gdi.Bitmap native = Gdi.Image.FromHbitmap(hbitmap, hpalette);
-		return GdiPixels.FromGdi(native);
 	}
 }

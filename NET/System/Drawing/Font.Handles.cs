@@ -1,13 +1,10 @@
 // Copyright (c) Ice Tea Group LLC.
 
-extern alias sdc;
-
 using System.ComponentModel;
 using System.Drawing.Interop;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Gdi = sdc::System.Drawing;
 
 namespace System.Drawing;
 
@@ -21,7 +18,7 @@ namespace System.Drawing;
 /// unit <see cref="GraphicsUnit.World"/> and that em height, as with GDI+.
 /// </para>
 /// <para>
-/// Font handles (HFONT) are real GDI handles on Windows when System.Drawing.Common is part of the application; elsewhere
+/// Font handles (HFONT) are real GDI handles on Windows; elsewhere
 /// <see cref="ToHfont"/> returns a handle that only <see cref="FromHfont"/> understands (see the remarks of
 /// <see cref="Bitmap.GetHbitmap()"/>).
 /// </para>
@@ -51,9 +48,10 @@ public sealed partial class Font
 			return FromLogFont(standIn.LogFont, IntPtr.Zero);
 		}
 
-		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && !StandInHandles.IsStandIn(hfont) && SystemDrawingCommon.IsAvailable)
+		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && !StandInHandles.IsStandIn(hfont))
 		{
-			return FromHfontCore(hfont);
+			// As GDI+: the LOGFONT of the handle (the height in pixels of the screen).
+			return FromLogFontCore(GdiHandles.ReadLogFont(hfont));
 		}
 
 		throw new ArgumentException("Parameter is not valid.", nameof(hfont));
@@ -78,8 +76,7 @@ public sealed partial class Font
 			throw new PlatformNotSupportedException("Device contexts (HDC) exist only on Windows.");
 		}
 
-		SystemDrawingCommon.Require("device contexts (Font.FromHdc)");
-		return FromHdcCore(hdc);
+		return FromLogFontCore(GdiHandles.ReadLogFontOfDeviceContext(hdc));
 	}
 
 	/// <summary>Creates a <see cref="Font"/> from a boxed <see cref="LOGFONT"/>, or an object of the same layout.</summary>
@@ -142,8 +139,8 @@ public sealed partial class Font
 	/// <returns>The handle. On Windows the caller frees it with the GDI <c>DeleteObject</c> function.</returns>
 	/// <remarks><para><b>Compatibility member.</b> It exists for binary compatibility with System.Drawing.Common and
 	/// is obsolete (warning SDM0002): window, device context and GDI handles are real only on
-	/// Windows.</para><para>Without GDI (not Windows, or no System.Drawing.Common) the handle is one that <see
-	/// cref="FromHfont"/> understands.</para></remarks>
+	/// Windows.</para><para>Outside Windows, where there is no GDI, the handle is one that <see cref="FromHfont"/>
+	/// understands.</para></remarks>
 #if NET
 	[Obsolete(Compatibility.HandleMessage, DiagnosticId = Compatibility.DiagnosticId)]
 #else
@@ -152,12 +149,12 @@ public sealed partial class Font
 	public IntPtr ToHfont()
 	{
 		this.ThrowIfDisposedForHandle();
-		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1) && SystemDrawingCommon.IsAvailable)
+		this.ToLogFont(out LOGFONT lf, ScreenDpi());
+		if (OperatingSystem.IsWindowsVersionAtLeast(6, 1))
 		{
-			return this.ToHfontCore();
+			return GdiHandles.ToHfont(in lf);
 		}
 
-		this.ToLogFont(out LOGFONT lf, ScreenDpi());
 		return StandInHandles.Add(new LogFontHandle(lf));
 	}
 
@@ -197,10 +194,10 @@ public sealed partial class Font
 	private static Font FromLogFont(in LOGFONT logFont, IntPtr hdc) => FromLogFontCore(in logFont);
 #endif
 
-	/// <summary>The resolution of the screen: the system DPI on Windows with System.Drawing.Common, else 96.</summary>
+	/// <summary>The resolution of the screen: the system DPI on Windows, else 96.</summary>
 	/// <returns>The vertical resolution.</returns>
 	internal static float ScreenDpi()
-		=> OperatingSystem.IsWindowsVersionAtLeast(6, 1) && SystemDrawingCommon.IsAvailable ? ScreenDpiCore() : GraphicsUnitConverter.SystemResolution;
+		=> OperatingSystem.IsWindowsVersionAtLeast(6, 1) ? GdiHandles.ScreenDpi() : GraphicsUnitConverter.SystemResolution;
 
 	private static Font FromLogFontCore(in LOGFONT logFont)
 	{
@@ -235,34 +232,6 @@ public sealed partial class Font
 		}
 
 		return new Font(probe.FontFamily, em, style, GraphicsUnit.World, logFont.lfCharSet, vertical);
-	}
-
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static Font FromHfontCore(IntPtr hfont)
-	{
-		using Gdi.Font native = Gdi.Font.FromHfont(hfont);
-		return FromNative(native);
-	}
-
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static Font FromHdcCore(IntPtr hdc)
-	{
-		using Gdi.Font native = Gdi.Font.FromHdc(hdc);
-		return FromNative(native);
-	}
-
-	[SupportedOSPlatform("windows6.1")]
-	private static Font FromNative(Gdi.Font native)
-		=> new(native.Name, native.Size, (FontStyle)native.Style, (GraphicsUnit)native.Unit, native.GdiCharSet, native.GdiVerticalFont);
-
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static float ScreenDpiCore()
-	{
-		using Gdi.Graphics graphics = Gdi.Graphics.FromHwnd(IntPtr.Zero);
-		return graphics.DpiY;
 	}
 
 	private unsafe void ToLogFont(object logFont, float dpi)
@@ -306,15 +275,6 @@ public sealed partial class Font
 		logFont.lfStrikeOut = this.Strikeout ? (byte)1 : (byte)0;
 		logFont.lfCharSet = this.GdiCharSet;
 		logFont.FaceName = (this.GdiVerticalFont ? "@" : string.Empty) + this.FontFamily.Name;
-	}
-
-	[SupportedOSPlatform("windows6.1")]
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private IntPtr ToHfontCore()
-	{
-		this.ToLogFont(out LOGFONT lf, ScreenDpiCore());
-		using Gdi.Font native = new(this.FontFamily.Name, -lf.lfHeight, (Gdi.FontStyle)this.Style, Gdi.GraphicsUnit.Pixel, this.GdiCharSet, this.GdiVerticalFont);
-		return native.ToHfont();
 	}
 
 	private void ThrowIfDisposedForHandle()
