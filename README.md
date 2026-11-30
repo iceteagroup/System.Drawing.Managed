@@ -312,13 +312,10 @@ sdc::System.Drawing.Image gdi = bitmap;            // System.Drawing.Common, thr
 pictureBox1.Image = bitmap;                        // the same cast, into a WinForms property
 ```
 
-The package does not bring System.Drawing.Common (its reference is private). Windows Forms and WPF applications have it
-from the framework; elsewhere the members that need it on Windows (`GetHdc`, `CopyFromScreen`,
-`BufferedGraphics.Render` to a device context, `Icon.Handle`, `Icon.FromHandle`, `Bitmap.GetHicon`/`FromHicon`,
-`Graphics.FromHdc`, `Graphics.FromHwnd` of a window, `Font.FromHdc`, `Bitmap.FromResource`) throw
-an `InvalidOperationException` that names the package to add, and `Icon.ExtractAssociatedIcon`/`ExtractIcon` use SDM's
-own reader. `ToolboxBitmapAttribute` derives from the framework's attribute only on .NET Framework, where
-`System.Drawing.dll` is always present.
+The package does not bring System.Drawing.Common (its reference is private), and SDM does not need it: only the
+implicit casts above use it, in applications that have it (Windows Forms and WPF get it from the framework). The
+handle members (see [Windows handles](#windows-handles)) call Win32 themselves. `ToolboxBitmapAttribute` derives from
+the framework's attribute only on .NET Framework, where `System.Drawing.dll` is always present.
 
 ### What stays System.Drawing.Common
 

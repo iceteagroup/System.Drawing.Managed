@@ -29,8 +29,8 @@ namespace System.Drawing;
 /// </para>
 /// <para>
 /// There is no HICON outside Windows: <see cref="Handle"/>, <see cref="FromHandle"/>, <see cref="Bitmap.GetHicon"/>
-/// and <see cref="Bitmap.FromHicon"/> throw <see cref="PlatformNotSupportedException"/> there. On Windows they go
-/// through System.Drawing.Common.
+/// and <see cref="Bitmap.FromHicon"/> throw <see cref="PlatformNotSupportedException"/> there. On Windows they call
+/// the Win32 icon functions (<c>CreateIconIndirect</c>, <c>GetIconInfo</c>).
 /// </para>
 /// </remarks>
 [Serializable]
