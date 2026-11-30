@@ -68,7 +68,7 @@ internal static class AvifDecoder
 		HeifItem? alpha = file.AlphaOf(primary);
 		uint[] argb = new uint[(long)size.Width * size.Height];
 		argb.AsSpan().Fill(0xFF000000);
-		Draw(file, primary, size, argb, isAlpha: false, limits, primary);
+		(int Primaries, int Transfer) cicp = Draw(file, primary, size, argb, isAlpha: false, limits, primary);
 		if (alpha is not null)
 		{
 			Draw(file, alpha, size, argb, isAlpha: true, limits, alpha);
@@ -104,6 +104,11 @@ internal static class AvifDecoder
 		if (primary.IccProfile is { } icc)
 		{
 			image.Properties.Add(new PropertyEntry(PropertyTags.IccProfile, PropertyTags.TypeByte, icc));
+		}
+		else
+		{
+			// The colors as CICP (the nclx box, else the AV1 sequence header; ICC profiles take precedence).
+			image.Cicp = cicp;
 		}
 
 		if (file.ExifOf(primary) is { } exif)
@@ -150,15 +155,17 @@ internal static class AvifDecoder
 		outputHeight = (int)h;
 	}
 
-	/// <summary>Draws an image item (AV1 or grid) into the canvas: its color, or its luma into the alpha channel.</summary>
-	private static void Draw(HeifFile file, HeifItem item, Size size, uint[] argb, bool isAlpha, CodecLimits limits, HeifItem colorSource)
+	/// <summary>
+	/// Draws an image item (AV1 or grid) into the canvas: its color, or its luma into the alpha channel. Returns the CICP
+	/// color primaries and transfer characteristics of the colors.
+	/// </summary>
+	private static (int Primaries, int Transfer) Draw(HeifFile file, HeifItem item, Size size, uint[] argb, bool isAlpha, CodecLimits limits, HeifItem colorSource)
 	{
 		if (item.Type == "grid")
 		{
 			// The cells are assembled in YUV, then converted once: chroma upsampling crosses the cell boundaries.
 			Av1Image grid = DecodeGrid(file, item, limits, out HeifColor? cellColor);
-			Convert(grid, item.Color ?? cellColor ?? colorSource.Color, argb, size.Width, size.Height, 0, 0, isAlpha);
-			return;
+			return Convert(grid, item.Color ?? cellColor ?? colorSource.Color, argb, size.Width, size.Height, 0, 0, isAlpha);
 		}
 
 		if (item.Type != "av01")
@@ -167,7 +174,7 @@ internal static class AvifDecoder
 		}
 
 		Av1Image image = DecodeItem(file, item, limits);
-		Convert(image, item.Color, argb, size.Width, size.Height, 0, 0, isAlpha);
+		return Convert(image, item.Color, argb, size.Width, size.Height, 0, 0, isAlpha);
 	}
 
 	/// <summary>Decodes the cells of a grid and assembles their planes into the planes of the grid.</summary>
@@ -235,15 +242,19 @@ internal static class AvifDecoder
 		return Av1Decoder.Decode(file.GetData(item), sequence, limits);
 	}
 
-	/// <summary>Converts the planes of a decoded image to RGB (or to alpha) into the canvas at (left, top).</summary>
-	private static void Convert(Av1Image image, HeifColor? color, uint[] argb, int canvasWidth, int canvasHeight, int left, int top, bool isAlpha)
+	/// <summary>
+	/// Converts the planes of a decoded image to RGB (or to alpha) into the canvas at (left, top). Returns the CICP color
+	/// primaries and transfer characteristics of the colors.
+	/// </summary>
+	private static (int Primaries, int Transfer) Convert(Av1Image image, HeifColor? color, uint[] argb, int canvasWidth, int canvasHeight, int left, int top, bool isAlpha)
 	{
 		Av1SequenceHeader seq = image.Sequence;
 		int width = Math.Min(image.Width, canvasWidth - left);
 		int height = Math.Min(image.Height, canvasHeight - top);
+		(int, int) cicp = (color?.Primaries ?? seq.ColorPrimaries, color?.Transfer ?? seq.TransferCharacteristics);
 		if (width <= 0 || height <= 0)
 		{
-			return;
+			return cicp;
 		}
 
 		int max = (1 << seq.BitDepth) - 1;
@@ -270,7 +281,7 @@ internal static class AvifDecoder
 				}
 			}
 
-			return;
+			return cicp;
 		}
 
 		(float kr, float kb) = Coefficients(matrix, primaries);
@@ -312,6 +323,8 @@ internal static class AvifDecoder
 				argb[at + col] = (argb[at + col] & 0xFF000000) | (To8(r) << 16) | (To8(g) << 8) | To8(b);
 			}
 		}
+
+		return cicp;
 
 		static uint To8(float x) => (uint)MathCompat.Clamp((int)((x * 255F) + 0.5F), 0, 255);
 	}

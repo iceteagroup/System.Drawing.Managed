@@ -25,6 +25,15 @@ internal sealed class DecodedImage
 	/// <c>Image.GetThumbnailImage</c> uses, independent of the property items.
 	/// </summary>
 	public byte[]? EmbeddedThumbnail { get; set; }
+
+	/// <summary>
+	/// Gets or sets the CICP color primaries and transfer characteristics (ITU-T H.273) of the colors, when the file
+	/// describes them so (AVIF and HEIC without an ICC profile), else <c>null</c>.
+	/// </summary>
+	public (int Primaries, int Transfer)? Cicp { get; set; }
+
+	/// <summary>Gets or sets a value indicating whether the decoder converted the colors to sRGB already (ImageIO).</summary>
+	public bool ColorManaged { get; set; }
 }
 
 /// <summary>One frame of a <see cref="DecodedImage"/>.</summary>

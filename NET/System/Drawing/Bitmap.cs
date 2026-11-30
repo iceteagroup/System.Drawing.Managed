@@ -42,10 +42,10 @@ namespace System.Drawing
 		/// </summary>
 		/// <param name="stream">The stream containing image data.</param>
 		/// <param name="useEmbeddedColorManagement">
-		/// <c>true</c> to use color correction for this Bitmap; otherwise, <c>false</c>.
+		/// <c>true</c> to convert the colors to sRGB from the color management information embedded in the data stream (an ICC profile, the CICP colors of AVIF and HEIC, PNG gamma and chromaticities); otherwise, <see langword="false" /> (the colors load unchanged unless the <c>System.Drawing.Managed.UseEmbeddedColorManagement</c> switch is on).
 		/// </param>
 		public Bitmap(Stream stream, bool useEmbeddedColorManagement)
-			: base(DecodeBitmapStream(stream ?? throw new ArgumentNullException(nameof(stream))))
+			: base(DecodeBitmapStream(stream ?? throw new ArgumentNullException(nameof(stream)), useEmbeddedColorManagement))
 		{
 		}
 
@@ -62,10 +62,10 @@ namespace System.Drawing
 		/// Initializes a new instance of the <see cref="Bitmap"/> class from a file on disk.
 		/// </summary>
 		/// <param name="filename">The path to the image file.</param>
-		/// <param name="useIcm"><c>true</c> to use color correction for this Bitmap; otherwise, <c>false</c>.</param>
+		/// <param name="useIcm"><c>true</c> to convert the colors to sRGB from the color management information embedded in the file (an ICC profile, the CICP colors of AVIF and HEIC, PNG gamma and chromaticities); otherwise, <see langword="false" /> (the colors load unchanged unless the <c>System.Drawing.Managed.UseEmbeddedColorManagement</c> switch is on).</param>
 		/// <exception cref="ArgumentException">The file does not exist or is not a valid image, as GDI+ reports it.</exception>
 		public Bitmap(string filename, bool useIcm)
-			: base(DecodeFile(filename))
+			: base(DecodeFile(filename, useIcm))
 		{
 		}
 
@@ -100,7 +100,7 @@ namespace System.Drawing
 		/// <param name="type">The type in the assembly where the resource is located.</param>
 		/// <param name="resource">The name of the resource.</param>
 		public Bitmap(Type type, string resource)
-			: base(DecodeBitmapData(ReadResource(type, resource)))
+			: base(DecodeBitmapData(ReadResource(type, resource), false))
 		{
 		}
 
@@ -615,7 +615,7 @@ namespace System.Drawing
 		/// <see cref="Image.FromFile(string)"/>, GDI+ reports a missing or invalid file here with
 		/// <see cref="ArgumentException"/>.
 		/// </summary>
-		private static DecodedImageData DecodeFile(string filename)
+		private static DecodedImageData DecodeFile(string filename, bool useEmbeddedColorManagement)
 		{
 			Arguments.ThrowIfNull(filename);
 			byte[]? data;
@@ -624,14 +624,14 @@ namespace System.Drawing
 			{
 				// Unbuffered: the file is read straight into the array that holds it (pooled for large JPEG files).
 				using FileStream file = new(Path.GetFullPath(filename), FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
-				data = ReadForDecode(file, out jpeg);
+				data = ReadForDecode(file, useEmbeddedColorManagement, out jpeg);
 			}
 			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 			{
 				throw new ArgumentException(ImageCodecs.InvalidParameter, e);
 			}
 
-			return data is null ? jpeg! : DecodeBitmapData(data);
+			return data is null ? jpeg! : DecodeBitmapData(data, useEmbeddedColorManagement);
 		}
 
 		private static byte[] ReadResource(Type type, string resource)

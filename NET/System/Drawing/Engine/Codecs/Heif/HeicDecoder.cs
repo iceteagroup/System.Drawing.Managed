@@ -41,6 +41,13 @@ internal static class HeicDecoder
 
 		bool hasAlpha = file.AlphaOf(primary) is not null;
 		(uint[] argb, int width, int height, bool transformed) = DecodeWithSystem(data);
+
+		// ImageIO converts the colors to sRGB as it draws; the other system decoders give the colors of the file.
+#if NETFRAMEWORK
+		const bool srgb = false;
+#else
+		bool srgb = OperatingSystem.IsMacOS() || OperatingSystem.IsIOS() || OperatingSystem.IsMacCatalyst() || OperatingSystem.IsTvOS();
+#endif
 		CodecGuard.CheckDimensions(width, height, limits);
 		if (!transformed)
 		{
@@ -72,7 +79,12 @@ internal static class HeicDecoder
 		{
 			image.Properties.Add(new PropertyEntry(PropertyTags.IccProfile, PropertyTags.TypeByte, icc));
 		}
+		else if (primary.Color is { } color)
+		{
+			image.Cicp = (color.Primaries, color.Transfer);
+		}
 
+		image.ColorManaged = srgb;
 		if (file.ExifOf(primary) is { } exif)
 		{
 			JpegExif.Read(exif, image.Properties);

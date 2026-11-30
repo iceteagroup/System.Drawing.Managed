@@ -59,6 +59,12 @@ internal sealed class DeferredJpeg
 	/// <summary>Gets the header of the file.</summary>
 	public JpegHeader Header { get; }
 
+	/// <summary>
+	/// Gets or sets the conversion of the colors to sRGB applied to every decode (<see cref="ColorManagement"/>), or
+	/// <see langword="null"/>. Set before the file is shared.
+	/// </summary>
+	public Engine.Icc.IccTransform? ColorTransform { get; set; }
+
 	/// <summary>Gets the pixel layout of the decoded image.</summary>
 	public PixelLayout Layout => this.Header.Layout;
 
@@ -73,7 +79,9 @@ internal sealed class DeferredJpeg
 		byte[] bytes = Volatile.Read(ref this.data) ?? throw new ObjectDisposedException(nameof(DeferredJpeg));
 		try
 		{
-			return JpegDecoder.DecodePixels(bytes, this.length, CodecLimits.Default, this.Header, scale);
+			PixelBuffer pixels = JpegDecoder.DecodePixels(bytes, this.length, CodecLimits.Default, this.Header, scale);
+			this.ColorTransform?.Apply(pixels);
+			return pixels;
 		}
 		catch (Exception e) when (e is InvalidDataException or NotSupportedException or EndOfStreamException or OverflowException)
 		{

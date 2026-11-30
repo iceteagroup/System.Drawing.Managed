@@ -58,4 +58,13 @@ internal sealed class DecodedImageData
 	/// although its frames are 32bpp ARGB: an animated GIF whose first image has no transparent index.
 	/// </summary>
 	public bool Opaque { get; set; }
+
+	/// <summary>Gets or sets the CICP color primaries and transfer characteristics of the colors (AVIF, HEIC), or <see langword="null"/>.</summary>
+	public (int Primaries, int Transfer)? Cicp { get; set; }
+
+	/// <summary>
+	/// Gets or sets a value indicating whether the colors are sRGB already: converted by <see cref="ColorManagement"/>,
+	/// or by the decoder (ImageIO).
+	/// </summary>
+	public bool ColorManaged { get; set; }
 }

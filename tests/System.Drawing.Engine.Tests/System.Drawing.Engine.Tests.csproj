@@ -28,6 +28,8 @@
     <None Include="Codecs/Avif/Corpus/*" CopyToOutputDirectory="PreserveNewest" />
     <!--HEIC files (heif-enc with x265) and their RGBA images by heif-convert.-->
     <None Include="Codecs/Heic/*.heic;Codecs/Heic/*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!--The ICC corpus (tools/IccCorpus/make_profiles.py): profiles and LittleCMS references.-->
+    <None Include="Icc/Corpus/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

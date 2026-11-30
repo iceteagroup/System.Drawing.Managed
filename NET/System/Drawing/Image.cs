@@ -118,7 +118,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 				continue;
 			}
 
-			this.InitializeFrom(DecodeBitmapData(array));
+			this.InitializeFrom(DecodeBitmapData(array, false));
 			return;
 		}
 
@@ -537,7 +537,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// Creates an <see cref="Image" /> from the specified file using embedded color management information in that file.
 	/// </summary>
 	/// <param name="filename">A string that contains the name of the file from which to create the <see cref="Image" />.</param>
-	/// <param name="useEmbeddedColorManagement">Set to <c>true</c> to use color management information embedded in the image file; otherwise, <see langword="false" />.</param>
+	/// <param name="useEmbeddedColorManagement"><c>true</c> to convert the colors to sRGB from the color management information embedded in the file (an ICC profile, the CICP colors of AVIF and HEIC, PNG gamma and chromaticities); otherwise, <see langword="false" /> (the colors load unchanged unless the <c>System.Drawing.Managed.UseEmbeddedColorManagement</c> switch is on).</param>
 	/// <returns>The <see cref="Image" /> this method creates.</returns>
 	/// <exception cref="FileNotFoundException">The file does not exist.</exception>
 	/// <exception cref="OutOfMemoryException">The file is not a valid image (as GDI+ reports it;
@@ -554,7 +554,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		try
 		{
 			using FileStream file = new(filename, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
-			return ReadForDecode(file, out DecodedImageData? jpeg) is byte[] data ? FromData(data) : new Bitmap(jpeg!);
+			return ReadForDecode(file, useEmbeddedColorManagement, out DecodedImageData? jpeg) is byte[] data ? FromData(data, useEmbeddedColorManagement) : new Bitmap(jpeg!);
 		}
 		catch (ArgumentException)
 		{
@@ -575,7 +575,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// Creates an <see cref="Image"/> from the specified data stream.
 	/// </summary>
 	/// <param name="stream">A <see cref="Stream" /> that contains the data for this <see cref="Image" />.</param>
-	/// <param name="useEmbeddedColorManagement"><c>true</c> to use color management information embedded in the data stream; otherwise, <see langword="false" />.</param>
+	/// <param name="useEmbeddedColorManagement"><c>true</c> to convert the colors to sRGB from the color management information embedded in the data stream (an ICC profile, the CICP colors of AVIF and HEIC, PNG gamma and chromaticities); otherwise, <see langword="false" /> (the colors load unchanged unless the <c>System.Drawing.Managed.UseEmbeddedColorManagement</c> switch is on).</param>
 	/// <returns>The <see cref="Image"/> this method creates.</returns>
 	public static Image FromStream(Stream stream, bool useEmbeddedColorManagement)
 		=> FromStream(stream, useEmbeddedColorManagement, true);
@@ -585,14 +585,14 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// information and validating the image data.
 	/// </summary>
 	/// <param name="stream">A <see cref="Stream" /> that contains the data for this <see cref="Image" />.</param>
-	/// <param name="useEmbeddedColorManagement"><c>true</c> to use color management information embedded in the data stream; otherwise, <see langword="false" />.</param>
+	/// <param name="useEmbeddedColorManagement"><c>true</c> to convert the colors to sRGB from the color management information embedded in the data stream (an ICC profile, the CICP colors of AVIF and HEIC, PNG gamma and chromaticities); otherwise, <see langword="false" /> (the colors load unchanged unless the <c>System.Drawing.Managed.UseEmbeddedColorManagement</c> switch is on).</param>
 	/// <param name="validateImageData"><c>true</c> to validate the image data; otherwise, <see langword="false" />. The data is always validated as a full decode would validate it (a JPEG file is checked at once and its pixels are decoded on first use).</param>
 	/// <returns>The <see cref="Image"/> this method creates.</returns>
 	/// <exception cref="ArgumentException">The stream does not contain a valid image.</exception>
 	public static Image FromStream(Stream stream, bool useEmbeddedColorManagement, bool validateImageData)
 	{
 		Arguments.ThrowIfNull(stream);
-		return ReadForDecode(stream, out DecodedImageData? jpeg) is byte[] data ? FromData(data) : new Bitmap(jpeg!);
+		return ReadForDecode(stream, useEmbeddedColorManagement, out DecodedImageData? jpeg) is byte[] data ? FromData(data, useEmbeddedColorManagement) : new Bitmap(jpeg!);
 	}
 
 	/// <summary>
@@ -1321,10 +1321,11 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// an array of its exact length.
 	/// </summary>
 	/// <param name="stream">The stream.</param>
+	/// <param name="useEmbeddedColorManagement">Whether the colors of a decoded JPEG file are converted to sRGB (see <see cref="ColorManagement"/>).</param>
 	/// <param name="jpeg">The decoded JPEG file when the result is <see langword="null"/>.</param>
 	/// <returns>The bytes, or <see langword="null"/> when <paramref name="jpeg"/> was decoded.</returns>
 	/// <exception cref="ArgumentException">The data is too large, or is a JPEG file that is not valid.</exception>
-	private protected static byte[]? ReadForDecode(Stream stream, out DecodedImageData? jpeg)
+	private protected static byte[]? ReadForDecode(Stream stream, bool useEmbeddedColorManagement, out DecodedImageData? jpeg)
 	{
 		jpeg = null;
 		byte[]? rented;
@@ -1347,7 +1348,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		ReadOnlySpan<byte> file = rented.AsSpan(0, length);
 		if (!IsMetafile(file) && ImageCodecs.Identify(file) == RawFormats.Jpeg)
 		{
-			jpeg = ImageCodecs.DecodePooledJpeg(rented, length);
+			jpeg = ManageColors(ImageCodecs.DecodePooledJpeg(rented, length), useEmbeddedColorManagement);
 			return null;
 		}
 
@@ -1358,18 +1359,34 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 
 	/// <summary>Reads and decodes a stream for the <see cref="Bitmap"/> constructors (see <see cref="ReadForDecode"/>).</summary>
 	/// <param name="stream">The stream.</param>
+	/// <param name="useEmbeddedColorManagement">Whether the colors are converted to sRGB (see <see cref="ColorManagement"/>).</param>
 	/// <returns>The decoded image.</returns>
-	private protected static DecodedImageData DecodeBitmapStream(Stream stream)
-		=> ReadForDecode(stream, out DecodedImageData? jpeg) is byte[] data ? DecodeBitmapData(data) : jpeg!;
+	private protected static DecodedImageData DecodeBitmapStream(Stream stream, bool useEmbeddedColorManagement)
+		=> ReadForDecode(stream, useEmbeddedColorManagement, out DecodedImageData? jpeg) is byte[] data ? DecodeBitmapData(data, useEmbeddedColorManagement) : jpeg!;
+
+	/// <summary>Converts the colors of decoded data to sRGB when color management applies (see <see cref="ColorManagement"/>).</summary>
+	/// <param name="data">The decoded data.</param>
+	/// <param name="useEmbeddedColorManagement">The argument of the load.</param>
+	/// <returns><paramref name="data"/>.</returns>
+	private protected static DecodedImageData ManageColors(DecodedImageData data, bool useEmbeddedColorManagement)
+	{
+		if (ColorManagement.IsOn(useEmbeddedColorManagement))
+		{
+			ColorManagement.Apply(data);
+		}
+
+		return data;
+	}
 
 	/// <summary>
 	/// Decodes image data into a new image: a <see cref="Metafile"/> for WMF (placeable or not) and EMF/EMF+ data,
 	/// as GDI+ does, an <see cref="SvgImage"/> for SVG data (beyond GDI+), a <see cref="Bitmap"/> otherwise.
 	/// </summary>
 	/// <param name="data">The file bytes.</param>
+	/// <param name="useEmbeddedColorManagement">Whether the colors of a raster image are converted to sRGB (see <see cref="ColorManagement"/>).</param>
 	/// <returns>The image.</returns>
 	/// <exception cref="ArgumentException">The data is not a valid image.</exception>
-	private protected static Image FromData(byte[] data)
+	private protected static Image FromData(byte[] data, bool useEmbeddedColorManagement)
 	{
 		if (IsMetafile(data))
 		{
@@ -1381,7 +1398,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 			return new SvgImage(data);
 		}
 
-		return new Bitmap(ImageCodecs.Decode(data));
+		return new Bitmap(ManageColors(ImageCodecs.Decode(data), useEmbeddedColorManagement));
 	}
 
 	/// <summary>
@@ -1389,9 +1406,10 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// (a <see cref="ImageFormat.MemoryBmp"/> bitmap).
 	/// </summary>
 	/// <param name="data">The file bytes.</param>
+	/// <param name="useEmbeddedColorManagement">Whether the colors of a raster image are converted to sRGB (see <see cref="ColorManagement"/>).</param>
 	/// <returns>The decoded image.</returns>
 	/// <exception cref="ArgumentException">The data is not a valid image.</exception>
-	private protected static DecodedImageData DecodeBitmapData(byte[] data)
+	private protected static DecodedImageData DecodeBitmapData(byte[] data, bool useEmbeddedColorManagement)
 	{
 		if (IsMetafile(data))
 		{
@@ -1406,7 +1424,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 			return new DecodedImageData(svg.Rasterize(svg.Width, svg.Height), RawFormats.MemoryBmp);
 		}
 
-		return ImageCodecs.Decode(data);
+		return ManageColors(ImageCodecs.Decode(data), useEmbeddedColorManagement);
 	}
 
 	/// <summary>

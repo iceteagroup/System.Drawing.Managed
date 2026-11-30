@@ -43,7 +43,8 @@ AVIF and HEIC images load as `ImageFormat.Heif` (`Image.RawFormat`), recognized 
 reads the container itself (the primary image, grids of cells, the alpha plane, ICC profile and Exif as property items)
 and applies its display transforms in the order MIAF requires: clean aperture (crop), rotation (`irot`), mirroring
 (`imir`). An image with alpha is `Format32bppArgb`, one without `Format24bppRgb`; 10- and 12-bit images are reduced to 8
-bits per channel. Colors are not converted between color spaces (a Display P3 image keeps its values).
+bits per channel. Their colors are converted to sRGB with color management (below); without it a Display P3 image
+keeps its values.
 
 - **AVIF is decoded by SDM**, in managed code on every platform: a decoder of AV1 key frames written from the AV1
   specification (all of it but intra block copy: 8 to 12 bits, 4:0:0 to 4:4:4, palette, filter intra, CfL, quantizer
@@ -60,6 +61,32 @@ bits per channel. Colors are not converted between color spaces (a Display P3 im
 SVG goes beyond GDI+, which cannot load it (its `Image.FromFile` throws `OutOfMemoryException`, `ExternalException` from .NET 10 on): with SDM,
 `Image.FromFile("drawing.svg")` returns an `SvgImage` that behaves like a metafile. The format is recognized by
 content, never by file extension. See [docs/svg/README.md](docs/svg/README.md#svg-as-an-image).
+
+### Color management
+
+`Image.FromFile(path, useEmbeddedColorManagement: true)`, `Image.FromStream(stream, true)`, `new Bitmap(path, true)`
+and `new Bitmap(stream, true)` convert the colors of the file to sRGB from its embedded description, as GDI+ does;
+GDI+ ignores the flag in the other overloads, and so does SDM by default. The opt-in AppContext switch
+`System.Drawing.Managed.UseEmbeddedColorManagement` converts every image loaded, by any of these methods (beyond GDI+).
+The conversion is managed code on every platform (no LittleCMS or system color management module):
+
+- **ICC profiles** embedded in PNG (`iCCP`), JPEG (APP2), TIFF, WebP (`ICCP`), AVIF and HEIC (`colr`), version 2 and 4:
+  RGB profiles with a matrix and curves (gamma, parametric and table curves) or with an `A2B0` table (`lut8Type`,
+  `lut16Type`, `lutAtoBType`; Lab or XYZ connection space), and gray profiles. Table profiles are converted with their
+  perceptual table, as LittleCMS and Chrome do by default, with black point compensation as LittleCMS applies it.
+- **CICP colors** of AVIF and HEIC files without a profile (ITU-T H.273): BT.709, Display P3, DCI-P3 and BT.2020
+  primaries with the sRGB, BT.709, gamma and linear curves; high dynamic range (PQ, HLG) is mapped to the SDR
+  reference white of ITU-R BT.2408 (PQ 203 cd/m², HLG 75%) and clipped.
+- **PNG `gAMA` and `cHRM`** without `sRGB` or `iCCP` (gamma 2.2 with the sRGB primaries is taken as sRGB, as libpng
+  does).
+
+The results are within 1 level of LittleCMS 2.19 (perceptual intent to its sRGB profile, unoptimized): the corpus of
+`tools/IccCorpus` (profiles built with LittleCMS) and the images embedding them. A converted image no longer has the
+profile, gamma and chromaticity property items, so that saving it does not describe its sRGB pixels with them. CMYK and
+Lab profiles are not converted (CMYK files are converted to RGB without the profile, as before), nor are profiles that
+cannot be read, 48 and 64 bpp images, and HEIC images on Apple systems, whose decoder (ImageIO) converts the colors to
+sRGB itself. A JPEG file is converted as it is decoded, on first use and at reduced size for `DrawImage` too. The cost
+is about 35 ns per pixel for matrix profiles and 75 ns for table profiles on one core.
 
 ## SVG
 

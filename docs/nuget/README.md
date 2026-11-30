@@ -44,6 +44,9 @@ g.DrawImage(icon, new Rectangle(0, 0, 64, 64));
 | WMF, EMF, EMF+ | ✓ played as vectors, enumerated | ✓ recorded |
 | SVG, SVGZ | ✓ as vectors | ✓ |
 
+With `useEmbeddedColorManagement` (or the `System.Drawing.Managed.UseEmbeddedColorManagement` switch), embedded ICC
+profiles (matrix and table, RGB and gray), AVIF/HEIC CICP colors and PNG gamma are converted to sRGB, in managed code.
+
 ## And more
 
 - **Printing:** `PrintDocument` with Windows and CUPS printers, preview, and PDF output.

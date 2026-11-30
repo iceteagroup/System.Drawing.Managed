@@ -115,4 +115,18 @@ internal sealed class BufferFrameProvider : ImageFrameProvider
 
 	/// <inheritdoc/>
 	public override PixelBuffer Decode(int index) => this.frames[index].Clone();
+
+	/// <summary>Converts the colors of the frames in place (see <see cref="ColorManagement"/>).</summary>
+	/// <param name="transform">The transform.</param>
+	/// <param name="converted">A frame converted already (the first frame of the image, which is also in the list), or <see langword="null"/>.</param>
+	public void Apply(Engine.Icc.IccTransform transform, PixelBuffer? converted)
+	{
+		foreach (PixelBuffer frame in this.frames)
+		{
+			if (!ReferenceEquals(frame, converted))
+			{
+				transform.Apply(frame);
+			}
+		}
+	}
 }

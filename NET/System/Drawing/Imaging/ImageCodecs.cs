@@ -360,7 +360,13 @@ internal static class ImageCodecs
 
 	private static DecodedImageData FromDecoded(DecodedImage image, bool hasRealDpi)
 	{
-		DecodedImageData result = new(image.Frames[0].Pixels, image.RawFormat) { HasRealDpi = hasRealDpi, EmbeddedThumbnail = image.EmbeddedThumbnail };
+		DecodedImageData result = new(image.Frames[0].Pixels, image.RawFormat)
+		{
+			HasRealDpi = hasRealDpi,
+			EmbeddedThumbnail = image.EmbeddedThumbnail,
+			Cicp = image.Cicp,
+			ColorManaged = image.ColorManaged,
+		};
 		result.Properties.AddRange(image.Properties);
 		if (image.Frames.Count > 1)
 		{

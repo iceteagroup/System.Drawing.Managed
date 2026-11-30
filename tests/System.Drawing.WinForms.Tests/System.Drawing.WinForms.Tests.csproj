@@ -24,6 +24,10 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
   <ItemGroup>
+    <!--The color management images and their LittleCMS references (tools/IccCorpus/make_profiles.py).-->
+    <None Include="ColorManagement/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="../System.Drawing.Concurrency.Stress/TestFontFiles.cs" Link="Shared/TestFontFiles.cs" />
     <Compile Include="../System.Drawing.Engine.Tests/Text/OpenType/TestFontBuilder.cs" Link="Shared/TestFontBuilder.cs" />
     <Compile Include="../System.Drawing.Engine.Tests/Text/OpenType/TestVariableFont.cs" Link="Shared/TestVariableFont.cs" />
