@@ -1,6 +1,6 @@
 # System.Drawing.Managed
 
-![SystemDrawing-NT: the System.Drawing API, fully managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/4.2/docs/nuget/images/banner.svg)
+![SystemDrawing-NT: the System.Drawing API, fully managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/main/docs/nuget/images/banner.svg)
 
 **The `System.Drawing` API, rewritten from scratch in managed .NET.** It runs everywhere .NET runs: Windows,
 Linux, macOS, Android, iOS, containers, servers and the browser (WebAssembly). There's no GDI+, libgdiplus or native library, and no
@@ -20,14 +20,14 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](http
   package sets System.Drawing.Common aside automatically, in Visual Basic projects too except on Microsoft's Windows
   Forms, WPF and .NET Framework (see the README).
 
-![System.Drawing.Managed performance compared with GDI+ and SkiaSharp](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/4.2/docs/nuget/images/benchmarks.png)
+![System.Drawing.Managed performance compared with GDI+ and SkiaSharp](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/main/docs/nuget/images/benchmarks.png)
 
 ## SVG, built in
 
 `Image.FromFile("logo.svg")` simply works. SVG and SVGZ render as vectors, sharp at any size, with CSS, gradients,
 patterns, masks, filters and text. A single property recolours monochrome icons.
 
-![SVG rendered by System.Drawing.Managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/4.2/docs/nuget/images/svg-gallery.png)
+![SVG rendered by System.Drawing.Managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/main/docs/nuget/images/svg-gallery.png)
 
 ```csharp
 var icon = new SvgImage("save.svg") { TintColor = Color.White };
@@ -43,6 +43,7 @@ g.DrawImage(icon, new Rectangle(0, 0, 64, 64));
 | ICO | ✓ | via `Icon.Save` |
 | WMF, EMF, EMF+ | ✓ played as vectors, enumerated | ✓ recorded |
 | SVG, SVGZ | ✓ as vectors | ✓ |
+| PDF (multi-page) | ✓ as vectors | ✓ vector or raster pages |
 
 With `useEmbeddedColorManagement` (or the `System.Drawing.Managed.UseEmbeddedColorManagement` switch), embedded ICC
 profiles (matrix and table, RGB and gray), AVIF/HEIC CICP colors and PNG gamma are converted to sRGB, in managed code.
@@ -63,6 +64,6 @@ profiles (matrix and table, RGB and gray), AVIF/HEIC CICP colors and PNG gamma a
   (.NET 10 or later).
 
 Website: [system-drawing.org](https://system-drawing.org) · Source: [GitHub](https://github.com/iceteagroup/system.drawing.managed)
-· License: [MIT](https://github.com/iceteagroup/system.drawing.managed/blob/4.2/LICENSE.txt) (`LICENSE.txt` in the package)
+· License: [MIT](https://github.com/iceteagroup/system.drawing.managed/blob/main/LICENSE.txt) (`LICENSE.txt` in the package)
 
 Created by Gianluca Pivato (Ice Tea Group), developed together with Claude (Anthropic's AI model). Copyright (c) Ice Tea Group LLC, MIT license.

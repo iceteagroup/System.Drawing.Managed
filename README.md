@@ -36,6 +36,7 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](http
 | **HEIC** (HEVC in HEIF) | yes, decoded by the operating system's decoder | no encoder |
 | WMF, EMF, EMF+ (`Metafile`) | yes, played as vectors | as a raster format |
 | **SVG, SVGZ** (`System.Drawing.Svg.SvgImage`) | yes, rendered as vectors | original bytes (`ImageFormat.Svg`) or a raster format |
+| **PDF** (`System.Drawing.Pdf.PdfImage`) | yes, pages rendered as vectors (one frame per page) | original bytes; any image as PDF pages (`ImageFormat.Pdf`): metafiles and SVG as vectors, bitmaps as raster, multi-page with `SaveAdd` |
 
 ### AVIF and HEIC
 
@@ -57,6 +58,8 @@ keeps its values.
   Android 11 and later, libheif with an HEVC plugin (`libheif1`, `libheif-plugin-libde265`) on Linux and FreeBSD. Without
   one, loading throws an exception that says what to install. Tested with libheif; the Windows, Apple and Android paths
   are not tested by the repository's test suites.
+
+PDF and SVG go beyond GDI+, which has neither format. Both are recognized by content, in managed code on every target.
 
 SVG goes beyond GDI+, which cannot load it (its `Image.FromFile` throws `OutOfMemoryException`, `ExternalException` from .NET 10 on): with SDM,
 `Image.FromFile("drawing.svg")` returns an `SvgImage` that behaves like a metafile. The format is recognized by
