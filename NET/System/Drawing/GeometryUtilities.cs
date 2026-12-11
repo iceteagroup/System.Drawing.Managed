@@ -95,7 +95,7 @@ internal static class GeometryUtilities
 			return false;
 		}
 
-		byte[] types = path.PathTypes;
+		byte[] types = path.TypesView;
 		for (int i = 0; i < types.Length; i++)
 		{
 			if (types[i] == (byte)PathPointType.Bezier)

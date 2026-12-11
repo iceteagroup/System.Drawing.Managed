@@ -136,18 +136,35 @@ internal sealed class SvgGlyphRenderer : ISvgGlyphRenderer
 		return new Document(parsed.Model, viewBoxWidth, foreground);
 	}
 
+	/// <summary>
+	/// Decompresses a gzip-compressed document (SVGZ), as far as <see cref="SvgLimits.MaxInputBytes"/>, the limit the SVG
+	/// loader applies to the decompressed input too. A document that is not valid gzip data, or is larger, is empty.
+	/// </summary>
 	private static ReadOnlyMemory<byte> Decompress(ReadOnlyMemory<byte> gzip)
 	{
+		long max = new SvgLimits().MaxInputBytes;
 		try
 		{
 			using var input = new MemoryStream(gzip.ToArray(), writable: false);
 			using var stream = new IO.Compression.GZipStream(input, IO.Compression.CompressionMode.Decompress);
 			using var output = new MemoryStream();
-			stream.CopyTo(output);
+			byte[] buffer = new byte[81920];
+			int read;
+			while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+			{
+				if (output.Length + read > max)
+				{
+					return ReadOnlyMemory<byte>.Empty;
+				}
+
+				output.Write(buffer, 0, read);
+			}
+
 			return output.ToArray();
 		}
-		catch (InvalidDataException)
+		catch (Exception ex) when (ex is InvalidDataException or IOException or OverflowException)
 		{
+			// Corrupt or truncated data (a truncated stream is an EndOfStreamException, an IOException).
 			return ReadOnlyMemory<byte>.Empty;
 		}
 	}

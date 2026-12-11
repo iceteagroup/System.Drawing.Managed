@@ -94,10 +94,6 @@ public sealed partial class Region : MarshalByRefObject, IDisposable
 
 	private Region(RegionNode node) => this.node = node;
 
-	/// <summary>
-	/// Finalizes an instance of the <see cref="Region"/> class.
-	/// </summary>
-	~Region() => this.Dispose(false);
 
 	/// <summary>Gets the root of the region geometry.</summary>
 	internal RegionNode Node => this.node;
@@ -128,7 +124,12 @@ public sealed partial class Region : MarshalByRefObject, IDisposable
 	public Region Clone()
 	{
 		this.ThrowIfDisposed();
-		return new Region(this.node.Clone());
+		return new Region(this.node.Clone())
+		{
+			cachedScans = this.cachedScans,
+			cachedCenter = this.cachedCenter,
+			cachedBounds = this.cachedBounds,
+		};
 	}
 
 	/// <summary>
@@ -140,7 +141,7 @@ public sealed partial class Region : MarshalByRefObject, IDisposable
 	public void Complement(Region region)
 	{
 		Arguments.ThrowIfNull(region);
-		this.Combine(region.node.Clone(), EngineCombineMode.Complement);
+		this.Combine(region.CloneNode(), EngineCombineMode.Complement);
 	}
 
 	/// <summary>
@@ -205,7 +206,7 @@ public sealed partial class Region : MarshalByRefObject, IDisposable
 	public void Exclude(Region region)
 	{
 		Arguments.ThrowIfNull(region);
-		this.Combine(region.node.Clone(), EngineCombineMode.Exclude);
+		this.Combine(region.CloneNode(), EngineCombineMode.Exclude);
 	}
 
 	/// <summary>
@@ -319,7 +320,7 @@ public sealed partial class Region : MarshalByRefObject, IDisposable
 	public void Intersect(Region region)
 	{
 		Arguments.ThrowIfNull(region);
-		this.Combine(region.node.Clone(), EngineCombineMode.Intersect);
+		this.Combine(region.CloneNode(), EngineCombineMode.Intersect);
 	}
 
 	/// <summary>
@@ -641,7 +642,7 @@ public sealed partial class Region : MarshalByRefObject, IDisposable
 	public void Union(Region region)
 	{
 		Arguments.ThrowIfNull(region);
-		this.Combine(region.node.Clone(), EngineCombineMode.Union);
+		this.Combine(region.CloneNode(), EngineCombineMode.Union);
 	}
 
 	/// <summary>
@@ -680,7 +681,7 @@ public sealed partial class Region : MarshalByRefObject, IDisposable
 	public void Xor(Region region)
 	{
 		Arguments.ThrowIfNull(region);
-		this.Combine(region.node.Clone(), EngineCombineMode.Xor);
+		this.Combine(region.CloneNode(), EngineCombineMode.Xor);
 	}
 
 	/// <summary>
@@ -778,6 +779,50 @@ public sealed partial class Region : MarshalByRefObject, IDisposable
 		}
 
 		return ScanRegion.FromRectangle(rect).Exclude(this.GetScans(pixelCenter, rect)).IsEmpty;
+	}
+
+	/// <summary>
+	/// Combines this region (a clip, in device coordinates) with <paramref name="other"/> transformed by
+	/// <paramref name="matrix"/>, without the intermediate regions: what cloning <paramref name="other"/>, transforming
+	/// the clone and combining with it gives. Any mode but the five combinations replaces this region.
+	/// </summary>
+	internal void CombineTransformed(Region other, in Matrix3x2 matrix, Drawing2D.CombineMode mode)
+		=> this.CombineTransformed(other.CloneNode(), matrix, mode);
+
+	/// <summary>Combines this region with a rectangle transformed by <paramref name="matrix"/>, see
+	/// <see cref="CombineTransformed(Region, in Matrix3x2, Drawing2D.CombineMode)"/>.</summary>
+	internal void CombineTransformed(RectangleF rect, in Matrix3x2 matrix, Drawing2D.CombineMode mode)
+		=> this.CombineTransformed(new RectRegionNode(rect), matrix, mode);
+
+	private void CombineTransformed(RegionNode other, in Matrix3x2 matrix, Drawing2D.CombineMode mode)
+	{
+		this.ThrowIfDisposed();
+		if (!matrix.IsIdentity)
+		{
+			other = other.Transform(matrix);
+		}
+
+		switch (mode)
+		{
+			case Drawing2D.CombineMode.Intersect:
+				this.Combine(other, EngineCombineMode.Intersect);
+				break;
+			case Drawing2D.CombineMode.Union:
+				this.Combine(other, EngineCombineMode.Union);
+				break;
+			case Drawing2D.CombineMode.Exclude:
+				this.Combine(other, EngineCombineMode.Exclude);
+				break;
+			case Drawing2D.CombineMode.Xor:
+				this.Combine(other, EngineCombineMode.Xor);
+				break;
+			case Drawing2D.CombineMode.Complement:
+				this.Combine(other, EngineCombineMode.Complement);
+				break;
+			default:
+				this.SetNode(other);
+				break;
+		}
 	}
 
 	private static RegionNode PathNode(GraphicsPath path)
@@ -994,6 +1039,18 @@ public sealed partial class Region : MarshalByRefObject, IDisposable
 		};
 
 		this.SetNode(result);
+	}
+
+	/// <summary>
+	/// Returns a copy of the geometry of this region, which another region combines with (the argument of Union, Xor
+	/// and the like). A disposed region is invalid there, as in GDI+, and not an empty one.
+	/// </summary>
+	/// <returns>The copy of the root node.</returns>
+	/// <exception cref="ArgumentException">This region is disposed.</exception>
+	private RegionNode CloneNode()
+	{
+		this.ThrowIfDisposed();
+		return this.node.Clone();
 	}
 
 	private void SetNode(RegionNode node)

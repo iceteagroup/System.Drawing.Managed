@@ -1,6 +1,8 @@
 // Copyright (c) Ice Tea Group LLC.
 
+#if SDC_INTEROP
 extern alias sdc;
+#endif
 
 using System.ComponentModel;
 using System.Diagnostics;
@@ -14,7 +16,9 @@ using System.Drawing.Svg;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Runtime.Versioning;
+#if SDC_INTEROP
 using Gdi = sdc::System.Drawing;
+#endif
 
 namespace System.Drawing;
 
@@ -90,6 +94,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	{
 	}
 
+#if SDC_INTEROP
 	[SupportedOSPlatform("windows")]
 	private Image(Gdi.Image image)
 	{
@@ -102,6 +107,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		image.Save(mem, format);
 		this.InitializeFrom(ImageCodecs.Decode(mem.ToArray()));
 	}
+#endif
 
 	internal Image(SerializationInfo info, StreamingContext context)
 	{
@@ -217,7 +223,8 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		set
 		{
 			Arguments.ThrowIfNull(value);
-			PixelBuffer buffer = this.WritableRaster;
+			PixelBuffer buffer = this.CurrentRaster;
+			this.pixelsWritten = true;
 			if (buffer.Palette == null)
 			{
 				// GDI+ keeps no palette for formats that do not use one.
@@ -307,6 +314,9 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// <summary>Gets the number of frames of the image's frame dimension (1 for a single image).</summary>
 	internal int FrameCount => this.FrameCountCore;
 
+	/// <summary>Gets a value indicating whether the frames of the image are pages (a multi-page TIFF) rather than the frames of an animation.</summary>
+	internal bool HasPageFrames => this.FrameCountCore > 1 && this.FrameDimension == Imaging.FrameDimension.Page.Guid;
+
 	/// <summary>Gets the GUID of the image's only frame dimension (<see cref="FrameDimension.Time"/> for every GIF).</summary>
 	private Guid FrameDimension
 		=> this.frames?.Dimension ?? (this.rawFormat == RawFormats.Gif ? Imaging.FrameDimension.Time.Guid : Imaging.FrameDimension.Page.Guid);
@@ -315,11 +325,15 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// Gets the pixels of the active frame for reading: pending drawing is written to the buffer first. Disposed
 	/// images throw <see cref="ArgumentException"/>, as GDI+ does.
 	/// </summary>
+	/// <exception cref="InvalidOperationException">The pixels are locked by <c>LockBits</c> (GDI+ WrongState): an
+	/// operation that reads or replaces them cannot run before <c>UnlockBits</c>.</exception>
 	internal PixelBuffer Raster
 	{
 		get
 		{
-			return this.CurrentRaster;
+			PixelBuffer buffer = this.CurrentRaster;
+			ThrowIfLocked(buffer);
+			return buffer;
 		}
 	}
 
@@ -327,14 +341,41 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// Gets the pixels of the active frame for writing: like <see cref="Raster"/>, and an open <see cref="Graphics"/>
 	/// reloads them before it draws again.
 	/// </summary>
+	/// <exception cref="InvalidOperationException">The pixels are locked by <c>LockBits</c>.</exception>
 	internal PixelBuffer WritableRaster
 	{
 		get
 		{
+			PixelBuffer buffer = this.Raster;
 			this.pixelsWritten = true;
-			return this.Raster;
+			return buffer;
 		}
 	}
+
+	/// <summary>
+	/// Gets the pixels of the active frame for <c>LockBits</c>: like <see cref="Raster"/> (<see cref="WritableRaster"/>
+	/// for <paramref name="write"/>), but without the check of the lock, which <c>PixelLock.Lock</c> makes after it
+	/// validated its other arguments, so that an invalid rectangle or format is reported before a bitmap that is
+	/// already locked.
+	/// </summary>
+	/// <param name="write">Whether the lock can write the pixels.</param>
+	/// <returns>The pixels.</returns>
+	internal PixelBuffer RasterForLock(bool write)
+	{
+		PixelBuffer buffer = this.CurrentRaster;
+		if (write)
+		{
+			this.pixelsWritten = true;
+		}
+
+		return buffer;
+	}
+
+	/// <summary>
+	/// Gets the pixels of the active frame for an operation that only changes their metadata (resolution, palette),
+	/// which GDI+ allows while the pixels are locked.
+	/// </summary>
+	internal PixelBuffer RasterForMetadata => this.CurrentRaster;
 
 	/// <summary>Gets the property items as engine entries (for the encoders).</summary>
 	internal IReadOnlyList<PropertyEntry> PropertyEntries => this.properties;
@@ -456,6 +497,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		}
 	}
 
+#if SDC_INTEROP
 	// GDI+ Image, used when required.
 	[DebuggerHidden]
 	[SupportedOSPlatform("windows")]
@@ -525,6 +567,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// <param name="image">The image to convert.</param>
 	[SupportedOSPlatform("windows")]
 	public static implicit operator Gdi.Image(Image image) => image.GdiImage;
+#endif
 
 	/// <summary>
 	/// Creates an <see cref="Image"/> from the specified file.
@@ -925,6 +968,15 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 			return;
 		}
 
+		if (format.Guid == ImageFormat.Pdf.Guid && this is Pdf.PdfImage pdf)
+		{
+			Arguments.ThrowIfNull(filename);
+			this.ThrowIfDisposed();
+			using FileStream file = new(filename, FileMode.Create, FileAccess.Write, FileShare.None);
+			pdf.WriteOriginal(file);
+			return;
+		}
+
 		ImageCodecInfo codec = format.FindEncoder() ?? ImageFormat.Png.FindEncoder()!;
 		this.Save(filename, codec, null);
 	}
@@ -1016,7 +1068,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		else if (flag is (long)EncoderValue.FrameDimensionPage or (long)EncoderValue.FrameDimensionTime or (long)EncoderValue.FrameDimensionResolution)
 		{
 			// The GDI+ SaveAdd example: select another frame of this image, then add it.
-			session.Frames.Add(this.Raster.Clone());
+			session.Add(this);
 		}
 	}
 
@@ -1044,7 +1096,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	{
 		Arguments.ThrowIfNull(image);
 		MultiFrameSaveSession session = this.saveSession ?? throw new ExternalException("A generic error occurred in GDI+.");
-		session.Frames.Add(image.Raster.Clone());
+		session.Add(image);
 		long? flag = encoderParams?.Find(Imaging.Encoder.SaveFlag)?.GetInteger();
 		if (flag is (long)EncoderValue.LastFrame or (long)EncoderValue.Flush)
 		{
@@ -1066,6 +1118,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// or one past the last frame throws <see cref="ExternalException"/>.</para>
 	/// </remarks>
 	/// <exception cref="ExternalException">The index is negative or not less than the number of frames.</exception>
+	/// <exception cref="InvalidOperationException">The pixels of the active frame are locked by <c>LockBits</c>.</exception>
 	public int SelectActiveFrame(FrameDimension dimension, int frameIndex)
 	{
 		Arguments.ThrowIfNull(dimension);
@@ -1075,17 +1128,36 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 			throw new ExternalException("A generic error occurred in GDI+.");
 		}
 
+		if (this.SelectFrameCore(frameIndex))
+		{
+			this.activeFrameIndex = frameIndex;
+			return 0;
+		}
+
 		if (frameIndex != this.activeFrameIndex && this.frames != null)
 		{
 			PixelBuffer current = this.CurrentRaster;
+
+			// Reject the selection before the decode when LockBits holds the pixels: ReplaceRaster would refuse the new frame.
+			ThrowIfLocked(current);
 			PixelBuffer next = this.frames.Decode(frameIndex);
-			if (next.DpiX == 96f && next.DpiY == 96f)
+			try
 			{
-				next.DpiX = current.DpiX;
-				next.DpiY = current.DpiY;
+				if (next.DpiX == 96f && next.DpiY == 96f)
+				{
+					next.DpiX = current.DpiX;
+					next.DpiY = current.DpiY;
+				}
+
+				// The check is repeated under the lock, in case LockBits was called while the frame was decoded.
+				this.ReplaceRaster(next);
+			}
+			catch
+			{
+				next.Release();
+				throw;
 			}
 
-			this.ReplaceRaster(next);
 			this.activeFrameIndex = frameIndex;
 			if (this.frames.GetProperties(frameIndex) is List<PropertyEntry> pageProperties)
 			{
@@ -1181,12 +1253,30 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		}
 	}
 
+	/// <summary>Throws the exception GDI+ reports (status WrongState) for an operation on pixels that <c>LockBits</c> holds.</summary>
+	/// <param name="buffer">The pixels.</param>
+	/// <exception cref="InvalidOperationException">The pixels are locked.</exception>
+	internal static void ThrowIfLocked(PixelBuffer buffer)
+	{
+		if (buffer.IsLocked)
+		{
+			throw new InvalidOperationException("Bitmap region is already locked.");
+		}
+	}
+
 	/// <summary>Replaces the pixels of the active frame (RotateFlip, MakeTransparent, frame selection).</summary>
 	/// <param name="buffer">The new pixels, owned by the image from now on.</param>
+	/// <exception cref="InvalidOperationException">The current pixels are locked by <c>LockBits</c>: the user's edits
+	/// would be written to an orphaned buffer.</exception>
 	internal void ReplaceRaster(PixelBuffer buffer)
 	{
 		lock (this.syncLock)
 		{
+			if (this.raster is { } current)
+			{
+				ThrowIfLocked(current);
+			}
+
 			this.raster = buffer;
 			this.pixelsWritten = true;
 		}
@@ -1228,6 +1318,14 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	private protected virtual PixelBuffer CreateRaster()
 		=> this.deferred is { } source ? source.Decode(1) : throw new InvalidOperationException("The image has no pixel data.");
 
+	/// <summary>
+	/// Makes another frame active in a subclass that keeps its own frames (the pages of a
+	/// <see cref="Pdf.PdfImage"/>).
+	/// </summary>
+	/// <param name="frameIndex">The frame index, already checked.</param>
+	/// <returns><see langword="true"/> when the subclass selected the frame.</returns>
+	private protected virtual bool SelectFrameCore(int frameIndex) => false;
+
 	/// <summary>Creates a copy of this image.</summary>
 	/// <returns>The copy: a <see cref="Bitmap"/> with the same pixels, pixel format, frames and property items.</returns>
 	private protected virtual Image CloneCore()
@@ -1243,6 +1341,56 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		Bitmap copy = new(this.Raster.Clone());
 		copy.CopyMetadataFrom(this);
 		return copy;
+	}
+
+	/// <summary>
+	/// Returns a copy of the JPEG file of an image whose pixels were never decoded (so never changed), with its header,
+	/// or <see langword="null"/>. A PDF page embeds such a file as it is.
+	/// </summary>
+	/// <returns>The file and its header, or <see langword="null"/>.</returns>
+	internal (byte[] File, Engine.Codecs.Jpeg.JpegHeader Header)? TryCopyUndecodedJpeg()
+	{
+		if (this.TryShareDeferred() is not { } source)
+		{
+			return null;
+		}
+
+		try
+		{
+			return (source.CopyFile(), source.Header);
+		}
+		finally
+		{
+			source.Release();
+		}
+	}
+
+	/// <summary>
+	/// Returns a copy of the pixels of a frame: the active frame as it is now (with what was drawn on it), other frames
+	/// as they were decoded. The active frame does not change.
+	/// </summary>
+	/// <param name="index">The frame index, less than <see cref="FrameCount"/>.</param>
+	/// <returns>A new buffer the caller owns.</returns>
+	internal PixelBuffer CopyFramePixels(int index)
+	{
+		if (this is Pdf.PdfImage pdf)
+		{
+			return pdf.RenderPage(index, 1);
+		}
+
+		if (index == this.activeFrameIndex || this.frames == null)
+		{
+			return this.Raster.Clone();
+		}
+
+		PixelBuffer pixels = this.frames.Decode(index);
+		if (pixels.DpiX == 96f && pixels.DpiY == 96f)
+		{
+			pixels.DpiX = this.CurrentRaster.DpiX;
+			pixels.DpiY = this.CurrentRaster.DpiY;
+		}
+
+		return pixels;
 	}
 
 	/// <summary>
@@ -1316,7 +1464,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// <summary>
 	/// Reads a stream from its current position to its end for decoding. A JPEG file of 85 000 bytes or more (the
 	/// large-object-heap threshold) from a seekable stream is read into a pooled array and decoded here
-	/// (<see cref="ImageCodecs.DecodePooledJpeg"/>): the array goes back to <see cref="LargeArrayPool{T}"/> when the
+	/// (<see cref="ImageCodecs.DecodePooledJpeg"/>): the array goes back to <see cref="ArrayBuffers{T}"/> when the
 	/// image is decoded at full size or disposed, so repeated loads of large photos reuse it. Other data is returned as
 	/// an array of its exact length.
 	/// </summary>
@@ -1332,7 +1480,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		int length;
 		try
 		{
-			rented = CodecInput.TryReadPooled(stream, LargeArrayPool.MinExactBytes, out length);
+			rented = CodecInput.TryReadPooled(stream, ArrayBuffers.LargeObjectBytes, out length);
 		}
 		catch (InvalidDataException e)
 		{
@@ -1353,7 +1501,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		}
 
 		byte[] exact = file.ToArray();
-		LargeArrayPool<byte>.Return(rented);
+		ArrayBuffers<byte>.Return(rented);
 		return exact;
 	}
 
@@ -1398,6 +1546,11 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 			return new SvgImage(data);
 		}
 
+		if (IsPdf(data))
+		{
+			return new Pdf.PdfImage(data);
+		}
+
 		return new Bitmap(ManageColors(ImageCodecs.Decode(data), useEmbeddedColorManagement));
 	}
 
@@ -1424,6 +1577,13 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 			return new DecodedImageData(svg.Rasterize(svg.Width, svg.Height), RawFormats.MemoryBmp);
 		}
 
+		if (IsPdf(data))
+		{
+			// beyond GDI+: the first page of a PDF document is rendered at 96 dpi.
+			using Pdf.PdfImage pdf = new(data);
+			return new DecodedImageData(pdf.RenderPage(0, 1), RawFormats.MemoryBmp);
+		}
+
 		return ManageColors(ImageCodecs.Decode(data), useEmbeddedColorManagement);
 	}
 
@@ -1447,12 +1607,34 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	private static bool IsSvg(byte[] data)
 		=> ImageCodecs.Identify(data) == Guid.Empty && SvgImageSniffer.IsSvg(data);
 
-	/// <summary>Writes the original bytes of an <see cref="SvgImage"/> saved as <see cref="ImageFormat.Svg"/>.</summary>
+	/// <summary>
+	/// Returns <see langword="true"/> when the data is a PDF document: no other format's signature and the PDF header
+	/// (<c>%PDF-</c>) in the first kilobyte (PDF specification 7.5.2).
+	/// </summary>
+	/// <param name="data">The file bytes.</param>
+	/// <returns><see langword="true"/> for PDF data.</returns>
+	private static bool IsPdf(byte[] data)
+	{
+		ReadOnlySpan<byte> head = data.AsSpan(0, Math.Min(data.Length, 1024));
+		return head.IndexOf("%PDF-"u8) >= 0 && ImageCodecs.Identify(data) == Guid.Empty;
+	}
+
+	/// <summary>
+	/// Writes the original bytes of an <see cref="SvgImage"/> saved as <see cref="ImageFormat.Svg"/>, or of a
+	/// <see cref="Pdf.PdfImage"/> saved as <see cref="ImageFormat.Pdf"/>.
+	/// </summary>
 	/// <param name="stream">The stream.</param>
 	/// <param name="format">The requested format.</param>
 	/// <returns><see langword="true"/> when the image was saved.</returns>
 	private bool TrySaveSvg(Stream stream, ImageFormat format)
 	{
+		if (format.Guid == ImageFormat.Pdf.Guid && this is Pdf.PdfImage pdf)
+		{
+			Arguments.ThrowIfNull(stream);
+			pdf.WriteOriginal(stream);
+			return true;
+		}
+
 		if (format.Guid != ImageFormat.Svg.Guid || this is not SvgImage svg)
 		{
 			return false;
@@ -1521,23 +1703,32 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// <returns><see langword="true"/> when a multi-frame save took ownership of <paramref name="stream"/>.</returns>
 	private bool SaveCore(Stream stream, ImageCodecInfo encoder, EncoderParameters? encoderParams, bool ownStream = false)
 	{
-		if (encoder.FormatID != ImageFormat.Webp.Guid && Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.Clsid == encoder.Clsid) == null)
+		bool pdf = encoder.FormatID == ImageFormat.Pdf.Guid && encoder.Clsid == ImageCodecInfo.PdfClsid;
+		if (encoder.FormatID != ImageFormat.Webp.Guid && !pdf && Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.Clsid == encoder.Clsid) == null)
 		{
 			throw new ArgumentException(ImageCodecs.InvalidParameter, nameof(encoder));
 		}
 
-		PixelBuffer pixels = this.Raster;
 		long? flag = encoderParams?.Find(Imaging.Encoder.SaveFlag)?.GetInteger();
 		if (flag == (long)EncoderValue.MultiFrame
-			&& (encoder.FormatID == ImageFormat.Tiff.Guid || encoder.FormatID == ImageFormat.Gif.Guid))
+			&& (encoder.FormatID == ImageFormat.Tiff.Guid || encoder.FormatID == ImageFormat.Gif.Guid || pdf))
 		{
 			// GDI+ starts a multi-frame file: SaveAdd adds frames, Flush (or LastFrame) writes it. A file name keeps its
-			// file open until then.
+			// file open until then. A PDF file adds a page per image, like the pages of a TIFF file.
 			this.saveSession?.Abandon();
 			this.saveSession = new MultiFrameSaveSession(stream, ownStream, encoder, encoderParams, this.properties);
-			this.saveSession.Frames.Add(pixels.Clone());
+			this.saveSession.Add(this);
 			return ownStream;
 		}
+
+		if (pdf)
+		{
+			// Every page of a multi-page TIFF; metafiles and SVG images by their raster for now (docs/pdf/PLAN.md).
+			Pdf.Writing.PdfImageEncoder.Encode(Pdf.Writing.PdfImageEncoder.CreatePages(this, allPages: true), stream, encoderParams);
+			return false;
+		}
+
+		PixelBuffer pixels = this.Raster;
 
 		if (this.frames is { Count: > 1 } animation
 			&& ((encoder.FormatID == ImageFormat.Webp.Guid && this.rawFormat == ImageFormat.Webp.Guid)
@@ -1660,15 +1851,39 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 			this.properties = properties.ToArray();
 		}
 
-		/// <summary>Gets the frames added so far.</summary>
+		/// <summary>Gets the frames added so far (TIFF, GIF).</summary>
 		public List<PixelBuffer> Frames { get; } = new();
+
+		/// <summary>Gets the pages added so far (PDF).</summary>
+		public List<Pdf.Writing.PdfPageSource> Pages { get; } = new();
+
+		/// <summary>Adds the active frame of an image: its pixels, or the page it makes in a PDF file.</summary>
+		/// <param name="image">The image.</param>
+		public void Add(Image image)
+		{
+			if (this.codec.FormatID == ImageFormat.Pdf.Guid)
+			{
+				this.Pages.AddRange(Pdf.Writing.PdfImageEncoder.CreatePages(image, allPages: false));
+			}
+			else
+			{
+				this.Frames.Add(image.Raster.Clone());
+			}
+		}
 
 		/// <summary>Writes the file and closes the stream it owns.</summary>
 		public void Complete()
 		{
 			try
 			{
-				ImageCodecs.EncodeMultiFrame(this.Frames, this.properties, this.stream, this.codec, this.parameters, saveAdd: true);
+				if (this.codec.FormatID == ImageFormat.Pdf.Guid)
+				{
+					Pdf.Writing.PdfImageEncoder.Encode(this.Pages, this.stream, this.parameters);
+				}
+				else
+				{
+					ImageCodecs.EncodeMultiFrame(this.Frames, this.properties, this.stream, this.codec, this.parameters, saveAdd: true);
+				}
 			}
 			finally
 			{
@@ -1680,6 +1895,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 		public void Abandon()
 		{
 			this.Frames.Clear();
+			this.Pages.Clear();
 			if (this.ownStream)
 			{
 				this.stream.Dispose();

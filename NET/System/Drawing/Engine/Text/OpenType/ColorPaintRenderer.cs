@@ -655,7 +655,9 @@ internal sealed class ColorPaintRenderer
 		int extend = d[line];
 		int count = BigEndian.U16(d, line + 1);
 		int size = variable ? 10 : 6;
-		var stops = new List<(float Offset, Vector4 Color)>(count);
+		var offsets = new float[count];
+		var colors = new Vector4[count];
+		int n = 0;
 		for (int i = 0; i < count; i++)
 		{
 			int s = line + 3 + (size * i);
@@ -665,19 +667,73 @@ internal sealed class ColorPaintRenderer
 			}
 
 			uint b = variable ? BigEndian.U32(d, s + 6) : 0xFFFFFFFF;
-			float offset = (BigEndian.I16(d, s) + this.table.Delta(b, 0, v)) / 16384F;
+			offsets[n] = (BigEndian.I16(d, s) + this.table.Delta(b, 0, v)) / 16384F;
 			float alpha = (BigEndian.I16(d, s + 4) + this.table.Delta(b, 1, v)) / 16384F;
-			stops.Add((offset, this.StraightColor(BigEndian.U16(d, s + 2), alpha)));
+			colors[n] = this.StraightColor(BigEndian.U16(d, s + 2), alpha);
+			n++;
 		}
 
-		if (stops.Count == 0)
+		if (n == 0)
 		{
 			return null;
 		}
 
-		// A stable sort: stops at the same offset keep their order (a hard color change).
-		var sorted = stops.Select((s, i) => (s, i)).OrderBy(x => x.s.Offset).ThenBy(x => x.i).Select(x => x.s).ToArray();
-		return new ColorLine(sorted.Select(s => s.Offset).ToArray(), sorted.Select(s => s.Color).ToArray(), extend);
+		if (n < count)
+		{
+			Array.Resize(ref offsets, n);
+			Array.Resize(ref colors, n);
+		}
+
+		SortStops(offsets, colors);
+		return new ColorLine(offsets, colors, extend);
+	}
+
+	/// <summary>
+	/// Sorts the stops by offset in place, stable: stops at the same offset keep their order (a hard color change).
+	/// Stop lists are short and usually sorted already, so an insertion sort allocates nothing.
+	/// </summary>
+	private static void SortStops(float[] offsets, Vector4[] colors)
+	{
+		if (offsets.Length > 64)
+		{
+			// A pathological table: O(n log n) by (offset, original index), which makes the unstable Array.Sort stable.
+			var order = new int[offsets.Length];
+			for (int i = 0; i < order.Length; i++)
+			{
+				order[i] = i;
+			}
+
+			float[] keys = (float[])offsets.Clone();
+			Array.Sort(order, (x, y) =>
+			{
+				int c = keys[x].CompareTo(keys[y]);
+				return c != 0 ? c : x.CompareTo(y);
+			});
+			Vector4[] original = (Vector4[])colors.Clone();
+			for (int i = 0; i < order.Length; i++)
+			{
+				offsets[i] = keys[order[i]];
+				colors[i] = original[order[i]];
+			}
+
+			return;
+		}
+
+		for (int i = 1; i < offsets.Length; i++)
+		{
+			float o = offsets[i];
+			Vector4 c = colors[i];
+			int j = i - 1;
+			while (j >= 0 && offsets[j].CompareTo(o) > 0)
+			{
+				offsets[j + 1] = offsets[j];
+				colors[j + 1] = colors[j];
+				j--;
+			}
+
+			offsets[j + 1] = o;
+			colors[j + 1] = c;
+		}
 	}
 
 	/// <summary>The coverage of a glyph outline (mapped by <paramref name="toCanvas"/>) within <paramref name="clip"/>.</summary>

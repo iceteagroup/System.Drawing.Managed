@@ -480,7 +480,7 @@ internal static class GaussianBlur
 		int rows = BlockRows / channels;
 
 		// The vertical result in 8.8 fixed point, 16 bits per value: the only full-size buffer between the passes.
-		ushort[] plane = LargeArrayPool<ushort>.Rent(checked(rowInts * h));
+		ushort[] plane = ArrayBuffers<ushort>.Rent(checked(rowInts * h));
 		Scratch pool = new();
 		try
 		{
@@ -571,7 +571,7 @@ internal static class GaussianBlur
 		}
 		finally
 		{
-			LargeArrayPool<ushort>.Return(plane);
+			ArrayBuffers<ushort>.Return(plane);
 			pool.ReturnAll();
 		}
 	}
@@ -768,7 +768,7 @@ internal static class GaussianBlur
 
 		public int[] Rent(int length)
 		{
-			int[] a = LargeArrayPool<int>.Rent(length);
+			int[] a = ArrayBuffers<int>.Rent(length);
 			lock (this.arrays)
 			{
 				this.arrays.Add(a);
@@ -781,7 +781,7 @@ internal static class GaussianBlur
 		{
 			foreach (int[] a in this.arrays)
 			{
-				LargeArrayPool<int>.Return(a);
+				ArrayBuffers<int>.Return(a);
 			}
 
 			this.arrays.Clear();

@@ -1,6 +1,8 @@
 // Copyright (c) Ice Tea Group LLC.
 
+#if SDC_INTEROP
 extern alias sdc;
+#endif
 
 using System.ComponentModel;
 using System.Diagnostics;
@@ -10,7 +12,9 @@ using System.Drawing.Engine.Text.OpenType;
 using System.Globalization;
 using System.Runtime.Serialization;
 using System.Runtime.Versioning;
+#if SDC_INTEROP
 using Gdi = sdc::System.Drawing;
+#endif
 
 namespace System.Drawing
 {
@@ -287,6 +291,7 @@ namespace System.Drawing
 			bool gdiVerticalFont)
 			=> this.Initialize(family, family?.CanonicalName ?? string.Empty, emSize, style, unit, gdiCharSet, gdiVerticalFont);
 
+#if SDC_INTEROP
 		[SupportedOSPlatform("windows")]
 		private Font(Gdi.Font nativeFont)
 		{
@@ -301,6 +306,7 @@ namespace System.Drawing
 				nativeFont.GdiCharSet,
 				nativeFont.GdiVerticalFont);
 		}
+#endif
 
 		internal Font(string familyName, float emSize, string systemName)
 			: this(familyName, emSize, FontStyle.Regular, GraphicsUnit.Point, DEFAULTCHARSET, false)
@@ -355,16 +361,13 @@ namespace System.Drawing
 			this.Initialize(new FontFamily(StripVerticalName(familyName), true), familyName, emSize, style, unit, DEFAULTCHARSET, IsVerticalName(familyName));
 		}
 
-		/// <summary>
-		/// Finalizes an instance of the <see cref="Font"/> class.
-		/// </summary>
-		~Font() => this.Dispose(false);
 
 		/// <summary>
 		/// Gets the face used to draw and measure this font, with the styles GDI+ simulates.
 		/// </summary>
 		internal LayoutFace Face => this.face ??= this.FontFamily.GetLayoutFace(this.Style);
 
+#if SDC_INTEROP
 		/// <summary>
 		/// Gets the underlying font object used for rendering text.
 		/// </summary>
@@ -392,6 +395,7 @@ namespace System.Drawing
 				return (Gdi.Font?)this.gdipFont;
 			}
 		}
+#endif
 
 		/// <summary>
 		/// Gets a value indicating whether this <see cref="Font"/> is bold.
@@ -555,6 +559,7 @@ namespace System.Drawing
 			private set;
 		}
 
+#if SDC_INTEROP
 		/// <summary>
 		/// Converts the specified <see cref='Gdi.Font'/> to a <see cref='Font'/>.
 		/// </summary>
@@ -570,6 +575,7 @@ namespace System.Drawing
 		[SupportedOSPlatform("windows")]
 		public static implicit operator Gdi.Font?(Font font)
 			=> font.GdiFont;
+#endif
 
 		[MemberNotNull(nameof(SystemFontName))]
 		[MemberNotNull(nameof(FontFamily))]

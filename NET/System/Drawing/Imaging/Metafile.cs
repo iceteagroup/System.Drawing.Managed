@@ -3,6 +3,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Drawing.Engine.Pixels;
 using System.Drawing.Imaging.Metafiles;
+using System.Drawing.Imaging.Metafiles.Emf;
 using System.Drawing.Imaging.Metafiles.Recording;
 
 namespace System.Drawing.Imaging;
@@ -641,6 +642,13 @@ public sealed class Metafile : Image
 	/// <summary>Gets the number of metafiles this one is nested in.</summary>
 	internal int NestingDepth => this.nestingDepth;
 
+	/// <summary>
+	/// Gets or sets the report of the playback this metafile is nested in (an EMF+ image object): its playbacks share
+	/// the record budget of that playback, so nested metafiles cannot multiply the work. <see langword="null"/> for a
+	/// metafile that is not nested.
+	/// </summary>
+	internal EmfPlaybackReport? ParentReport { get; set; }
+
 	/// <inheritdoc/>
 	private protected override int WidthCore => this.recording?.ProvisionalBounds.Width ?? this.emfHeader?.Bounds.Width ?? this.wmfHeader!.Bounds.Width;
 
@@ -829,7 +837,7 @@ public sealed class Metafile : Image
 		_ = this.CompletedData;
 		if (this.emfHeader is EmfHeader emf)
 		{
-			EmfPlayer.Play(this.data, emf, graphics, destination, this.nestingDepth);
+			EmfPlayer.Play(this.data, emf, graphics, destination, this.nestingDepth, this.ParentReport);
 			return;
 		}
 
@@ -841,11 +849,11 @@ public sealed class Metafile : Image
 		else if (this.GetEmbeddedEmf() is (byte[] embedded, EmfHeader embeddedHeader))
 		{
 			// GDI+ plays the EMF a WMF embeds (META_ESCAPE_ENHANCED_METAFILE) instead of its WMF records.
-			EmfPlayer.Play(embedded, embeddedHeader, graphics, destination, this.nestingDepth);
+			EmfPlayer.Play(embedded, embeddedHeader, graphics, destination, this.nestingDepth, this.ParentReport);
 		}
 		else
 		{
-			WmfPlayer.Play(this.data, this.wmfHeader!, graphics, destination);
+			WmfPlayer.Play(this.data, this.wmfHeader!, graphics, destination, this.ParentReport);
 		}
 	}
 
@@ -908,7 +916,7 @@ public sealed class Metafile : Image
 
 	/// <summary>Returns a copy of this metafile, as GDI+ does.</summary>
 	/// <returns>The new <see cref="Metafile"/>.</returns>
-	private protected override Image CloneCore() => new Metafile(this.CompletedData, this.nestingDepth);
+	private protected override Image CloneCore() => new Metafile(this.CompletedData, this.nestingDepth) { ParentReport = this.ParentReport };
 
 	/// <summary>Completes a recording that is still open when the metafile is disposed.</summary>
 	/// <param name="disposing">Whether the metafile is disposed (not finalized).</param>

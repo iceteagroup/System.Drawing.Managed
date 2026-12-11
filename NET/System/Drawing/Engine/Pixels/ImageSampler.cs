@@ -338,7 +338,7 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 		this.disposed = true;
 		if (this.texRented)
 		{
-			LargeArrayPool<byte>.Return(this.texData);
+			ArrayBuffers<byte>.Return(this.texData);
 			this.texData = Array.Empty<byte>();
 		}
 
@@ -583,8 +583,10 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	/// outside) get their result as all four texels and the weights 0, so the blend gives it back unchanged.
 	/// </summary>
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
-	private void GatherBilinear(ref double u, ref double v, double du, double dv, int count, Span<uint> c00, Span<uint> c10, Span<uint> c01, Span<uint> c11, Span<ulong> fxs, Span<ulong> fys)
+	private void GatherBilinear(ref double uRef, ref double vRef, double du, double dv, int count, Span<uint> c00, Span<uint> c10, Span<uint> c01, Span<uint> c11, Span<ulong> fxs, Span<ulong> fys)
 	{
+		// The coordinates in locals (registers): through the references every step would be a load and a store.
+		double u = uRef, v = vRef;
 		ReadOnlySpan<uint> tex = MemoryMarshal.Cast<byte, uint>(this.texData.AsSpan());
 		int w = this.texWidth;
 		int h = this.texHeight;
@@ -641,12 +643,17 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 			u += du;
 			v += dv;
 		}
+
+		uRef = u;
+		vRef = v;
 	}
 
 	/// <summary><see cref="GatherBilinear"/> over an opaque 24 or 32 bpp source read in place.</summary>
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
-	private void GatherBilinearDirect(ref double u, ref double v, double du, double dv, int count, Span<uint> c00, Span<uint> c10, Span<uint> c01, Span<uint> c11, Span<ulong> fxs, Span<ulong> fys)
+	private void GatherBilinearDirect(ref double uRef, ref double vRef, double du, double dv, int count, Span<uint> c00, Span<uint> c10, Span<uint> c01, Span<uint> c11, Span<ulong> fxs, Span<ulong> fys)
 	{
+		// The coordinates in locals (registers): through the references every step would be a load and a store.
+		double u = uRef, v = vRef;
 		byte[] data = this.texData;
 		int w = this.texWidth;
 		int h = this.texHeight;
@@ -654,13 +661,20 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 		int pitch = this.texPitch;
 
 		// Inside [0, w - 1) × [0, h - 1) the texel indices are the truncations (the floors of non-negative values), the
-		// four texels exist, and when the last whole 32-bit read of the source is in range so are all of them.
+		// four texels exist, and when the last whole 32-bit read of the source is in range so are all of them. A 24 bpp
+		// source without row padding ends with its last texel: there the whole reads stop one row earlier (the read
+		// of the last texel of a row then ends in the next row), and the last row takes the general path below.
 		double wm1 = w - 1, hm1 = h - 1;
-		bool wholeReads = this.texOrigin + ((long)(h - 1) * pitch) + ((long)(w - 1) * bpp) + 4 <= data.Length;
+		long lastRow = this.texOrigin + ((long)(h - 1) * pitch);
+		if (lastRow + ((long)(w - 1) * bpp) + 4 > data.Length)
+		{
+			hm1 = pitch >= bpp && lastRow + bpp <= data.Length ? hm1 - 1 : -1;
+		}
+
 		ref byte origin = ref Unsafe.Add(ref ArrayCompat.GetDataReference(data), this.texOrigin);
 		for (int k = 0; k < count; k++)
 		{
-			if (wholeReads && u >= 0 && u < wm1 && v >= 0 && v < hm1)
+			if (u >= 0 && u < wm1 && v >= 0 && v < hm1)
 			{
 				int ui = (int)u, vi = (int)v;
 				ref byte texel = ref Unsafe.Add(ref origin, (vi * pitch) + (ui * bpp));
@@ -717,6 +731,9 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 			u += du;
 			v += dv;
 		}
+
+		uRef = u;
+		vRef = v;
 	}
 
 	/// <summary>Stores the taps of pixel <paramref name="k"/> (or its result, for weights outside 0..256).</summary>
@@ -838,7 +855,7 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 		if (array.Length < length)
 		{
 			ReturnTo(ref array);
-			array = LargeArrayPool<T>.Rent(length);
+			array = ArrayBuffers<T>.Rent(length);
 		}
 	}
 
@@ -847,7 +864,7 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	{
 		if (array.Length != 0)
 		{
-			LargeArrayPool<T>.Return(array);
+			ArrayBuffers<T>.Return(array);
 			array = Array.Empty<T>();
 		}
 	}
@@ -926,11 +943,11 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	/// <summary>
 	/// Copies texels <paramref name="width"/> × <paramref name="height"/> from (<paramref name="x0"/>,
 	/// <paramref name="y0"/>) of <paramref name="source"/> as premultiplied ARGB, colour-adjusted first, into a pooled
-	/// array (give it back with <see cref="LargeArrayPool{T}.Return"/>).
+	/// array (give it back with <see cref="ArrayBuffers{T}.Return"/>).
 	/// </summary>
 	private static byte[] CopyTexels(PixelBuffer source, ColorTransform? adjust, int x0, int y0, int width, int height)
 	{
-		byte[] texels = LargeArrayPool<byte>.Rent(checked(width * height * 4));
+		byte[] texels = ArrayBuffers<byte>.Rent(checked(width * height * 4));
 		Span<uint> all = MemoryMarshal.Cast<byte, uint>(texels.AsSpan());
 		for (int y = 0; y < height; y++)
 		{
@@ -1252,7 +1269,19 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private static Vector4 Unpack(uint c) => new Vector4((int)(c & 0xFF), (int)((c >> 8) & 0xFF), (int)((c >> 16) & 0xFF), (int)(c >> 24));
+	private static Vector4 Unpack(uint c)
+	{
+#if NET
+		if (SimdMath.UseVector128Basic)
+		{
+			// The four bytes widened and converted at once: the same values as one conversion per channel.
+			Vector128<uint> channels = Vector128.WidenLower(Vector128.WidenLower(Vector128.CreateScalar(c).AsByte()));
+			return Vector128.ConvertToSingle(channels.AsInt32()).AsVector4();
+		}
+#endif
+
+		return new Vector4((int)(c & 0xFF), (int)((c >> 8) & 0xFF), (int)((c >> 16) & 0xFF), (int)(c >> 24));
+	}
 
 	/// <summary>Rounds and clamps an accumulated premultiplied colour (alpha 0..255, colours 0..alpha).</summary>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]

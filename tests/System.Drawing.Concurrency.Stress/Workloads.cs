@@ -47,8 +47,12 @@ public sealed class WorkloadInputs : IDisposable
 		"\u05E9\u05B8\u05C1\u05DC\u05D5\u05B9\u05DD e\u0301a\u0308 \u1A00\u1A17 \u0E19\u0E49\u0E33",
 	];
 
-	/// <summary>The font families the text workloads use (missing ones fall back as in GDI+).</summary>
-	public static readonly string[] Families = ["DejaVu Sans", "Liberation Serif", "Arial", "DejaVu Sans Mono", "Times New Roman"];
+	/// <summary>
+	/// The font families the text workloads use: those of <see cref="TestFamilies"/> for each system, and Arial and Times
+	/// New Roman, which Linux has as metric-compatible substitutes (<c>new Font(name, size)</c> falls back to another
+	/// family for a name that is not installed, as in GDI+; <c>new FontFamily(name)</c> throws).
+	/// </summary>
+	public static readonly string[] Families = [TestFamilies.WideSans, TestFamilies.Serif, "Arial", TestFamilies.Mono, "Times New Roman"];
 
 	/// <summary>Initializes a new instance of the <see cref="WorkloadInputs"/> class.</summary>
 	/// <param name="svgDirectory">The directory of the SVG samples (<c>samples/svg</c>), or null to use built-in ones.</param>
@@ -56,7 +60,7 @@ public sealed class WorkloadInputs : IDisposable
 	public WorkloadInputs(string? svgDirectory, IReadOnlyList<byte[]> metafiles)
 	{
 		this.SharedBitmap = CreatePhoto(160, 120, 7);
-		this.SharedFamily = new FontFamily("DejaVu Sans");
+		this.SharedFamily = new FontFamily(TestFamilies.WideSans);
 		this.SharedFont = new Font(this.SharedFamily, 11f, FontStyle.Regular, GraphicsUnit.Pixel);
 		this.SharedTexture = new TextureBrush(CreatePhoto(24, 24, 3), WrapMode.TileFlipXY);
 		this.SharedFormat = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center };
@@ -235,6 +239,7 @@ public sealed class WorkloadInputs : IDisposable
 		new("printing", 4, Printing),
 #endif
 		new("measure", 4, Measure),
+		new("webtext", 6, WebText),
 		new("hinted", 4, HintedText),
 		new("resize", 2, LoadResizeSave),
 		new("large", 2, Large),
@@ -915,6 +920,35 @@ public sealed class WorkloadInputs : IDisposable
 		return hash;
 	}
 
+	/// <summary>
+	/// A web server's text measuring (Wisej style): each request creates its own fonts (a family, size and style of
+	/// the page's controls), measures labels and wrapped text through a measuring graphics and TextRenderer, and
+	/// disposes everything. No drawing.
+	/// </summary>
+	private static ulong WebText(WorkloadInputs inputs, int variant)
+	{
+		ulong hash = Fnv.Start;
+		using Bitmap bitmap = new(1, 1);
+		using Graphics g = Graphics.FromImage(bitmap);
+		float[] sizes = [8.25f, 9f, 10f, 12f, 14f, 18f];
+		for (int f = 0; f < 4; f++)
+		{
+			FontStyle style = (FontStyle)((variant + f) % 4);
+			using Font font = new(Families[(variant + f) % Families.Length], sizes[(variant + (f * 2)) % sizes.Length], style);
+			for (int i = 0; i < 25; i++)
+			{
+				string text = Texts[(i + variant + f) % Texts.Length];
+				SizeF label = g.MeasureString(text, font);
+				SizeF wrapped = g.MeasureString(text, font, 160);
+				SizeF typographic = g.MeasureString(text, font, PointF.Empty, StringFormat.GenericTypographic);
+				hash = Fnv.Add(hash, BitConverter.SingleToInt32Bits(label.Width), BitConverter.SingleToInt32Bits(wrapped.Height));
+				hash = Fnv.Add(hash, BitConverter.SingleToInt32Bits(typographic.Width), font.Height);
+			}
+		}
+
+		return hash;
+	}
+
 	private static ulong Shaping(WorkloadInputs inputs, int variant)
 	{
 		// Complex scripts through the shared font, the shared format and own fonts: shape plans and lookup caches of the
@@ -932,7 +966,7 @@ public sealed class WorkloadInputs : IDisposable
 				1 => TextRenderingHint.SingleBitPerPixelGridFit,
 				_ => TextRenderingHint.SystemDefault,
 			};
-			using Font own = new(variant % 2 == 0 ? "FreeSerif" : "DejaVu Sans", 12f + variant);
+			using Font own = new(variant % 2 == 0 ? TestFamilies.Indic : TestFamilies.WideSans, 12f + variant);
 			using StringFormat format = new(variant == 3 ? StringFormatFlags.DirectionRightToLeft : 0);
 			format.SetMeasurableCharacterRanges([new CharacterRange(0, 3), new CharacterRange(4, 2)]);
 			for (int i = 0; i < ComplexTexts.Length; i++)

@@ -24,7 +24,7 @@ internal sealed class GdefTable
 	/// <summary>Glyph class: component glyph (4).</summary>
 	public const int ClassComponent = 4;
 
-	private readonly byte[] data;
+	private readonly FontBytes data;
 	private readonly int glyphClassDef;
 	private readonly int markAttachClassDef;
 	private readonly int markGlyphSets;
@@ -35,8 +35,17 @@ internal sealed class GdefTable
 	/// <param name="table">The table bytes (copied).</param>
 	/// <exception cref="InvalidDataException">The table is malformed.</exception>
 	public GdefTable(ReadOnlySpan<byte> table)
+		: this(FontBytes.Copy(table))
 	{
-		this.data = table.ToArray();
+	}
+
+	/// <summary>Initializes a new instance of the <see cref="GdefTable"/> class.</summary>
+	/// <remarks>Parses the header and validates the offsets of the class definitions and the mark glyph sets.</remarks>
+	/// <param name="table">The table bytes, which are kept (not copied).</param>
+	/// <exception cref="InvalidDataException">The table is malformed.</exception>
+	public GdefTable(FontBytes table)
+	{
+		this.data = table;
 		ReadOnlySpan<byte> d = this.data;
 		int major = BigEndian.U16(d, 0);
 		int minor = BigEndian.U16(d, 2);

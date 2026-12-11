@@ -57,6 +57,11 @@ public partial class Graphics : IDeviceContext
 			throw new InvalidOperationException("Object is currently in use elsewhere.");
 		}
 
+		if (this.recorder is Pdf.Writing.PdfPageRecorder)
+		{
+			throw new NotSupportedException("A device context is not available for a Graphics that draws a PDF page.");
+		}
+
 		if (this.recorder is not null)
 		{
 			this.deviceContext = DeviceContextSession.OpenRecording(this);

@@ -114,10 +114,11 @@ internal sealed partial class EmfPlayback : IDisposable
 	/// <param name="graphics">The target.</param>
 	/// <param name="destination">The destination of the frame, in the world coordinates of <paramref name="graphics"/>.</param>
 	/// <param name="nestingDepth">The number of metafiles this one is nested in.</param>
+	/// <param name="parentReport">The report of the playback this metafile is nested in (it shares its record budget), or <see langword="null"/>.</param>
 	/// <returns>The diagnostics of the playback.</returns>
-	public static EmfPlaybackReport Play(ReadOnlySpan<byte> data, EmfHeader header, Graphics graphics, RectangleF destination, int nestingDepth)
+	public static EmfPlaybackReport Play(ReadOnlySpan<byte> data, EmfHeader header, Graphics graphics, RectangleF destination, int nestingDepth, EmfPlaybackReport? parentReport = null)
 	{
-		EmfPlaybackReport report = new();
+		EmfPlaybackReport report = new(parentReport);
 		if (!CanPlay(header, destination, nestingDepth, out string? reason))
 		{
 			report.StopReason = reason;
@@ -278,7 +279,7 @@ internal sealed partial class EmfPlayback : IDisposable
 		int position = offset;
 		while (position <= data.Length - 8)
 		{
-			if (this.report.RecordCount >= EmfLimits.MaxRecords)
+			if (this.report.RecordBudgetExhausted)
 			{
 				this.report.StopReason = "Too many records.";
 				return;
@@ -292,7 +293,7 @@ internal sealed partial class EmfPlayback : IDisposable
 				return;
 			}
 
-			this.report.RecordCount++;
+			this.report.CountRecord();
 			EmfRecord record = new(type, data.Slice(position, (int)size));
 			int start = position;
 			position += (int)((size + 3) & ~3u);

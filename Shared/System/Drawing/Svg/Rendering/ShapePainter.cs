@@ -41,11 +41,32 @@ internal sealed class ShapePainter
 	/// <summary>The content renderer of gradients, which never render content (no closure per painted element).</summary>
 	private static readonly Func<SvgElement, Matrix3x2, Size, SvgPixelBuffer?> NoContent = static (_, _, _) => null;
 
+	/// <summary>The most pattern tiles kept for reuse by one render.</summary>
+	private const int MaxCachedTiles = 16;
+
+	/// <summary>The most pixels kept in cached pattern tiles (the largest single tile).</summary>
+	private const int MaxCachedTilePixels = SvgPattern.MaxTilePixels;
+
+	[ThreadStatic]
+	private static bool tileCacheDisabled;
+
 	private readonly RenderContext context;
+	private readonly Dictionary<TileKey, SvgPixelBuffer> tileCache = new();
+	private long cachedTilePixels;
 
 	public ShapePainter(RenderContext context)
 	{
 		this.context = context;
+	}
+
+	/// <summary>
+	/// Gets or sets a value indicating whether the renders of the current thread skip the pattern tile cache (a test switch,
+	/// to compare a cached render with an uncached one). <see langword="false"/> in production.
+	/// </summary>
+	internal static bool TileCacheDisabled
+	{
+		get => tileCacheDisabled;
+		set => tileCacheDisabled = value;
 	}
 
 	/// <summary>Whether the element can carry markers (SVG 1.1 §11.6: path, line, polyline, polygon).</summary>
@@ -468,11 +489,32 @@ internal sealed class ShapePainter
 	}
 
 	/// <summary>
-	/// Renders a pattern's children into a tile (for <see cref="SvgPaintContext.RenderContent"/>).
+	/// Renders a pattern's children into a tile (for <see cref="SvgPaintContext.RenderContent"/>). The same pattern
+	/// element with the same content transform, tile size, viewport and tint gives the same pixels, so a tile is
+	/// rendered once per render and shared by every shape painted with it (tiles are only read by their consumers), unless
+	/// rendering it depended on the reference stack or hit a limit.
 	/// </summary>
 	public SvgPixelBuffer? RenderPatternContent(SvgElement pattern, Matrix3x2 contentTransform, Size tileSize, in RenderState state)
 	{
-		if (tileSize.Width <= 0 || tileSize.Height <= 0 || !this.context.Layers.CheckLayerSize(new Rectangle(Point.Empty, tileSize), pattern))
+		if (tileSize.Width <= 0 || tileSize.Height <= 0)
+		{
+			return null;
+		}
+
+		// A tile inside an enable-background scope may read the backdrop: never shared.
+		bool cacheable = state.Background == null && !tileCacheDisabled;
+		var key = new TileKey(pattern, contentTransform, tileSize, state.ViewportWidth, state.ViewportHeight, this.context.Tint);
+		if (cacheable && this.tileCache.TryGetValue(key, out SvgPixelBuffer? cached))
+		{
+			return cached;
+		}
+
+		if (!this.context.Layers.CheckLayerSize(new Rectangle(Point.Empty, tileSize), pattern))
+		{
+			return null;
+		}
+
+		if (!this.context.CountReferenceInstance(pattern))
 		{
 			return null;
 		}
@@ -488,8 +530,39 @@ internal sealed class ShapePainter
 			UseTarget = null,
 		};
 
-		return this.context.Layers.RenderToBuffer(new Rectangle(Point.Empty, tileSize), tileState, s => this.context.Elements.RenderChildren(pattern, pattern.Style, s));
+		int stackRejections = this.context.StackRejections;
+		int limitRejections = this.context.LimitRejections;
+		SvgPixelBuffer? tile = this.context.Layers.RenderToBuffer(new Rectangle(Point.Empty, tileSize), tileState, s => this.context.Elements.RenderChildren(pattern, pattern.Style, s));
+
+		// A tile that lost content to a cycle, to the nesting limit (both depend on the references active right now, not on
+		// the key) or to a work limit is not what the key stands for: only this consumer gets it.
+		if (cacheable && tile != null && stackRejections == this.context.StackRejections && limitRejections == this.context.LimitRejections)
+		{
+			this.CacheTile(key, tile);
+		}
+
+		return tile;
 	}
+
+	private void CacheTile(in TileKey key, SvgPixelBuffer tile)
+	{
+		long pixels = (long)tile.Width * tile.Height;
+		if (this.tileCache.Count >= MaxCachedTiles || this.cachedTilePixels + pixels > MaxCachedTilePixels)
+		{
+			// Simple and bounded: start over (the tile in use stays alive with its consumer).
+			this.tileCache.Clear();
+			this.cachedTilePixels = 0;
+		}
+
+		if (pixels <= MaxCachedTilePixels)
+		{
+			this.tileCache[key] = tile;
+			this.cachedTilePixels += pixels;
+		}
+	}
+
+	/// <summary>Identifies a rendered pattern tile within one render.</summary>
+	private readonly record struct TileKey(SvgElement Pattern, Matrix3x2 ContentTransform, Size TileSize, float ViewportWidth, float ViewportHeight, Color Tint);
 
 	/// <summary>
 	/// Creates an SDM pen with SVG stroke semantics. GDI+ dash lengths and offset are in multiples of the pen width.

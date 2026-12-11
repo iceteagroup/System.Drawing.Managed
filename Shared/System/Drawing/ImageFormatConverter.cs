@@ -120,6 +120,11 @@ namespace System.Drawing
 						return new InstanceDescriptor(typeof(ImageFormat).GetProperty(nameof(ImageFormat.Svg)), null);
 					}
 
+					if (imgFormat.Guid.Equals(ImageFormat.Pdf.Guid))
+					{
+						return new InstanceDescriptor(typeof(ImageFormat).GetProperty(nameof(ImageFormat.Pdf)), null);
+					}
+
 					string? strFormat = null;
 					if (imgFormat.Guid.Equals(ImageFormat.Bmp.Guid))
 						strFormat = "Bmp";
@@ -183,7 +188,8 @@ namespace System.Drawing
 				ImageFormat.Exif,
 				ImageFormat.Icon,
 				ImageFormat.Webp,
-				ImageFormat.Svg
+				ImageFormat.Svg,
+				ImageFormat.Pdf
 			});
 		}
 

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    PDF as an image format (docs/pdf/PLAN.md): saving images as PDF through the public API, checked with a small
+    strict PDF reader of the test's own.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>System.Drawing.Pdf.Tests</RootNamespace>
+    <NoWarn>$(NoWarn);CA1416;CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../System.Drawing.Managed.csproj" />
+    <PackageReference Include="System.Drawing.Common" Version="$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '\d+\.\d+')).0" ExcludeAssets="compile" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>

@@ -80,9 +80,12 @@ internal static unsafe class LibHeif
 		{
 			string? message = error.Message == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(error.Message);
 
-			// 4: unsupported feature (such as no HEVC decoder plugin), 5: unsupported filetype.
+			// heif_error_code 3: heif_error_Unsupported_filetype, 4: heif_error_Unsupported_feature, 11:
+			// heif_error_Plugin_loading_error (11.6003: no decoder plugin for the compression format, as libheif without
+			// libde265). A missing system codec is not supported, not invalid data. (5 is heif_error_Usage_error: a fault of
+			// the caller, not of the system.)
 			string text = $"libheif could not {action} the HEIC image: {message} (error {error.Code}.{error.Subcode}).";
-			throw error.Code is 4 or 5 ? new NotSupportedException(text) : new InvalidDataException(text);
+			throw error.Code is 3 or 4 or 11 ? new NotSupportedException(text) : new InvalidDataException(text);
 		}
 	}
 

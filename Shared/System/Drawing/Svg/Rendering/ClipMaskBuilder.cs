@@ -38,7 +38,7 @@ internal sealed class ClipMaskBuilder
 	/// <summary>
 	/// Renders coverage: <paramref name="draw"/> paints opaque white on a transparent layer over <paramref name="bounds"/>;
 	/// it receives the layer surface and <paramref name="transform"/> adjusted to the layer. Returns one alpha per pixel,
-	/// in pooled storage that the caller gives back with <see cref="SvgArrays.ReturnExact"/>.
+	/// in rented storage that the caller gives back with <see cref="SvgArrays.ReturnExact"/>.
 	/// </summary>
 	public float[] RenderCoverage(Rectangle bounds, Matrix3x2 transform, Action<RenderSurface, Matrix3x2> draw)
 	{
@@ -126,7 +126,7 @@ internal sealed class ClipMaskBuilder
 	/// </summary>
 	public float[]? BuildClipCoverage(SvgElement clipPath, SvgElement element, ComputedStyle style, in RenderState state, Rectangle bounds, RectangleF? bbox)
 	{
-		if (!this.context.Enter(clipPath))
+		if (!this.context.CountReferenceInstance(clipPath) || !this.context.Enter(clipPath))
 		{
 			return null;
 		}
@@ -232,7 +232,7 @@ internal sealed class ClipMaskBuilder
 	/// </summary>
 	public float[]? BuildMask(SvgElement mask, SvgElement element, ComputedStyle style, in RenderState state, Rectangle bounds, RectangleF? bbox)
 	{
-		if (!this.context.Enter(mask))
+		if (!this.context.CountReferenceInstance(mask) || !this.context.Enter(mask))
 		{
 			return null;
 		}

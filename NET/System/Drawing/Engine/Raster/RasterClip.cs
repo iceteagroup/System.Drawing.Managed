@@ -24,7 +24,7 @@ internal sealed class RasterClip
 		Arguments.ThrowIfNull(region);
 		if (mask != null)
 		{
-			region = region.Intersect(ScanRegion.FromRectangle(mask.Bounds));
+			region = region.Intersect(mask.Bounds);
 		}
 
 		this.Region = region;
@@ -54,6 +54,14 @@ internal sealed class RasterClip
 	/// for a soft mask; for a region clip an empty rectangle means unbounded.</param>
 	/// <param name="current">The clip to intersect with, or null.</param>
 	public static RasterClip FromPolygon(Polygon polygon, float pixelCenter, bool antialias = false, Rectangle deviceBounds = default, RasterClip? current = null)
+		=> FromPolygon(polygon, pixelCenter, antialias, deviceBounds, current, pooledMask: false);
+
+	/// <summary>
+	/// <see cref="FromPolygon(Polygon, float, bool, Rectangle, RasterClip?)"/>; with <paramref name="pooledMask"/> the
+	/// soft mask's bytes come from the array pool and the caller calls <see cref="CoverageMask.Release"/> on
+	/// <see cref="Mask"/> once no clip uses it (a renderer that makes a clip mask per clipped element and frame).
+	/// </summary>
+	public static RasterClip FromPolygon(Polygon polygon, float pixelCenter, bool antialias, Rectangle deviceBounds, RasterClip? current, bool pooledMask)
 	{
 		Arguments.ThrowIfNull(polygon);
 		if (!antialias)
@@ -68,7 +76,7 @@ internal sealed class RasterClip
 			bounds = Rectangle.Intersect(bounds, current.Bounds);
 		}
 
-		CoverageMask mask = CoverageMask.FromPolygon(polygon, bounds, true, pixelCenter);
+		CoverageMask mask = CoverageMask.FromPolygon(polygon, bounds, true, pixelCenter, null, pooledMask);
 		if (current != null)
 		{
 			mask.Intersect(current.Region);

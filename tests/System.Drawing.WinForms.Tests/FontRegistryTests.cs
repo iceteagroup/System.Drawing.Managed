@@ -507,7 +507,7 @@ public class FontRegistryTests : IDisposable
 		// line break, a tab or an invisible character; SDM gave every single line the ascent + descent.
 		using Bitmap bitmap = new(1, 1);
 		using Graphics g = Graphics.FromImage(bitmap);
-		using Font font = new("Liberation Sans", 16F, GraphicsUnit.Pixel);
+		using Font font = new(TestFamilies.Sans, 16F, GraphicsUnit.Pixel);
 		float Height(string text) => g.MeasureString(text, font, PointF.Empty, StringFormat.GenericTypographic).Height;
 		float simple = 16F * (1854 + 434) / 2048F;
 		float spacing = 16F * (1854 + 434 + 67) / 2048F;

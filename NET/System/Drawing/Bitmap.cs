@@ -259,6 +259,13 @@ namespace System.Drawing
 		/// the bitmap's memory (no copy: writes change the bitmap even with a read-only lock); otherwise it points to a
 		/// converted copy that <see cref="UnlockBits(BitmapData)"/> converts back when the mode includes
 		/// <see cref="ImageLockMode.WriteOnly"/>.
+		/// <para>While the bitmap is locked, the members that read or replace its pixels (<see cref="GetPixel"/>,
+		/// <see cref="SetPixel"/>, <c>Save</c>, <c>Clone</c>, <c>MakeTransparent</c>,
+		/// <c>RotateFlip</c>, a new <see cref="Graphics"/>) throw <see cref="InvalidOperationException"/>. A
+		/// <see cref="Graphics"/> created before the call is not stopped: SDM does not refuse its drawing while the bitmap
+		/// is locked (whether GDI+ does is not verified), and what it draws may be overwritten by the locked data when
+		/// <see cref="UnlockBits(BitmapData)"/> writes it back. Dispose such a
+		/// <see cref="Graphics"/>, or draw before locking, when the result matters.</para>
 		/// </remarks>
 		public BitmapData LockBits(Rectangle rect, ImageLockMode flags, PixelFormat format)
 			=> this.LockBits(rect, flags, format, new BitmapData());
@@ -276,7 +283,9 @@ namespace System.Drawing
 		public BitmapData LockBits(Rectangle rect, ImageLockMode flags, PixelFormat format, BitmapData bitmapData)
 		{
 			Arguments.ThrowIfNull(bitmapData);
-			PixelBuffer buffer = (flags & ImageLockMode.WriteOnly) != 0 ? this.WritableRaster : this.Raster;
+
+			// Not Raster: PixelLock.Lock refuses a locked bitmap after the checks of the rectangle, mode and format.
+			PixelBuffer buffer = this.RasterForLock((flags & ImageLockMode.WriteOnly) != 0);
 			if (!IsValidFormat(format))
 			{
 				throw new ArgumentException(ImageCodecs.InvalidParameter, nameof(format));
@@ -408,7 +417,7 @@ namespace System.Drawing
 				throw new ArgumentException(ImageCodecs.InvalidParameter);
 			}
 
-			PixelBuffer buffer = this.Raster;
+			PixelBuffer buffer = this.RasterForMetadata;
 			buffer.DpiX = xDpi;
 			buffer.DpiY = yDpi;
 		}
@@ -422,11 +431,6 @@ namespace System.Drawing
 
 		private static void CheckPixelAccess(PixelBuffer buffer, int x, int y)
 		{
-			if (buffer.IsLocked)
-			{
-				throw new InvalidOperationException("Bitmap region is already locked.");
-			}
-
 			if ((uint)x >= (uint)buffer.Width)
 			{
 				throw new ArgumentOutOfRangeException(nameof(x), "Parameter must be positive and < Width.");
@@ -482,8 +486,9 @@ namespace System.Drawing
 			{
 				return new PixelBuffer(width, height, (PixelLayout)format, scan0, stride);
 			}
-			catch (ArgumentException e)
+			catch (Exception e) when (e is ArgumentException or OverflowException)
 			{
+				// GDI+ status InvalidParameter, also for a size whose byte count does not fit (checked size math).
 				throw new ArgumentException(ImageCodecs.InvalidParameter, e);
 			}
 		}
@@ -571,19 +576,28 @@ namespace System.Drawing
 		private static PixelBuffer Scale(PixelBuffer source, int width, int height, bool premultiplied = false)
 		{
 			PixelBuffer result = Allocate(width, height, premultiplied ? PixelFormat.Format32bppPArgb : PixelFormat.Format32bppArgb);
-			Matrix3x2 deviceToSource = Matrix3x2.CreateScale((float)source.Width / width, (float)source.Height / height);
-			using ImageSampler sampler = new(source, new RectangleF(0, 0, source.Width, source.Height), deviceToSource, InterpolationKind.Default);
-			for (int y = 0; y < height; y++)
+			try
 			{
-				Span<uint> row = MemoryMarshal.Cast<byte, uint>(result.Row(y));
-				sampler.Sample(y, 0, row);
-				if (!premultiplied)
+				Matrix3x2 deviceToSource = Matrix3x2.CreateScale((float)source.Width / width, (float)source.Height / height);
+				using ImageSampler sampler = new(source, new RectangleF(0, 0, source.Width, source.Height), deviceToSource, InterpolationKind.Default);
+				for (int y = 0; y < height; y++)
 				{
-					PixelConverter.UnpremultiplyInPlace(row);
+					Span<uint> row = MemoryMarshal.Cast<byte, uint>(result.Row(y));
+					sampler.Sample(y, 0, row);
+					if (!premultiplied)
+					{
+						PixelConverter.UnpremultiplyInPlace(row);
+					}
 				}
-			}
 
-			return result;
+				return result;
+			}
+			catch
+			{
+				// The pooled pixels of the new bitmap must not be lost when the sampler fails.
+				result.Release();
+				throw;
+			}
 		}
 
 		/// <summary>

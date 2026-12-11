@@ -10,12 +10,12 @@ namespace System.Drawing.Engine.Text.OpenType;
 /// </summary>
 internal sealed class CmapTable
 {
-	private readonly byte[] data;
+	private readonly FontBytes data;
 	private readonly int uvsOffset;
 	private readonly int uvsCount;
 	private readonly Encoding? macRoman;
 
-	private CmapTable(byte[] data, List<CmapSubtable> subtables, CmapSubtable? preferred, int uvsOffset, int uvsCount)
+	private CmapTable(FontBytes data, List<CmapSubtable> subtables, CmapSubtable? preferred, int uvsOffset, int uvsCount)
 	{
 		this.data = data;
 		this.Subtables = subtables;
@@ -47,10 +47,12 @@ internal sealed class CmapTable
 	/// <summary>Gets a value indicating whether the table has Unicode variation sequences (format 14).</summary>
 	public bool HasVariationSequences => this.uvsCount > 0;
 
-	/// <summary>Parses the table.</summary>
-	public static CmapTable Parse(ReadOnlySpan<byte> table)
+	/// <summary>Parses a copy of the table.</summary>
+	public static CmapTable Parse(ReadOnlySpan<byte> table) => Parse(FontBytes.Copy(table));
+
+	/// <summary>Parses the table, whose bytes are kept (not copied).</summary>
+	public static CmapTable Parse(FontBytes data)
 	{
-		byte[] data = table.ToArray();
 		ReadOnlySpan<byte> d = data;
 		int count = BigEndian.U16(d, 2);
 		var subtables = new List<CmapSubtable>();
@@ -131,6 +133,40 @@ internal sealed class CmapTable
 		}
 
 		return sub.Map(codePoint);
+	}
+
+	/// <summary>
+	/// Returns the code points <see cref="GetGlyph(int)"/> maps to a glyph, as a set that does not keep the table, or
+	/// <see langword="null"/> when they cannot be listed (a Macintosh Roman subtable, mapped through an encoding; a
+	/// malformed table that lists more codes than there are): the caller then asks the table itself.
+	/// </summary>
+	/// <returns>The set, or <see langword="null"/>.</returns>
+	public CodePointSet? GetCoverage()
+	{
+		CmapSubtable? sub = this.Preferred;
+		if (sub is null)
+		{
+			return CodePointSet.Empty;
+		}
+
+		if (sub.PlatformId == 1 && sub.EncodingId == 0)
+		{
+			return null;
+		}
+
+		// As GetGlyph: a symbol font also maps U+0020..U+00FF through U+F020..U+F0FF.
+		bool symbol = sub.IsSymbol;
+		var builder = new CodePointSet.Builder();
+		bool complete = sub.Enumerate((code, glyph) =>
+		{
+			builder.Add(code);
+			if (symbol && code is >= 0xF000 and <= 0xF0FF)
+			{
+				builder.Add(code - 0xF000);
+			}
+		});
+
+		return complete ? builder.ToSet() : null;
 	}
 
 	/// <summary>

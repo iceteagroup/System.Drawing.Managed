@@ -326,7 +326,7 @@ public sealed partial class Graphics
 				continue;
 			}
 
-			Polylines area = this.deviceFigures;
+			Polylines area = this.DeviceFigures;
 			geometry.GetColorGlyphArea(i, worldToDevice, area);
 			if (area.FigureCount == 0)
 			{

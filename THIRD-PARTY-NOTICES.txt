@@ -160,3 +160,122 @@ from its text.
 Copyright 2018, The Alliance for Open Media.
 Licensing information is available at http://aomedia.org/license/
 Source: https://github.com/AOMediaCodec/av1-spec
+
+-------------------------------------------------------------------------------------------
+PDF engine (Wisej.AI.Pdf, Ice Tea Group LLC): data from Adobe and pdf.js
+-------------------------------------------------------------------------------------------
+
+The PDF reader and renderer (NET/System/Drawing/Pdf/Engine) is Ice Tea Group's own code from
+Wisej.AI.Pdf, relicensed MIT. It contains no third-party code. It includes the data below.
+
+Adobe Glyph List and ZapfDingbats Glyph List (Resources/glyphlist.txt, zapfdingbats.txt),
+distributed unmodified:
+
+Copyright 2002-2019 Adobe (http://www.adobe.com/).
+
+Redistribution and use in source and binary forms, with or without modification, are
+permitted provided that the following conditions are met: Redistributions of source code
+must retain the above copyright notice, this list of conditions and the following
+disclaimer. Redistributions in binary form must reproduce the above copyright notice, this
+list of conditions and the following disclaimer in the documentation and/or other materials
+provided with the distribution. Neither the name of Adobe nor the names of its contributors
+may be used to endorse or promote products derived from this software without specific
+prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Adobe CMap resources and PDF mapping resources (Resources/CMaps/cmaps.bin, cid2unicode.bin),
+converted to a compact binary format, mappings unchanged (BSD 3-Clause):
+
+The files in this directory are generated from Adobe's CMap and mapping resources:
+
+  cmaps.bin        the predefined CMaps of https://github.com/adobe-type-tools/cmap-resources
+                   (Adobe-CNS1-7, Adobe-GB1-6, Adobe-Japan1-7, Adobe-Korea1-2, Adobe-KR-9,
+                   Adobe-Manga1-0 and the deprecated Adobe-Japan2-0), converted to a compact
+                   binary format and compressed with Deflate.
+  cid2unicode.bin  CID to Unicode tables built from the pdf2unicode ToUnicode maps of
+                   https://github.com/adobe-type-tools/mapping-resources-pdf, completed with
+                   the inverted Uni*-UTF32 CMaps of cmap-resources.
+
+Both repositories are distributed under the following license.
+
+-------------------------------------------------------------------------------
+
+Copyright 1990-2023 Adobe. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+Neither the name of Adobe nor the names of its contributors may be
+used to endorse or promote products derived from this software without
+specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Adobe Core 14 font metrics (Resources/Standard14/core14.bin):
+
+core14.bin is generated from Adobe's Core 14 AFM files (Courier, Helvetica, Times, Symbol and
+ZapfDingbats, version 4.1, 1997), as mirrored by Apache PDFBox
+(pdfbox/src/main/resources/org/apache/pdfbox/resources/afm).
+
+Modifications: only the font-wide metrics and the character metrics (code, width, glyph name)
+are kept, converted to a compact binary format and compressed with Deflate. The AFM files
+of Symbol and ZapfDingbats have no Ascender, Descender, CapHeight or XHeight: these values
+are derived from the font and glyph bounding boxes. The copyright notices of the AFM files
+are retained below.
+
+Copyright (c) 1985, 1987, 1989, 1990, 1991, 1992, 1993, 1997 Adobe Systems Incorporated.
+All Rights Reserved.
+
+The MustRead.html file that accompanies the AFM files is included in this directory; its text follows.
+
+-------------------------------------------------------------------------------
+
+Core 14 AFM Files - ReadMe
+This file and the 14 PostScript(R) AFM files it accompanies may be used, copied, and distributed for any purpose and without charge, with or without modification, provided that all copyright notices are retained; that the AFM files are not distributed without this file; that all modifications to this file or any of the AFM files are prominently noted in the modified file(s); and that this paragraph is not modified. Adobe Systems has no responsibility or obligation to support the use of the AFM files.
+
+Mozilla pdf.js data: the glyph-name tables of the simple font encodings
+(Fonts/Encodings.Data.cs) and the CFF standard strings, charsets and encodings and the
+Macintosh glyph names (Fonts/Programs/FontTables.cs) were generated from pdf.js data files,
+which transcribe the PDF and CFF specifications. No pdf.js code is included.
+
+Copyright 2012 Mozilla Foundation
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file
+except in compliance with the License. You may obtain a copy of the License at
+http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing, software distributed under the
+License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+either express or implied. See the License for the specific language governing permissions
+and limitations under the License.
+
+Independent JPEG Group: the arithmetic-coding decoder of the PDF engine's JPEG codec
+(Imaging/Codecs/JpegArithmeticDecoder.cs) is written from ITU-T T.81 Annex D and follows the
+structure of libjpeg's jdarith.c.
+
+This software is based in part on the work of the Independent JPEG Group.

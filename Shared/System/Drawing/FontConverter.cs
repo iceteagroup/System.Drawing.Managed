@@ -282,6 +282,7 @@ public class FontConverter : TypeConverter
 	/// <param name="value">The font.</param>
 	/// <param name="attributes">The attributes that filter the properties.</param>
 	/// <returns>The properties.</returns>
+	[RequiresUnreferencedCode("The Type of value cannot be statically discovered.")]
 	public override PropertyDescriptorCollection GetProperties(ITypeDescriptorContext? context, object? value, Attribute[]? attributes)
 		=> value is Font
 			? TypeDescriptor.GetProperties(value, attributes).Sort([nameof(Font.Name), nameof(Font.Size), nameof(Font.Unit)])

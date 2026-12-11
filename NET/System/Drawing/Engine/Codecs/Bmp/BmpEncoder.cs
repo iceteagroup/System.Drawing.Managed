@@ -28,7 +28,7 @@ internal static class BmpEncoder
 	{
 		Arguments.ThrowIfNull(output);
 		int size = checked(FileHeaderSize + DibSize(pixels));
-		byte[] buffer = LargeArrayPool<byte>.Rent(size);
+		byte[] buffer = ArrayBuffers<byte>.Rent(size);
 		try
 		{
 			WriteFile(pixels, buffer.AsSpan(0, size));
@@ -36,7 +36,7 @@ internal static class BmpEncoder
 		}
 		finally
 		{
-			LargeArrayPool<byte>.Return(buffer);
+			ArrayBuffers<byte>.Return(buffer);
 		}
 	}
 

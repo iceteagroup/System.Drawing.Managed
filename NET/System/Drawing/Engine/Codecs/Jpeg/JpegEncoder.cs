@@ -495,7 +495,7 @@ internal static class JpegEncoder
 			this.Table = table;
 			this.BlocksPerLine = blocksPerLine;
 			this.BlockRows = blockRows;
-			this.Coefficients = LargeArrayPool<short>.RentExact(checked(blocksPerLine * blockRows * 64), clear: true);
+			this.Coefficients = ArrayBuffers<short>.RentExact(checked(blocksPerLine * blockRows * 64), clear: true);
 		}
 
 		public int Id { get; }
@@ -519,7 +519,7 @@ internal static class JpegEncoder
 		{
 			short[] coefficients = this.Coefficients;
 			this.Coefficients = [];
-			LargeArrayPool<short>.ReturnExact(coefficients);
+			ArrayBuffers<short>.ReturnExact(coefficients);
 		}
 	}
 

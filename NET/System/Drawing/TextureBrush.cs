@@ -19,6 +19,7 @@ public sealed class TextureBrush : Brush
 	private readonly TextureDescription texture;
 	private Matrix3x2 transform = Matrix3x2.Identity;
 	private WrapMode wrapMode;
+	private InterpolationMode interpolationMode = InterpolationMode.Bilinear;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="TextureBrush"/> class that uses the specified image.
@@ -152,6 +153,7 @@ public sealed class TextureBrush : Brush
 	{
 		this.Image = (Image)other.Image.Clone();
 		this.wrapMode = other.wrapMode;
+		this.interpolationMode = other.interpolationMode;
 		this.ImageAttributes = other.ImageAttributes;
 		this.dstRect = other.dstRect;
 
@@ -211,6 +213,38 @@ public sealed class TextureBrush : Brush
 			}
 
 			this.wrapMode = value;
+		}
+	}
+
+	/// <summary>
+	/// Gets or sets how this <see cref="TextureBrush" /> object samples its image when a fill enlarges, rotates or
+	/// otherwise transforms it.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// This property is an extension of System.Drawing.Managed; GDI+ has no equivalent. GDI+ always samples a
+	/// texture brush bilinearly, whatever the <see cref="Graphics.InterpolationMode" /> of the graphics, and so does
+	/// this brush by default.
+	/// </para>
+	/// <para>
+	/// <see cref="Drawing2D.InterpolationMode.NearestNeighbor" /> makes every pixel of a fill take the color of
+	/// the one nearest texel, so that an enlarged image keeps hard pixel edges. Every other value samples
+	/// bilinearly. The property applies to fills drawn on a raster; metafile, PDF and SVG output do not record it.
+	/// </para>
+	/// </remarks>
+	/// <returns>The interpolation mode of the brush. The default is <see cref="Drawing2D.InterpolationMode.Bilinear" />.</returns>
+	/// <exception cref="InvalidEnumArgumentException">The value is not a valid <see cref="Drawing2D.InterpolationMode" />.</exception>
+	public InterpolationMode InterpolationMode
+	{
+		get => this.interpolationMode;
+		set
+		{
+			if (value is < InterpolationMode.Default or > InterpolationMode.HighQualityBicubic)
+			{
+				throw new InvalidEnumArgumentException(nameof(value), (int)value, typeof(InterpolationMode));
+			}
+
+			this.interpolationMode = value;
 		}
 	}
 
@@ -320,8 +354,14 @@ public sealed class TextureBrush : Brush
 		this.texture.Transform = this.transform;
 
 		// GDI+ goldens: texture brushes are sampled bilinearly whatever the interpolation mode of the graphics
-		// (NearestNeighbor included).
-		return this.texture.CreatePaint(worldToDevice, pixelOffset, PaintInterpolationMode.Bilinear);
+		// (NearestNeighbor included). Only the brush's own InterpolationMode, which GDI+ does not have, changes that.
+		PaintInterpolationMode interpolation = this.interpolationMode == InterpolationMode.NearestNeighbor
+			? PaintInterpolationMode.NearestNeighbor
+			: PaintInterpolationMode.Bilinear;
+		// The graphics' own paint object: it is consumed by this fill, before the graphics fills anything else.
+		TexturePaint paint = graphics.ScratchTexturePaint;
+		paint.Set(this.texture, worldToDevice, pixelOffset, interpolation);
+		return paint;
 	}
 
 	private void UpdateTransform(Action<Matrix> update)

@@ -95,6 +95,9 @@ internal sealed partial class TextLayout
 	private int[] hotkeys = new int[8];
 	private Line[] lines = new Line[8];
 	private PlacedGlyph[] placed = new PlacedGlyph[64];
+
+	// The code units each placed glyph shows (start, count), for text extraction (PDF ToUnicode).
+	private (int Start, int Count)[] placedSource = new (int Start, int Count)[64];
 	private byte[] levels = Array.Empty<byte>();
 	private int[] order = Array.Empty<int>();
 	private string text = string.Empty;
@@ -192,6 +195,15 @@ internal sealed partial class TextLayout
 	/// <summary>Gets the placed glyphs of the visible lines.</summary>
 	public ReadOnlySpan<PlacedGlyph> Glyphs => new(this.placed, 0, this.placedCount);
 
+	/// <summary>
+	/// Gets the code units of <see cref="Text"/> each glyph of <see cref="Glyphs"/> shows: the first glyph of a cluster
+	/// shows the whole cluster, the other glyphs of the cluster and the inserted glyphs (ellipsis, hyphen) show none.
+	/// </summary>
+	public ReadOnlySpan<(int Start, int Count)> GlyphSources => new(this.placedSource, 0, this.placedCount);
+
+	/// <summary>Gets the text laid out (after hotkey prefix processing).</summary>
+	public ReadOnlySpan<char> Text => new(this.chars, 0, this.length);
+
 	/// <summary>Gets the underline, strikeout and hotkey rectangles in layout space.</summary>
 	public IReadOnlyList<RectangleF> Decorations => this.decorations;
 
@@ -230,6 +242,13 @@ internal sealed partial class TextLayout
 
 	/// <summary>Returns the per-thread layout object, or a new one when it is in use.</summary>
 	/// <returns>A layout object; give it back with <see cref="Return"/>.</returns>
+	/// <summary>
+	/// Returns whether <paramref name="face"/> has the parts of the canonical decomposition of a character. Its own
+	/// method: the lambda's closure is then made only for the rare character that needs it, not for every run.
+	/// </summary>
+	private static bool CanDecomposeWith(LayoutFace face, int character)
+		=> UnicodeComposition.CanDecompose(character, c => face.GetGlyph(c) != 0);
+
 	public static TextLayout Rent()
 	{
 		TextLayout? layout = cached;
@@ -467,6 +486,9 @@ internal sealed partial class TextLayout
 		this.hasTabs = false;
 		this.trimmed = false;
 		this.bidi = null;
+
+		// Only the GDI measurement of a simple line sets it (Measure): the layout object is reused by the thread.
+		this.simpleLineHeight = 0F;
 
 		LayoutFace face = this.font.Face;
 		float em = this.font.EmSize;
@@ -948,7 +970,7 @@ internal sealed partial class TextLayout
 				// CSS: a letter the font does not have stays in it when the font has the parts of its canonical decomposition
 				// (the shaper splits it, as HarfBuzz does); it is measured and drawn by the shaper.
 				if (glyph == 0 && !mark && this.css is not null && !inEmoji && display >= 0xC0 && kind == CharKind.Glyph
-					&& UnicodeComposition.CanDecompose(display, c => primary.GetGlyph(c) != 0))
+					&& CanDecomposeWith(primary, display))
 				{
 					int part = display;
 					while (primary.GetGlyph(part) == 0 && UnicodeComposition.TryDecompose(part, out int head, out _))
@@ -1719,7 +1741,7 @@ internal sealed partial class TextLayout
 			}
 			else if (kind == CharKind.Glyph && this.glyphs[i] >= 0)
 			{
-				this.AddGlyph(this.faceOf[i], this.glyphs[i], offset + start, baseline);
+				this.AddGlyph(this.faceOf[i], this.glyphs[i], offset + start, baseline, i, i + 1 < this.length && char.IsHighSurrogate(this.chars[i]) && char.IsLowSurrogate(this.chars[i + 1]) ? 2 : 1);
 			}
 		}
 
@@ -1870,9 +1892,11 @@ internal sealed partial class TextLayout
 		return glyph != 0 ? this.AdvanceUnits(face, glyph) * unit : 3 * this.AdvanceUnits(face, face.GetGlyph('.')) * unit;
 	}
 
-	private void AddGlyph(int faceIndex, int glyph, float x, float baseline)
+	private void AddGlyph(int faceIndex, int glyph, float x, float baseline, int sourceStart = 0, int sourceCount = 0)
 	{
 		Grow(ref this.placed, this.placedCount + 1);
+		Grow(ref this.placedSource, this.placedCount + 1);
+		this.placedSource[this.placedCount] = (sourceStart, sourceCount);
 		this.placed[this.placedCount++] = new PlacedGlyph(faceIndex, glyph, x, baseline);
 	}
 

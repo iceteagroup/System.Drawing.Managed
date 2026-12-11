@@ -9,8 +9,15 @@ namespace System.Drawing.Engine.Text.OpenType;
 internal sealed class GsubTable : LayoutTable
 {
 	/// <summary>Initializes a new instance of the <see cref="GsubTable"/> class.</summary>
-	/// <remarks>Parses the table.</remarks>
+	/// <remarks>Parses a copy of the table.</remarks>
 	public GsubTable(ReadOnlySpan<byte> table)
+		: this(FontBytes.Copy(table))
+	{
+	}
+
+	/// <summary>Initializes a new instance of the <see cref="GsubTable"/> class.</summary>
+	/// <remarks>Parses the table, whose bytes are kept (not copied).</remarks>
+	public GsubTable(FontBytes table)
 		: base(table, 7)
 	{
 	}

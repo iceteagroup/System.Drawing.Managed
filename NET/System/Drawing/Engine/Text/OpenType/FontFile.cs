@@ -117,6 +117,20 @@ internal sealed class FontFile
 		return Create(FontData.FromArray(data), container);
 	}
 
+	/// <summary>Loads sfnt or collection data that is already in memory (not copied, not decompressed).</summary>
+	/// <exception cref="InvalidDataException">The data is not a valid font.</exception>
+	/// <exception cref="NotSupportedException">The font flavour is not supported.</exception>
+	public static FontFile Load(FontData data)
+	{
+		Arguments.ThrowIfNull(data);
+		if (data.Length < 12 || data.Length > FontLimits.MaxFontFileSize)
+		{
+			throw new InvalidDataException("Not a font file.");
+		}
+
+		return Create(data, FontContainer.Sfnt);
+	}
+
 	private static FontFile Create(FontData data, FontContainer container)
 	{
 		ReadOnlySpan<byte> bytes = data.Span;

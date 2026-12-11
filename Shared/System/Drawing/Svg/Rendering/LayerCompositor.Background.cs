@@ -74,6 +74,7 @@ internal sealed partial class LayerCompositor
 
 		if (this.backgroundDepth >= MaxBackgroundDepth)
 		{
+			this.context.NoteStackRejection();
 			this.context.Warn(SvgWarningKind.LimitExceeded, "BackgroundImage is nested too deeply; it was treated as transparent.", frames[0].Container);
 			return null;
 		}

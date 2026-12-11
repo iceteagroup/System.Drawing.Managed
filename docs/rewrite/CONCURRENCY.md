@@ -16,6 +16,14 @@ renderer included), the verdict, and what was changed. Stress tests: `tests/Syst
 
 Legend: **OK** safe as is; **Fixed** a real problem fixed here; **Note** safe, with a caveat for users.
 
+> **Superseded (December 2026): SDM keeps no pools of its own.** `LargeArrayPool`, the SVG `BufferPool`, the stroker's
+> shared work buffers, the idle timer and the idle collection were removed. Bitmap memory and temporary buffers come
+> from the runtime's `ArrayPool<T>.Shared` (plain allocation of the large ones was measured too: three times the Gen2
+> collections, about twice the peak memory and 15-30% less throughput, so it was not kept). Only the glyph mask
+> and outline caches remain (bounded, 32 MB each); they drop glyphs unused for 60 s when they next store something
+> (`IdleTrimmer.Touch`), on the calling thread, with no timer. Sections 1, 2, 3-4, 36 and 37 below describe the
+> removed pools and are kept as history.
+
 ## Summary table
 
 | # | State | Where | Thread safety | Memory bound | Data-leak risk | Verdict |
@@ -76,8 +84,9 @@ memory back when the process went idle.
 Now the arrays go to `Engine/Memory/LargeArrayPool<byte>` (`RentExact` / `ReturnExact`):
 
 - process-wide budget of pooled bytes for all element types together (`LargeArrayPool.MaxPooledBytes`, by default
-  1/32 of the memory available to the GC, 64-256 MB (64 MB until round 3, see #37), `AppContext` data
-  `System.Drawing.Managed.MaxPooledBytes` to change it, 0 to disable large pooling);
+  16 MB with the workstation GC and, with the server GC, 1/32 of the memory available to the GC, 64-256 MB (64 MB
+  until round 3, see #37), `AppContext` data `System.Drawing.Managed.MaxPooledBytes` to change it, 0 to disable
+  large pooling);
   at most 32 arrays per element type; the oldest arrays are dropped first;
 - dropped by the idle timer once not reused for 10 s (see "Idle release" below), without any collection;
 - also trimmed by a Gen2 GC callback: arrays not reused for two Gen2 collections and for at least 10 s
@@ -110,7 +119,8 @@ allocated about 85 MB per call. Measured on 58e6c5a with `GC.GetAllocatedBytesFo
 `Image.Dispose` did give the raster back (`PixelBuffer.Release`); LockBits in the native format does not copy. Three
 changes:
 
-- **Budget scaled with the machine.** `LargeArrayPool.MaxPooledBytes` defaults to 1/32 of
+- **Budget scaled with the machine** (server GC; see "Desktop budget" below for the workstation GC).
+  `LargeArrayPool.MaxPooledBytes` defaults to 1/32 of
   `GCMemoryInfo.TotalAvailableMemoryBytes` (physical memory, or the container or `GCHeapHardLimit` limit), at least
   64 MB and at most 256 MB: 64 MB up to 2 GB, 128 MB at 4 GB, 256 MB from 8 GB (the GitHub Windows runners and this
   VM have 16 GB). The `AppContext` value `System.Drawing.Managed.MaxPooledBytes` still overrides it. The per-array
@@ -192,6 +202,22 @@ Server GC (`DOTNET_gcServer=1`, the ASP.NET Core default; 4 heaps on this VM), s
 base → now: LoadResizeSave × 1/4/16 128 → 117, 395 → 291, 968 → **812**; JpegDecode 129 → 114, 491 → 321,
 2567 → **1216**.
 
+**Desktop budget.** With the workstation GC (desktop applications, games, tools) the default budget is 16 MB, not
+the scaled 64-256 MB: what the pool holds is memory the process does not give back while it draws, and a window's
+drawing reuses buffers of a few megabytes. Measured with a WPF NT dashboard (1600 x 1000 window, same run): 419 MB
+resident with the scaled budget, 351 MB with 16 MB. The server GC keeps the scaled budget, and every figure in this
+section was measured with it.
+
+**One array beside the budget.** A raster larger than the whole budget (a decoded 12-megapixel photo is 48 MB, a 4K
+canvas 33 MB) can never be pooled within it, so the pools keep one such array for the process beside the budget: the
+one returned last, at most 256 MB (`System.Drawing.Managed.MaxOversizedPooledBytes`; 0 keeps none), dropped by the
+same idle rules. Measured with a 4000 x 3000 PNG decoded and scaled down 12 times in a row (workstation GC, 16 MB
+budget): without that array every decode allocated its 48 MB anew, the process peaked at 361 MB, ran 10 Gen2
+collections and stayed at 225 MB afterwards, because the pool had nothing to drop when it went idle and so nothing
+gave the memory back; with it the peak is 151 MB, 3 Gen2 collections, and 56 MB about 13 s after the last decode. A
+workstation-GC process that works on several large rasters at once (a batch converter with parallel decodes) should
+still set `System.Drawing.Managed.MaxPooledBytes` to what the tables above were measured with (64 MB or more).
+
 **Collection after the idle release** (`System.Drawing.Managed.CollectAfterIdleRelease`, on by default;
 threshold `System.Drawing.Managed.CollectAfterIdleReleaseBytes`, 32 MB). The idle timer drops the pooled arrays
 10-15 s after their last use, but an idle process runs no collection, so the memory stays committed: SDM kept its
@@ -216,6 +242,21 @@ burst. It is a process-wide blocking collection, run only after SDM's pools went
 threshold; a host whose other work keeps a large heap, or that never wants a collection it did not start, turns it
 off in the runtimeconfig (`"System.Drawing.Managed.CollectAfterIdleRelease": false`). At most one collection runs per idle period: the
 count of dropped bytes starts again from zero and only grows when pooled arrays are dropped again.
+
+**Quiet desktop process** (`IdleTrimmer.ReleaseIfQuiet`). A window that was drawn and then left alone keeps two
+memory the idle release above never touches: the C library keeps the memory the JIT compiler and the type
+loader freed (glibc returns only the top of its main heap by itself). The idle timer therefore watches for a whole
+period in which no pool or cache stored anything (large buffers, new glyphs; a blinking caret stores nothing):
+
+- at the first such sweep (5-10 s after the last drawing) it calls `malloc_trim(0)` (Linux with glibc; 2 ms);
+- 6 sweeps into the quiet time (30-35 s), or when the timer stops, it trims the native heap again (the runtime
+  compiles the methods of the last burst at the optimizing tier for some seconds more).
+
+It runs no garbage collection.
+
+Nothing more happens until something is stored again. Measured with the WinForms NT AllControls window (17 pages,
+1196 x 799, headless, .NET 10, 30 repaint passes, then 45 s idle), resident MB: 192 before, 172 with the two trims.
+`System.Drawing.Managed.TrimNativeHeapWhenIdle` = false turns the trims off. musl has no `malloc_trim`.
 
 **SVG rendering memory**: see "### 42. SVG renderer memory" below (the 54 MB per render and the 57 MB kept alive per
 concurrent render measured here were the renderer's per-element objects and its full-size float buffers).

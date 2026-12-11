@@ -74,6 +74,9 @@ internal sealed partial class EmfPlusPlayback : IDisposable
 	/// <summary>Gets the reason playback stopped, or <c>null</c>.</summary>
 	public string? StopReason { get; private set; }
 
+	/// <summary>Gets the diagnostics of the playback, whose record budget metafiles nested in it share.</summary>
+	internal EmfPlaybackReport Report => this.report;
+
 	/// <summary>Gets the nesting depth of the metafile.</summary>
 	internal int NestingDepth => this.emf.NestingDepth;
 
@@ -105,7 +108,7 @@ internal sealed partial class EmfPlusPlayback : IDisposable
 		int position = 0;
 		while (!this.Stopped && position <= data.Length - 12)
 		{
-			if (this.report.PlusRecordCount >= EmfLimits.MaxPlusRecords)
+			if (this.report.PlusRecordBudgetExhausted)
 			{
 				this.Stop("Too many EMF+ records.");
 				return;
@@ -141,13 +144,13 @@ internal sealed partial class EmfPlusPlayback : IDisposable
 			return;
 		}
 
-		if (this.report.PlusRecordCount >= EmfLimits.MaxPlusRecords)
+		if (this.report.PlusRecordBudgetExhausted)
 		{
 			this.Stop("Too many EMF+ records.");
 			return;
 		}
 
-		this.report.PlusRecordCount++;
+		this.report.CountPlusRecord();
 		EmfPlusRecordKind kind = (EmfPlusRecordKind)type;
 
 		// Any EMF+ record ends the EMF records played after EmfPlusGetDC.

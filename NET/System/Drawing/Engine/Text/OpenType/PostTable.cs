@@ -16,10 +16,10 @@ internal sealed class PostTable
 	/// </summary>
 	internal static readonly string[] StandardNames = BuildStandardNames();
 
-	private readonly byte[] data;
+	private readonly FontBytes data;
 	private string?[]? names;
 
-	private PostTable(byte[] data)
+	private PostTable(FontBytes data)
 	{
 		this.data = data;
 	}
@@ -39,7 +39,7 @@ internal sealed class PostTable
 	/// <summary>Gets a value indicating whether the font is monospaced.</summary>
 	public bool IsFixedPitch { get; private init; }
 
-	/// <summary>Parses the table.</summary>
+	/// <summary>Parses a copy of the table.</summary>
 	public static PostTable Parse(ReadOnlySpan<byte> data)
 	{
 		if (data.Length < 32)
@@ -47,7 +47,19 @@ internal sealed class PostTable
 			throw BigEndian.Invalid("The post table is too short.");
 		}
 
-		return new PostTable(data.ToArray())
+		return Parse(FontBytes.Copy(data));
+	}
+
+	/// <summary>Parses the table, whose bytes are kept (not copied).</summary>
+	public static PostTable Parse(FontBytes table)
+	{
+		ReadOnlySpan<byte> data = table;
+		if (data.Length < 32)
+		{
+			throw BigEndian.Invalid("The post table is too short.");
+		}
+
+		return new PostTable(table)
 		{
 			Version = BigEndian.U32(data, 0),
 			ItalicAngle = BigEndian.Fixed(data, 4),

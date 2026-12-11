@@ -36,6 +36,9 @@ internal static class InstalledFonts
 
 	private static readonly Lazy<FontCollectionIndex> LazyIndex = new(Build, LazyThreadSafetyMode.ExecutionAndPublication);
 
+	// The resource streams of the embedded faces read in place (AddEmbedded), kept so that their memory stays valid.
+	private static readonly List<UnmanagedMemoryStream> EmbeddedImages = new();
+
 	// Weakly keyed by the face: the faces of a private font collection (and their layout faces) are collected with it.
 	private static readonly ConditionalWeakTable<OpenTypeFace, LayoutFace?[]> LayoutFaces = new();
 
@@ -104,19 +107,37 @@ internal static class InstalledFonts
 		return index;
 	}
 
-	private static void AddEmbedded(FontCollectionIndex index, string resource)
+	private static unsafe void AddEmbedded(FontCollectionIndex index, string resource)
 	{
-		using Stream? stream = typeof(InstalledFonts).Assembly.GetManifestResourceStream(resource);
+		Stream? stream = typeof(InstalledFonts).Assembly.GetManifestResourceStream(resource);
 		if (stream is null)
 		{
 			return;
 		}
 
-		using MemoryStream ms = new();
-		stream.CopyTo(ms);
 		try
 		{
-			index.Add(FontInfoReader.ReadMemory(ms.GetBuffer().AsSpan(0, (int)ms.Length)));
+			// The resource is part of the loaded assembly image: the font is read where it is, as an installed font is
+			// read from its mapped file. Copied into arrays, the four faces were 1.6 MB of every process on a system
+			// without Arial, whether it ever drew with them or not. The stream is kept (never disposed), so the image
+			// it reads from stays loaded.
+			if (stream is UnmanagedMemoryStream { CanRead: true, Position: 0, Length: > 0 and <= int.MaxValue } image)
+			{
+				index.Add(FontInfoReader.ReadData(FontData.FromPointer(image.PositionPointer, (int)image.Length)));
+				lock (EmbeddedImages)
+				{
+					EmbeddedImages.Add(image);
+				}
+
+				return;
+			}
+
+			using (stream)
+			{
+				using MemoryStream ms = new();
+				stream.CopyTo(ms);
+				index.Add(FontInfoReader.ReadMemory(ms.GetBuffer().AsSpan(0, (int)ms.Length)));
+			}
 		}
 		catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
 		{

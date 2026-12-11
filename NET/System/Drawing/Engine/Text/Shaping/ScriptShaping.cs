@@ -73,7 +73,11 @@ internal static class ScriptShaping
 	private static ShaperKind[] BuildKinds()
 	{
 		int count = 0;
+#if NET
+		foreach (UnicodeScript s in Enum.GetValues<UnicodeScript>())
+#else
 		foreach (UnicodeScript s in (UnicodeScript[])Enum.GetValues(typeof(UnicodeScript)))
+#endif
 		{
 			count = Math.Max(count, (int)s + 1);
 		}

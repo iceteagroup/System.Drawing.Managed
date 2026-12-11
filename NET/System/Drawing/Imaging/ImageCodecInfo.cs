@@ -29,6 +29,9 @@ namespace System.Drawing.Imaging
 		/// <summary>The class identifier SDM uses for its WebP codec (not a GDI+ codec, never listed).</summary>
 		internal static readonly Guid WebpClsid = new("557cf4f0-1a04-11d3-9a73-0000f81ef32e");
 
+		/// <summary>The class identifier SDM uses for its PDF encoder (not a GDI+ codec, never listed).</summary>
+		internal static readonly Guid PdfClsid = new("557cf4f1-1a04-11d3-9a73-0000f81ef32e");
+
 		private const ImageCodecFlags EncoderFlags = ImageCodecFlags.Encoder | ImageCodecFlags.Decoder | ImageCodecFlags.SupportBitmap | ImageCodecFlags.Builtin;
 
 		private ImageCodecInfo()
@@ -126,7 +129,22 @@ namespace System.Drawing.Imaging
 			Array.FindAll(GetImageDecoders(), c => (c.Flags & ImageCodecFlags.Encoder) != 0);
 
 		/// <summary>
-		/// Returns the encoder of a format, including the unlisted WebP encoder, or <see langword="null"/>.
+		/// Returns the encoder of an image format, including the encoders System.Drawing.Managed adds to those of GDI+
+		/// (WebP and PDF), which <see cref="GetImageEncoders"/> does not list.
+		/// </summary>
+		/// <param name="format">The image format.</param>
+		/// <returns>The encoder, or <see langword="null"/> when the format has none.</returns>
+		/// <remarks>An extension of System.Drawing.Managed, for example for a multi-page PDF file:
+		/// <c>image.Save(stream, ImageCodecInfo.GetEncoder(ImageFormat.Pdf), parameters)</c> with
+		/// <see cref="EncoderValue.MultiFrame"/>, then <see cref="Image.SaveAdd(Image, EncoderParameters)"/>.</remarks>
+		public static ImageCodecInfo? GetEncoder(ImageFormat format)
+		{
+			Arguments.ThrowIfNull(format);
+			return FindEncoder(format.Guid);
+		}
+
+		/// <summary>
+		/// Returns the encoder of a format, including the unlisted WebP and PDF encoders, or <see langword="null"/>.
 		/// </summary>
 		/// <param name="format">The format GUID.</param>
 		/// <returns>The encoder, or <see langword="null"/> when the format has none.</returns>
@@ -135,6 +153,11 @@ namespace System.Drawing.Imaging
 			if (format == ImageFormat.Webp.Guid)
 			{
 				return Create(WebpClsid, ImageFormat.Webp, "WEBP", "*.WEBP", "image/webp", EncoderFlags, [[0x52, 0x49, 0x46, 0x46]]);
+			}
+
+			if (format == ImageFormat.Pdf.Guid)
+			{
+				return Create(PdfClsid, ImageFormat.Pdf, "PDF", "*.PDF", "application/pdf", ImageCodecFlags.Encoder | ImageCodecFlags.SupportBitmap | ImageCodecFlags.SupportVector | ImageCodecFlags.Builtin, [[0x25, 0x50, 0x44, 0x46, 0x2D]]);
 			}
 
 			return Array.Find(GetImageEncoders(), c => c.FormatID == format);

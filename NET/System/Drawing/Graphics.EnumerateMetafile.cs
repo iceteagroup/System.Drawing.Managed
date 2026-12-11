@@ -690,12 +690,12 @@ public sealed partial class Graphics
 						if (buffer is not null)
 						{
 							Array.Clear(buffer, 0, used);
-							LargeArrayPool<byte>.Return(buffer);
+							ArrayBuffers<byte>.Return(buffer);
 							buffer = null;
 						}
 
 						used = 0;
-						buffer = LargeArrayPool<byte>.Rent(recordData.Length);
+						buffer = ArrayBuffers<byte>.Rent(recordData.Length);
 					}
 
 					recordData.CopyTo(buffer);
@@ -719,7 +719,7 @@ public sealed partial class Graphics
 			if (buffer is not null)
 			{
 				Array.Clear(buffer, 0, used);
-				LargeArrayPool<byte>.Return(buffer);
+				ArrayBuffers<byte>.Return(buffer);
 			}
 		}
 	}

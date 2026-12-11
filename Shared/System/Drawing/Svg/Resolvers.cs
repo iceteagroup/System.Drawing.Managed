@@ -337,8 +337,15 @@ public static class SvgResolvers
 							return null;
 						}
 
-						uri = location.IsAbsoluteUri ? location : new Uri(uri!, location);
+						Uri previous = uri!;
+						uri = location.IsAbsoluteUri ? location : new Uri(previous, location);
 						if (!this.IsAllowed(uri))
+						{
+							return null;
+						}
+
+						// Never downgrade: an https resource must not be re-fetched over clear text.
+						if (previous.Scheme == Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttps)
 						{
 							return null;
 						}

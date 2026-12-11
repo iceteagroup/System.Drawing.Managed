@@ -217,10 +217,14 @@ public class TextTests
 	[Fact]
 	public void MissingDingbatFont_DrawsNothingAndContinues()
 	{
+		// A dingbat face (the player knows Wingdings, Webdings, Marlett, Zapf Dingbats and MT Extra) that is not installed:
+		// Wingdings on Linux; Windows has all of its own dingbat faces, but no Zapf Dingbats.
+		string face = OperatingSystem.IsWindows() ? "Zapf Dingbats" : "Wingdings";
+		Assert.DoesNotContain(FontFamily.Families, f => string.Equals(f.Name, face, StringComparison.OrdinalIgnoreCase));
 		using Bitmap b = Draw(
 			w =>
 			{
-				w.Select(w.CreateFont(-40, "Wingdings", charset: 2));
+				w.Select(w.CreateFont(-40, face, charset: 2));
 				w.TextOut(10, 10, "JJJ");
 				w.Select(w.CreateBrush(0, Rgb(255, 0, 0)));
 				w.Rectangle(100, 100, 150, 150);

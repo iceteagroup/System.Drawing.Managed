@@ -34,6 +34,9 @@ internal abstract class FontData
 	/// <summary>Gets the bytes as memory (for parsers that keep them).</summary>
 	public abstract ReadOnlyMemory<byte> Memory { get; }
 
+	/// <summary>Gets the bytes for the parsers of tables that keep them (not copied, see <see cref="FontBytes"/>).</summary>
+	public abstract FontBytes Bytes { get; }
+
 	/// <summary>Gets a value indicating whether the bytes are a memory mapping of the file.</summary>
 	public virtual bool IsMapped => false;
 
@@ -41,6 +44,15 @@ internal abstract class FontData
 	/// <param name="data">The bytes.</param>
 	/// <returns>The font data.</returns>
 	public static FontData FromArray(byte[] data) => new ArrayData(data);
+
+	/// <summary>
+	/// Wraps memory that stays valid and unchanged for the life of the process (not copied): a font embedded in this
+	/// assembly, whose resource is part of the loaded image.
+	/// </summary>
+	/// <param name="pointer">The first byte.</param>
+	/// <param name="length">The number of bytes.</param>
+	/// <returns>The font data.</returns>
+	public static unsafe FontData FromPointer(byte* pointer, int length) => new PointerData(pointer, length);
 
 	/// <summary>
 	/// Maps a font file read-only, or returns null when it cannot be mapped (an empty file, a file system without
@@ -79,6 +91,32 @@ internal abstract class FontData
 		public override ReadOnlySpan<byte> Span => data;
 
 		public override ReadOnlyMemory<byte> Memory => data;
+
+		public override FontBytes Bytes => new(data);
+	}
+
+	/// <summary>Bytes behind a pointer that is never released (see <see cref="FromPointer"/>).</summary>
+	private sealed unsafe class PointerData : FontData
+	{
+		private readonly byte* pointer;
+		private readonly int length;
+		private readonly PointerMemory memory;
+
+		public PointerData(byte* pointer, int length)
+		{
+			Arguments.ThrowIfNegative(length);
+			this.pointer = pointer;
+			this.length = length;
+			this.memory = new PointerMemory(pointer, length);
+		}
+
+		public override int Length => this.length;
+
+		public override ReadOnlySpan<byte> Span => new(this.pointer, this.length);
+
+		public override ReadOnlyMemory<byte> Memory => this.memory.Memory;
+
+		public override FontBytes Bytes => new(this.pointer, this.length);
 	}
 
 	private sealed unsafe class MappedData : FontData
@@ -130,6 +168,8 @@ internal abstract class FontData
 		public override ReadOnlySpan<byte> Span => new(this.pointer, this.length);
 
 		public override ReadOnlyMemory<byte> Memory => this.memory.Memory;
+
+		public override FontBytes Bytes => new(this.pointer, this.length);
 
 		public override bool IsMapped => true;
 	}

@@ -168,7 +168,7 @@ internal sealed partial class EmfPlayback
 
 		if (type == EmfRecordType.ArcTo)
 		{
-			PointF first = arc.PathPoints[0];
+			PointF first = arc.PointsView[0];
 			shape.AddLine(this.dc.Position.X, this.dc.Position.Y, first.X, first.Y);
 		}
 

@@ -6,6 +6,7 @@
 
 using System.Collections;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Drawing.Imaging;
 using System.Drawing.Resources;
 using System.Drawing.Svg;
@@ -109,6 +110,7 @@ namespace System.Drawing
 		/// <param name="value">The object to retrieve properties for.</param>
 		/// <param name="attributes">An array of <see cref="Attribute"/> objects to filter the properties.</param>
 		/// <returns>A <see cref="PropertyDescriptorCollection"/> containing the properties of the <see cref="Image"/> type.</returns>
+		[RequiresUnreferencedCode("The Type of value cannot be statically discovered.")]
 		public override PropertyDescriptorCollection GetProperties(ITypeDescriptorContext? context, object? value, Attribute[]? attributes)
 		{
 			PropertyDescriptorCollection properties = TypeDescriptor.GetProperties(typeof(Image), attributes);

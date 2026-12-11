@@ -340,6 +340,7 @@ internal sealed partial class TextLayout
 		int end = first + this.clusterCount[head];
 		int faceIndex = this.faceOf[head];
 		bool fit = this.placing && !this.vertical && (this.SnapsAdvances || this.IsIndicFitted(head));
+		int sourceCount = this.clusterEnd[head] - head;
 		for (int k = first; k < end; k++)
 		{
 			ClusterGlyph cg = this.clusterGlyphs[k];
@@ -351,7 +352,8 @@ internal sealed partial class TextLayout
 			// Grid fitting: the glyph's pen moves to the grid-fitted pen position (the fitted advances of the glyphs
 			// before it), its GPOS offset from the pen stays as shaped.
 			float pen = fit ? this.FittedPen(faceIndex, first, end, cg.PenX) : cg.PenX * this.tracking;
-			this.AddGlyph(faceIndex, cg.Glyph, x + pen + (cg.X - cg.PenX), baseline - cg.Y);
+			this.AddGlyph(faceIndex, cg.Glyph, x + pen + (cg.X - cg.PenX), baseline - cg.Y, head, sourceCount);
+			sourceCount = 0;
 		}
 	}
 

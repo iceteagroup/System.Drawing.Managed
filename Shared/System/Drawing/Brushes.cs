@@ -10,705 +10,711 @@ public static class Brushes
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Transparent => new SolidBrush(Color.Transparent, true);
+	public static Brush Transparent => Get(KnownColor.Transparent);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush AliceBlue => new SolidBrush(Color.AliceBlue, true);
+	public static Brush AliceBlue => Get(KnownColor.AliceBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush AntiqueWhite => new SolidBrush(Color.AntiqueWhite, true);
+	public static Brush AntiqueWhite => Get(KnownColor.AntiqueWhite);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Aqua => new SolidBrush(Color.Aqua, true);
+	public static Brush Aqua => Get(KnownColor.Aqua);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Aquamarine => new SolidBrush(Color.Aquamarine, true);
+	public static Brush Aquamarine => Get(KnownColor.Aquamarine);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Azure => new SolidBrush(Color.Azure, true);
+	public static Brush Azure => Get(KnownColor.Azure);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Beige => new SolidBrush(Color.Beige, true);
+	public static Brush Beige => Get(KnownColor.Beige);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Bisque => new SolidBrush(Color.Bisque, true);
+	public static Brush Bisque => Get(KnownColor.Bisque);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Black => new SolidBrush(Color.Black, true);
+	public static Brush Black => Get(KnownColor.Black);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush BlanchedAlmond => new SolidBrush(Color.BlanchedAlmond, true);
+	public static Brush BlanchedAlmond => Get(KnownColor.BlanchedAlmond);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Blue => new SolidBrush(Color.Blue, true);
+	public static Brush Blue => Get(KnownColor.Blue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush BlueViolet => new SolidBrush(Color.BlueViolet, true);
+	public static Brush BlueViolet => Get(KnownColor.BlueViolet);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Brown => new SolidBrush(Color.Brown, true);
+	public static Brush Brown => Get(KnownColor.Brown);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush BurlyWood => new SolidBrush(Color.BurlyWood, true);
+	public static Brush BurlyWood => Get(KnownColor.BurlyWood);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush CadetBlue => new SolidBrush(Color.CadetBlue, true);
+	public static Brush CadetBlue => Get(KnownColor.CadetBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Chartreuse => new SolidBrush(Color.Chartreuse, true);
+	public static Brush Chartreuse => Get(KnownColor.Chartreuse);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Chocolate => new SolidBrush(Color.Chocolate, true);
+	public static Brush Chocolate => Get(KnownColor.Chocolate);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Coral => new SolidBrush(Color.Coral, true);
+	public static Brush Coral => Get(KnownColor.Coral);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush CornflowerBlue => new SolidBrush(Color.CornflowerBlue, true);
+	public static Brush CornflowerBlue => Get(KnownColor.CornflowerBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Cornsilk => new SolidBrush(Color.Cornsilk, true);
+	public static Brush Cornsilk => Get(KnownColor.Cornsilk);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Crimson => new SolidBrush(Color.Crimson, true);
+	public static Brush Crimson => Get(KnownColor.Crimson);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Cyan => new SolidBrush(Color.Cyan, true);
+	public static Brush Cyan => Get(KnownColor.Cyan);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkBlue => new SolidBrush(Color.DarkBlue, true);
+	public static Brush DarkBlue => Get(KnownColor.DarkBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkCyan => new SolidBrush(Color.DarkCyan, true);
+	public static Brush DarkCyan => Get(KnownColor.DarkCyan);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkGoldenrod => new SolidBrush(Color.DarkGoldenrod, true);
+	public static Brush DarkGoldenrod => Get(KnownColor.DarkGoldenrod);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkGray => new SolidBrush(Color.DarkGray, true);
+	public static Brush DarkGray => Get(KnownColor.DarkGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkGreen => new SolidBrush(Color.DarkGreen, true);
+	public static Brush DarkGreen => Get(KnownColor.DarkGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkKhaki => new SolidBrush(Color.DarkKhaki, true);
+	public static Brush DarkKhaki => Get(KnownColor.DarkKhaki);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkMagenta => new SolidBrush(Color.DarkMagenta, true);
+	public static Brush DarkMagenta => Get(KnownColor.DarkMagenta);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkOliveGreen => new SolidBrush(Color.DarkOliveGreen, true);
+	public static Brush DarkOliveGreen => Get(KnownColor.DarkOliveGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkOrange => new SolidBrush(Color.DarkOrange, true);
+	public static Brush DarkOrange => Get(KnownColor.DarkOrange);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkOrchid => new SolidBrush(Color.DarkOrchid, true);
+	public static Brush DarkOrchid => Get(KnownColor.DarkOrchid);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkRed => new SolidBrush(Color.DarkRed, true);
+	public static Brush DarkRed => Get(KnownColor.DarkRed);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkSalmon => new SolidBrush(Color.DarkSalmon, true);
+	public static Brush DarkSalmon => Get(KnownColor.DarkSalmon);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkSeaGreen => new SolidBrush(Color.DarkSeaGreen, true);
+	public static Brush DarkSeaGreen => Get(KnownColor.DarkSeaGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkSlateBlue => new SolidBrush(Color.DarkSlateBlue, true);
+	public static Brush DarkSlateBlue => Get(KnownColor.DarkSlateBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkSlateGray => new SolidBrush(Color.DarkSlateGray, true);
+	public static Brush DarkSlateGray => Get(KnownColor.DarkSlateGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkTurquoise => new SolidBrush(Color.DarkTurquoise, true);
+	public static Brush DarkTurquoise => Get(KnownColor.DarkTurquoise);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DarkViolet => new SolidBrush(Color.DarkViolet, true);
+	public static Brush DarkViolet => Get(KnownColor.DarkViolet);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DeepPink => new SolidBrush(Color.DeepPink, true);
+	public static Brush DeepPink => Get(KnownColor.DeepPink);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DeepSkyBlue => new SolidBrush(Color.DeepSkyBlue, true);
+	public static Brush DeepSkyBlue => Get(KnownColor.DeepSkyBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DimGray => new SolidBrush(Color.DimGray, true);
+	public static Brush DimGray => Get(KnownColor.DimGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush DodgerBlue => new SolidBrush(Color.DodgerBlue, true);
+	public static Brush DodgerBlue => Get(KnownColor.DodgerBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Firebrick => new SolidBrush(Color.Firebrick, true);
+	public static Brush Firebrick => Get(KnownColor.Firebrick);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush FloralWhite => new SolidBrush(Color.FloralWhite, true);
+	public static Brush FloralWhite => Get(KnownColor.FloralWhite);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush ForestGreen => new SolidBrush(Color.ForestGreen, true);
+	public static Brush ForestGreen => Get(KnownColor.ForestGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Fuchsia => new SolidBrush(Color.Fuchsia, true);
+	public static Brush Fuchsia => Get(KnownColor.Fuchsia);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Gainsboro => new SolidBrush(Color.Gainsboro, true);
+	public static Brush Gainsboro => Get(KnownColor.Gainsboro);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush GhostWhite => new SolidBrush(Color.GhostWhite, true);
+	public static Brush GhostWhite => Get(KnownColor.GhostWhite);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Gold => new SolidBrush(Color.Gold, true);
+	public static Brush Gold => Get(KnownColor.Gold);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Goldenrod => new SolidBrush(Color.Goldenrod, true);
+	public static Brush Goldenrod => Get(KnownColor.Goldenrod);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Gray => new SolidBrush(Color.Gray, true);
+	public static Brush Gray => Get(KnownColor.Gray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Green => new SolidBrush(Color.Green, true);
+	public static Brush Green => Get(KnownColor.Green);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush GreenYellow => new SolidBrush(Color.GreenYellow, true);
+	public static Brush GreenYellow => Get(KnownColor.GreenYellow);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Honeydew => new SolidBrush(Color.Honeydew, true);
+	public static Brush Honeydew => Get(KnownColor.Honeydew);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush HotPink => new SolidBrush(Color.HotPink, true);
+	public static Brush HotPink => Get(KnownColor.HotPink);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush IndianRed => new SolidBrush(Color.IndianRed, true);
+	public static Brush IndianRed => Get(KnownColor.IndianRed);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Indigo => new SolidBrush(Color.Indigo, true);
+	public static Brush Indigo => Get(KnownColor.Indigo);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Ivory => new SolidBrush(Color.Ivory, true);
+	public static Brush Ivory => Get(KnownColor.Ivory);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Khaki => new SolidBrush(Color.Khaki, true);
+	public static Brush Khaki => Get(KnownColor.Khaki);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Lavender => new SolidBrush(Color.Lavender, true);
+	public static Brush Lavender => Get(KnownColor.Lavender);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LavenderBlush => new SolidBrush(Color.LavenderBlush, true);
+	public static Brush LavenderBlush => Get(KnownColor.LavenderBlush);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LawnGreen => new SolidBrush(Color.LawnGreen, true);
+	public static Brush LawnGreen => Get(KnownColor.LawnGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LemonChiffon => new SolidBrush(Color.LemonChiffon, true);
+	public static Brush LemonChiffon => Get(KnownColor.LemonChiffon);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightBlue => new SolidBrush(Color.LightBlue, true);
+	public static Brush LightBlue => Get(KnownColor.LightBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightCoral => new SolidBrush(Color.LightCoral, true);
+	public static Brush LightCoral => Get(KnownColor.LightCoral);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightCyan => new SolidBrush(Color.LightCyan, true);
+	public static Brush LightCyan => Get(KnownColor.LightCyan);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightGoldenrodYellow => new SolidBrush(Color.LightGoldenrodYellow, true);
+	public static Brush LightGoldenrodYellow => Get(KnownColor.LightGoldenrodYellow);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightGreen => new SolidBrush(Color.LightGreen, true);
+	public static Brush LightGreen => Get(KnownColor.LightGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightGray => new SolidBrush(Color.LightGray, true);
+	public static Brush LightGray => Get(KnownColor.LightGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightPink => new SolidBrush(Color.LightPink, true);
+	public static Brush LightPink => Get(KnownColor.LightPink);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightSalmon => new SolidBrush(Color.LightSalmon, true);
+	public static Brush LightSalmon => Get(KnownColor.LightSalmon);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightSeaGreen => new SolidBrush(Color.LightSeaGreen, true);
+	public static Brush LightSeaGreen => Get(KnownColor.LightSeaGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightSkyBlue => new SolidBrush(Color.LightSkyBlue, true);
+	public static Brush LightSkyBlue => Get(KnownColor.LightSkyBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightSlateGray => new SolidBrush(Color.LightSlateGray, true);
+	public static Brush LightSlateGray => Get(KnownColor.LightSlateGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightSteelBlue => new SolidBrush(Color.LightSteelBlue, true);
+	public static Brush LightSteelBlue => Get(KnownColor.LightSteelBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LightYellow => new SolidBrush(Color.LightYellow, true);
+	public static Brush LightYellow => Get(KnownColor.LightYellow);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Lime => new SolidBrush(Color.Lime, true);
+	public static Brush Lime => Get(KnownColor.Lime);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush LimeGreen => new SolidBrush(Color.LimeGreen, true);
+	public static Brush LimeGreen => Get(KnownColor.LimeGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Linen => new SolidBrush(Color.Linen, true);
+	public static Brush Linen => Get(KnownColor.Linen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Magenta => new SolidBrush(Color.Magenta, true);
+	public static Brush Magenta => Get(KnownColor.Magenta);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Maroon => new SolidBrush(Color.Maroon, true);
+	public static Brush Maroon => Get(KnownColor.Maroon);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MediumAquamarine => new SolidBrush(Color.MediumAquamarine, true);
+	public static Brush MediumAquamarine => Get(KnownColor.MediumAquamarine);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MediumBlue => new SolidBrush(Color.MediumBlue, true);
+	public static Brush MediumBlue => Get(KnownColor.MediumBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MediumOrchid => new SolidBrush(Color.MediumOrchid, true);
+	public static Brush MediumOrchid => Get(KnownColor.MediumOrchid);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MediumPurple => new SolidBrush(Color.MediumPurple, true);
+	public static Brush MediumPurple => Get(KnownColor.MediumPurple);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MediumSeaGreen => new SolidBrush(Color.MediumSeaGreen, true);
+	public static Brush MediumSeaGreen => Get(KnownColor.MediumSeaGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MediumSlateBlue => new SolidBrush(Color.MediumSlateBlue, true);
+	public static Brush MediumSlateBlue => Get(KnownColor.MediumSlateBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MediumSpringGreen => new SolidBrush(Color.MediumSpringGreen, true);
+	public static Brush MediumSpringGreen => Get(KnownColor.MediumSpringGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MediumTurquoise => new SolidBrush(Color.MediumTurquoise, true);
+	public static Brush MediumTurquoise => Get(KnownColor.MediumTurquoise);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MediumVioletRed => new SolidBrush(Color.MediumVioletRed, true);
+	public static Brush MediumVioletRed => Get(KnownColor.MediumVioletRed);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MidnightBlue => new SolidBrush(Color.MidnightBlue, true);
+	public static Brush MidnightBlue => Get(KnownColor.MidnightBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MintCream => new SolidBrush(Color.MintCream, true);
+	public static Brush MintCream => Get(KnownColor.MintCream);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush MistyRose => new SolidBrush(Color.MistyRose, true);
+	public static Brush MistyRose => Get(KnownColor.MistyRose);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Moccasin => new SolidBrush(Color.Moccasin, true);
+	public static Brush Moccasin => Get(KnownColor.Moccasin);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush NavajoWhite => new SolidBrush(Color.NavajoWhite, true);
+	public static Brush NavajoWhite => Get(KnownColor.NavajoWhite);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Navy => new SolidBrush(Color.Navy, true);
+	public static Brush Navy => Get(KnownColor.Navy);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush OldLace => new SolidBrush(Color.OldLace, true);
+	public static Brush OldLace => Get(KnownColor.OldLace);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Olive => new SolidBrush(Color.Olive, true);
+	public static Brush Olive => Get(KnownColor.Olive);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush OliveDrab => new SolidBrush(Color.OliveDrab, true);
+	public static Brush OliveDrab => Get(KnownColor.OliveDrab);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Orange => new SolidBrush(Color.Orange, true);
+	public static Brush Orange => Get(KnownColor.Orange);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush OrangeRed => new SolidBrush(Color.OrangeRed, true);
+	public static Brush OrangeRed => Get(KnownColor.OrangeRed);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Orchid => new SolidBrush(Color.Orchid, true);
+	public static Brush Orchid => Get(KnownColor.Orchid);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush PaleGoldenrod => new SolidBrush(Color.PaleGoldenrod, true);
+	public static Brush PaleGoldenrod => Get(KnownColor.PaleGoldenrod);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush PaleGreen => new SolidBrush(Color.PaleGreen, true);
+	public static Brush PaleGreen => Get(KnownColor.PaleGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush PaleTurquoise => new SolidBrush(Color.PaleTurquoise, true);
+	public static Brush PaleTurquoise => Get(KnownColor.PaleTurquoise);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush PaleVioletRed => new SolidBrush(Color.PaleVioletRed, true);
+	public static Brush PaleVioletRed => Get(KnownColor.PaleVioletRed);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush PapayaWhip => new SolidBrush(Color.PapayaWhip, true);
+	public static Brush PapayaWhip => Get(KnownColor.PapayaWhip);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush PeachPuff => new SolidBrush(Color.PeachPuff, true);
+	public static Brush PeachPuff => Get(KnownColor.PeachPuff);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Peru => new SolidBrush(Color.Peru, true);
+	public static Brush Peru => Get(KnownColor.Peru);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Pink => new SolidBrush(Color.Pink, true);
+	public static Brush Pink => Get(KnownColor.Pink);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Plum => new SolidBrush(Color.Plum, true);
+	public static Brush Plum => Get(KnownColor.Plum);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush PowderBlue => new SolidBrush(Color.PowderBlue, true);
+	public static Brush PowderBlue => Get(KnownColor.PowderBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Purple => new SolidBrush(Color.Purple, true);
+	public static Brush Purple => Get(KnownColor.Purple);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Red => new SolidBrush(Color.Red, true);
+	public static Brush Red => Get(KnownColor.Red);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush RosyBrown => new SolidBrush(Color.RosyBrown, true);
+	public static Brush RosyBrown => Get(KnownColor.RosyBrown);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush RoyalBlue => new SolidBrush(Color.RoyalBlue, true);
+	public static Brush RoyalBlue => Get(KnownColor.RoyalBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush SaddleBrown => new SolidBrush(Color.SaddleBrown, true);
+	public static Brush SaddleBrown => Get(KnownColor.SaddleBrown);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Salmon => new SolidBrush(Color.Salmon, true);
+	public static Brush Salmon => Get(KnownColor.Salmon);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush SandyBrown => new SolidBrush(Color.SandyBrown, true);
+	public static Brush SandyBrown => Get(KnownColor.SandyBrown);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush SeaGreen => new SolidBrush(Color.SeaGreen, true);
+	public static Brush SeaGreen => Get(KnownColor.SeaGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush SeaShell => new SolidBrush(Color.SeaShell, true);
+	public static Brush SeaShell => Get(KnownColor.SeaShell);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Sienna => new SolidBrush(Color.Sienna, true);
+	public static Brush Sienna => Get(KnownColor.Sienna);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Silver => new SolidBrush(Color.Silver, true);
+	public static Brush Silver => Get(KnownColor.Silver);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush SkyBlue => new SolidBrush(Color.SkyBlue, true);
+	public static Brush SkyBlue => Get(KnownColor.SkyBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush SlateBlue => new SolidBrush(Color.SlateBlue, true);
+	public static Brush SlateBlue => Get(KnownColor.SlateBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush SlateGray => new SolidBrush(Color.SlateGray, true);
+	public static Brush SlateGray => Get(KnownColor.SlateGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Snow => new SolidBrush(Color.Snow, true);
+	public static Brush Snow => Get(KnownColor.Snow);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush SpringGreen => new SolidBrush(Color.SpringGreen, true);
+	public static Brush SpringGreen => Get(KnownColor.SpringGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush SteelBlue => new SolidBrush(Color.SteelBlue, true);
+	public static Brush SteelBlue => Get(KnownColor.SteelBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Tan => new SolidBrush(Color.Tan, true);
+	public static Brush Tan => Get(KnownColor.Tan);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Teal => new SolidBrush(Color.Teal, true);
+	public static Brush Teal => Get(KnownColor.Teal);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Thistle => new SolidBrush(Color.Thistle, true);
+	public static Brush Thistle => Get(KnownColor.Thistle);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Tomato => new SolidBrush(Color.Tomato, true);
+	public static Brush Tomato => Get(KnownColor.Tomato);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Turquoise => new SolidBrush(Color.Turquoise, true);
+	public static Brush Turquoise => Get(KnownColor.Turquoise);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Violet => new SolidBrush(Color.Violet, true);
+	public static Brush Violet => Get(KnownColor.Violet);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Wheat => new SolidBrush(Color.Wheat, true);
+	public static Brush Wheat => Get(KnownColor.Wheat);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush White => new SolidBrush(Color.White, true);
+	public static Brush White => Get(KnownColor.White);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush WhiteSmoke => new SolidBrush(Color.WhiteSmoke, true);
+	public static Brush WhiteSmoke => Get(KnownColor.WhiteSmoke);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush Yellow => new SolidBrush(Color.Yellow, true);
+	public static Brush Yellow => Get(KnownColor.Yellow);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Brush"/> object.
 	/// </summary>
-	public static Brush YellowGreen => new SolidBrush(Color.YellowGreen, true);
+	public static Brush YellowGreen => Get(KnownColor.YellowGreen);
+
+	// One brush per color for the whole process, as System.Drawing keeps one per thread: stock brushs are immutable (they
+	// cannot be changed or disposed), so they are safe to share, and a property read allocates nothing.
+	private static readonly Brush?[] Stock = new Brush?[256];
+
+	private static Brush Get(KnownColor color) => Stock[(int)color] ??= new SolidBrush(Color.FromKnownColor(color), true);
 }

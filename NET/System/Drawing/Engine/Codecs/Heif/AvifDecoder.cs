@@ -63,9 +63,20 @@ internal static class AvifDecoder
 			throw new NotSupportedException($"The AVIF image has essential properties that are not supported: {string.Join(", ", primary.UnknownEssential)}.");
 		}
 
-		Size size = ImageSize(file, primary);
+		Size size = ImageSize(file, primary, limits);
 		CodecGuard.CheckDimensions(size.Width, size.Height, limits);
 		HeifItem? alpha = file.AlphaOf(primary);
+		if (alpha is not null)
+		{
+			CheckAlpha(file, alpha, size, limits);
+		}
+
+		// The canvas holds 4 bytes per pixel next to the decoded planes and the final image.
+		if ((long)size.Width * size.Height * 4 > limits.MaxTotalBytes)
+		{
+			throw new InvalidDataException("The image is larger than the decoder limits.");
+		}
+
 		uint[] argb = new uint[(long)size.Width * size.Height];
 		argb.AsSpan().Fill(0xFF000000);
 		(int Primaries, int Transfer) cicp = Draw(file, primary, size, argb, isAlpha: false, limits, primary);
@@ -120,11 +131,11 @@ internal static class AvifDecoder
 	}
 
 	/// <summary>Returns the size of an image item: its grid's output size, its ispe, or (without either) zero.</summary>
-	private static Size ImageSize(HeifFile file, HeifItem item)
+	private static Size ImageSize(HeifFile file, HeifItem item, CodecLimits limits)
 	{
 		if (item.Type == "grid")
 		{
-			ReadGrid(file, item, out _, out _, out int outputWidth, out int outputHeight);
+			ReadGrid(file, item, limits, out _, out _, out int outputWidth, out int outputHeight);
 			return new Size(outputWidth, outputHeight);
 		}
 
@@ -136,7 +147,29 @@ internal static class AvifDecoder
 		return item.Size;
 	}
 
-	private static void ReadGrid(HeifFile file, HeifItem item, out int rows, out int columns, out int outputWidth, out int outputHeight)
+	/// <summary>
+	/// Checks the alpha item against the color image before anything is decoded: the planes must have the same size
+	/// (MIAF), and that size is within the limits (the alpha item may be a grid of its own, with its own output size).
+	/// </summary>
+	private static void CheckAlpha(HeifFile file, HeifItem alpha, Size size, CodecLimits limits)
+	{
+		if (alpha.Type != "grid" && alpha.Type != "av01")
+		{
+			throw new NotSupportedException($"HEIF images of type '{alpha.Type}' are not supported.");
+		}
+
+		Size alphaSize = alpha.Type == "grid" ? ImageSize(file, alpha, limits) : alpha.Size;
+		if (alphaSize.Width > 0 && alphaSize.Height > 0)
+		{
+			CodecGuard.CheckDimensions(alphaSize.Width, alphaSize.Height, limits);
+			if (alphaSize != size)
+			{
+				throw new InvalidDataException("The AVIF alpha plane does not have the size of the image.");
+			}
+		}
+	}
+
+	private static void ReadGrid(HeifFile file, HeifItem item, CodecLimits limits, out int rows, out int columns, out int outputWidth, out int outputHeight)
 	{
 		byte[] grid = file.GetData(item);
 		var r = new HeifFile.Reader(grid);
@@ -150,6 +183,8 @@ internal static class AvifDecoder
 		{
 			throw new InvalidDataException("The AVIF grid size is not valid.");
 		}
+
+		CodecGuard.CheckDimensions(w, h, limits);
 
 		outputWidth = (int)w;
 		outputHeight = (int)h;
@@ -174,16 +209,58 @@ internal static class AvifDecoder
 		}
 
 		Av1Image image = DecodeItem(file, item, limits);
+		if (isAlpha && (image.Width != size.Width || image.Height != size.Height))
+		{
+			throw new InvalidDataException("The AVIF alpha plane does not have the size of the image.");
+		}
+
 		return Convert(image, item.Color, argb, size.Width, size.Height, 0, 0, isAlpha);
 	}
 
 	/// <summary>Decodes the cells of a grid and assembles their planes into the planes of the grid.</summary>
+	/// <remarks>
+	/// The cells all have the size of the first (the grid is rejected before decoding when their ispe boxes disagree), and
+	/// they cover the output without a cell that lies outside it (as the HEIF specification requires), so the decoded
+	/// pixels of a grid are at most four times its output. A cell referenced more than once is decoded once.
+	/// </remarks>
 	private static Av1Image DecodeGrid(HeifFile file, HeifItem item, CodecLimits limits, out HeifColor? cellColor)
 	{
-		ReadGrid(file, item, out int rows, out int columns, out int outputWidth, out int outputHeight);
+		ReadGrid(file, item, limits, out int rows, out int columns, out int outputWidth, out int outputHeight);
 		if (!item.References.TryGetValue("dimg", out List<uint>? cells) || cells.Count != rows * columns)
 		{
 			throw new InvalidDataException("The AVIF grid does not have one image per cell.");
+		}
+
+		// Cells that are referenced more than once are decoded once and kept; the others are let go after assembling.
+		var shared = new Dictionary<uint, Av1Image>();
+		var repeated = new HashSet<uint>();
+		var seen = new HashSet<uint>();
+		Size cellSize = default;
+		foreach (uint id in cells)
+		{
+			if (!file.Items.TryGetValue(id, out HeifItem? cell) || cell.Type != "av01")
+			{
+				throw new NotSupportedException("An AVIF grid cell is not an AV1 image.");
+			}
+
+			if (!seen.Add(id))
+			{
+				repeated.Add(id);
+			}
+
+			if (cell.Size.Width > 0 && cell.Size.Height > 0)
+			{
+				if (cellSize.IsEmpty)
+				{
+					cellSize = cell.Size;
+					CodecGuard.CheckDimensions(cellSize.Width, cellSize.Height, limits);
+					CheckCover(cellSize.Width, cellSize.Height, rows, columns, outputWidth, outputHeight);
+				}
+				else if (cell.Size != cellSize)
+				{
+					throw new InvalidDataException("The AVIF grid cells differ in size or format.");
+				}
+			}
 		}
 
 		Av1Plane[]? planes = null;
@@ -191,21 +268,21 @@ internal static class AvifDecoder
 		cellColor = null;
 		for (int i = 0; i < cells.Count; i++)
 		{
-			if (!file.Items.TryGetValue(cells[i], out HeifItem? cell) || cell.Type != "av01")
+			HeifItem cell = file.Items[cells[i]];
+			if (!shared.TryGetValue(cells[i], out Av1Image? decoded))
 			{
-				throw new NotSupportedException("An AVIF grid cell is not an AV1 image.");
+				decoded = DecodeItem(file, cell, limits);
+				if (repeated.Contains(cells[i]))
+				{
+					shared[cells[i]] = decoded;
+				}
 			}
 
-			Av1Image decoded = DecodeItem(file, cell, limits);
 			if (first is null)
 			{
 				first = decoded;
 				cellColor = cell.Color;
-				if ((long)decoded.Width * columns < outputWidth || (long)decoded.Height * rows < outputHeight)
-				{
-					throw new InvalidDataException("The AVIF grid cells do not cover the grid.");
-				}
-
+				CheckCover(decoded.Width, decoded.Height, rows, columns, outputWidth, outputHeight);
 				planes = new Av1Plane[decoded.Planes.Length];
 				for (int p = 0; p < planes.Length; p++)
 				{
@@ -234,6 +311,23 @@ internal static class AvifDecoder
 		}
 
 		return new Av1Image(first!.Sequence, first.Header, planes!, outputWidth, outputHeight);
+	}
+
+	/// <summary>
+	/// Checks that the cells of a grid cover its output and that none lies outside it (the last row and column of cells
+	/// each start inside the output).
+	/// </summary>
+	private static void CheckCover(int cellWidth, int cellHeight, int rows, int columns, int outputWidth, int outputHeight)
+	{
+		if ((long)cellWidth * columns < outputWidth || (long)cellHeight * rows < outputHeight)
+		{
+			throw new InvalidDataException("The AVIF grid cells do not cover the grid.");
+		}
+
+		if ((long)cellWidth * (columns - 1) >= outputWidth || (long)cellHeight * (rows - 1) >= outputHeight)
+		{
+			throw new InvalidDataException("An AVIF grid cell lies outside the grid.");
+		}
 	}
 
 	private static Av1Image DecodeItem(HeifFile file, HeifItem item, CodecLimits limits)

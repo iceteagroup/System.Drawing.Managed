@@ -61,6 +61,49 @@ public class OperationsTests
 		Assert.Equal(src.Palette, dst.Palette);
 	}
 
+	// Quarter turns move the pixels in tiles of 64 x 64: sizes below, at and across the tile edges.
+	[Theory]
+	[MemberData(nameof(ConversionTests.Layouts), MemberType = typeof(ConversionTests))]
+	public void RotateFlipOfSizesAroundATileMatchesDefinition(int layoutValue)
+	{
+		PixelLayout layout = (PixelLayout)layoutValue;
+		foreach ((int width, int height) in new[] { (64, 64), (65, 63), (150, 70), (1, 130), (130, 1), (129, 128) })
+		{
+			PixelBuffer src = Pattern(width, height, layout);
+			uint[,] turned = ReadAll(src);
+			for (int quarterTurns = 0; quarterTurns < 4; quarterTurns++)
+			{
+				// Values 0-3 are the quarter turns, 4-7 the same followed by a horizontal flip.
+				Assert.Equal(turned, ReadAll(PixelOperations.RotateFlip(src, (RotateFlipKind)quarterTurns)));
+				Assert.Equal(FlipX(turned), ReadAll(PixelOperations.RotateFlip(src, (RotateFlipKind)(quarterTurns + 4))));
+				turned = RotateClockwise(turned);
+			}
+		}
+	}
+
+	[Theory]
+	[MemberData(nameof(ConversionTests.Layouts), MemberType = typeof(ConversionTests))]
+	public void SetPixelWritesWhatTheConverterWrites(int layoutValue)
+	{
+		PixelLayout layout = (PixelLayout)layoutValue;
+		if (PixelLayoutInfo.IsIndexed(layout))
+		{
+			return;
+		}
+
+		uint[] colors = { 0xFF000000, 0xFFFFFFFF, 0x00000000, 0x00FFFFFF, 0x80FF8040, 0x01FFFFFF, 0xFE010203, 0x7F7F7F7F, 0xFF123456, 0x10203040, 0xC0FFEE11 };
+		PixelBuffer actual = new PixelBuffer(colors.Length, 2, layout);
+		PixelBuffer expected = new PixelBuffer(colors.Length, 2, layout);
+		PixelConverter.FromArgb(colors, layout, expected.Row(1), 0, null);
+		for (int x = 0; x < colors.Length; x++)
+		{
+			PixelOperations.SetPixel(actual, x, 1, colors[x]);
+		}
+
+		Assert.Equal(expected.Row(1).ToArray(), actual.Row(1).ToArray());
+		Assert.Equal(expected.Row(0).ToArray(), actual.Row(0).ToArray());
+	}
+
 	[Fact]
 	public void RotateFlipSwapsDimensionsAndResolution()
 	{

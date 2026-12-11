@@ -13,7 +13,9 @@ internal sealed class FontFaceInfo
 
 	private readonly FontFileHandle file;
 
-	// The cmap read alone (MayHaveGlyph): null until first needed, then a CmapTable or Unknown.
+	// The characters of the cmap read alone (MayHaveGlyph): null until first needed, then a CodePointSet (the table
+	// is not kept: that of a CJK font is hundreds of kilobytes, and a character no font has asks every font of the
+	// fallback chain), a CmapTable whose codes cannot be listed, or Unknown.
 	private object? coverage;
 
 	internal FontFaceInfo(FontFileHandle file, int faceIndex)
@@ -61,7 +63,11 @@ internal sealed class FontFaceInfo
 	/// <summary>Gets the PostScript name (name ID 6).</summary>
 	public string? PostScriptName { get; internal init; }
 
-	/// <summary>Gets the name table, for localized names (<see cref="NameTable.GetName"/>).</summary>
+	/// <summary>
+	/// Gets the names of the face in every language (<see cref="NameTable.NamingOnly"/>: family, subfamily, full and
+	/// PostScript names), for localized names (<see cref="NameTable.GetName"/>). The other strings of the name table
+	/// (copyright, license, description...) are read from the loaded face (<see cref="OpenTypeFace.Names"/>).
+	/// </summary>
 	public NameTable? Names { get; internal init; }
 
 	/// <summary>Gets the weight class.</summary>
@@ -134,7 +140,7 @@ internal sealed class FontFaceInfo
 		{
 			try
 			{
-				state = FontInfoReader.ReadCmap(this.file.Path!, this.FaceIndex) ?? (object)Unknown;
+				state = FontInfoReader.ReadCmap(this.file.Path!, this.FaceIndex) is { } table ? table.GetCoverage() ?? (object)table : Unknown;
 			}
 			catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException or UnauthorizedAccessException or ArgumentException)
 			{
@@ -144,7 +150,12 @@ internal sealed class FontFaceInfo
 			state = Interlocked.CompareExchange(ref this.coverage, state, null) ?? state;
 		}
 
-		return state is not CmapTable cmap || cmap.GetGlyph(codePoint) != 0;
+		return state switch
+		{
+			CodePointSet set => set.Contains(codePoint),
+			CmapTable cmap => cmap.GetGlyph(codePoint) != 0,
+			_ => true,
+		};
 	}
 
 	/// <inheritdoc/>

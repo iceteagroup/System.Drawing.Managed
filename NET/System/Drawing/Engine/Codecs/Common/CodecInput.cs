@@ -70,8 +70,8 @@ internal static class CodecInput
 
 	/// <summary>
 	/// Reads the rest of a seekable <paramref name="stream"/> of at least <paramref name="minBytes"/> into an array
-	/// rented from <see cref="LargeArrayPool{T}"/> (the caller owns it and gives it back with
-	/// <see cref="LargeArrayPool{T}.Return"/>); <see langword="null"/> for other streams, which the caller reads with
+	/// rented from <see cref="ArrayBuffers{T}"/> (the caller owns it and gives it back with
+	/// <see cref="ArrayBuffers{T}.Return"/>); <see langword="null"/> for other streams, which the caller reads with
 	/// <see cref="ReadAll"/>. Only the first <paramref name="length"/> bytes are the file: the rest of the array holds
 	/// whatever it held before, so readers must stop at <paramref name="length"/>.
 	/// </summary>
@@ -101,7 +101,7 @@ internal static class CodecInput
 			throw new InvalidDataException("The image data is too large.");
 		}
 
-		byte[] array = LargeArrayPool<byte>.Rent((int)remaining);
+		byte[] array = ArrayBuffers<byte>.Rent((int)remaining);
 		try
 		{
 			int read = 0;
@@ -121,7 +121,7 @@ internal static class CodecInput
 		}
 		catch
 		{
-			LargeArrayPool<byte>.Return(array);
+			ArrayBuffers<byte>.Return(array);
 			throw;
 		}
 	}

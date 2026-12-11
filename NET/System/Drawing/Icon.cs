@@ -1,6 +1,8 @@
 // Copyright (c) Ice Tea Group LLC.
 
+#if SDC_INTEROP
 extern alias sdc;
+#endif
 
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
@@ -12,7 +14,9 @@ using System.Drawing.Imaging;
 using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using System.Runtime.Versioning;
+#if SDC_INTEROP
 using Gdi = sdc::System.Drawing;
+#endif
 
 namespace System.Drawing;
 
@@ -53,8 +57,22 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 	/// <summary>The largest icon file read (bytes).</summary>
 	private const long MaxFileBytes = 256L << 20;
 
-	/// <summary>The limits applied to icon data.</summary>
-	private static readonly CodecLimits Limits = new() { MaxDimension = 4096, MaxPixels = 1L << 24, MaxFrames = 1024, MaxTotalBytes = 1L << 28 };
+	/// <summary>
+	/// The limits applied to icon data: the icon ones, or the lower pixel count and decoded size an application
+	/// configured for all images (<see cref="CodecLimits.Default"/>).
+	/// </summary>
+	private static readonly CodecLimits Limits = CreateLimits(CodecLimits.Default);
+
+	/// <summary>Returns the limits for icon data under the limits configured for all images.</summary>
+	/// <param name="configured">The default limits of the decoders.</param>
+	/// <returns>The icon limits, lowered to the pixel count and the decoded size of <paramref name="configured"/> when those are lower.</returns>
+	internal static CodecLimits CreateLimits(CodecLimits configured) => new()
+	{
+		MaxDimension = 4096,
+		MaxPixels = Math.Min(1L << 24, configured.MaxPixels),
+		MaxFrames = 1024,
+		MaxTotalBytes = Math.Min(1L << 28, configured.MaxTotalBytes),
+	};
 
 	/// <summary>The ICO file this icon was created from (every image), or <see langword="null"/> for an icon with one image.</summary>
 	private readonly byte[]? iconData;
@@ -306,6 +324,7 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 	/// <summary>Gets the ICO file the icon keeps, or <see langword="null"/>.</summary>
 	internal byte[]? IconData => this.iconData;
 
+#if SDC_INTEROP
 	// GDI+ icon, used on Windows for the handle and the conversion operator.
 	[SupportedOSPlatform("windows")]
 	private Gdi.Icon GdiIcon
@@ -358,6 +377,7 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 		icon.ThrowIfDisposed();
 		return icon.GdiIcon;
 	}
+#endif
 
 	/// <summary>
 	/// Returns an icon representation of an image that is contained in the specified file.
@@ -768,6 +788,7 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 		return ReadStream(stream);
 	}
 
+#if SDC_INTEROP
 	[SupportedOSPlatform("windows")]
 	private static Icon FromGdiBitmap(Gdi.Icon icon)
 	{
@@ -775,6 +796,7 @@ public sealed class Icon : MarshalByRefObject, ICloneable, IDisposable, ISeriali
 		using Image converted = bitmap;
 		return FromPixels(PixelOperations.ConvertTo(converted.Raster, PixelLayout.Format32bppArgb));
 	}
+#endif
 
 	private void Dispose(bool disposing)
 	{

@@ -98,6 +98,18 @@ namespace System.Drawing.Imaging
 		/// </remarks>
 		public static ImageFormat Svg { get; } = new ImageFormat(new Guid("{d296f5a2-9b16-4aa7-ac9c-20fab3163984}"));
 
+		/// <summary>
+		/// Gets the PDF (Portable Document Format) image format.
+		/// </summary>
+		/// <remarks>
+		/// An extension of System.Drawing.Managed: GDI+ has no PDF format. The GUID is fixed and not a GDI+ one. Any image
+		/// can be saved in this format: one page per image, or per page of a multi-page TIFF; <c>Save</c> with
+		/// <see cref="EncoderValue.MultiFrame"/> and <c>SaveAdd</c> write one page per added image. Bitmaps are written as
+		/// raster pages. The encoder is not listed by <see cref="ImageCodecInfo.GetImageEncoders"/> (which lists the GDI+
+		/// encoders); <see cref="ImageCodecInfo.GetEncoder(ImageFormat)"/> returns it.
+		/// </remarks>
+		public static ImageFormat Pdf { get; } = new ImageFormat(new Guid("{a5c1d5f0-7c4b-4e2e-9b8f-5d0f2c3e4a71}"));
+
 		/// <inheritdoc/>
 		public override bool Equals([NotNullWhen(true)] object? o)
 		{
@@ -192,6 +204,11 @@ namespace System.Drawing.Imaging
 			if (this.Guid == Svg.Guid)
 			{
 				return "Svg";
+			}
+
+			if (this.Guid == Pdf.Guid)
+			{
+				return "Pdf";
 			}
 
 			return $"[ImageFormat: {this.guid}]";

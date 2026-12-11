@@ -67,6 +67,9 @@ internal sealed class Rasterizer
 
 	private byte[] spanBuffer = new byte[256];
 
+	/// <summary>Gets the number of elements of the scratch buffers this instance keeps (for pooling decisions).</summary>
+	public int ScratchLength => this.edges.Length + this.cells.Length + this.sortCells.Length + this.denseCover.Length + this.denseArea.Length + this.lineBuffer.Length + this.spanBuffer.Length;
+
 	private int left;
 	private int top;
 	private int right;
@@ -83,6 +86,30 @@ internal sealed class Rasterizer
 	private int runStart;
 	private int runLength;
 	private byte runValue;
+
+	// A rasterizer per thread for callers that have none of their own (a clip mask, the scans of a region): making one
+	// allocates its edge and cell buffers. It is taken out while in use and not put back after a large shape.
+	private const long MaxThreadRasterizerBytes = 256 * 1024;
+
+	[ThreadStatic]
+	private static Rasterizer? threadRasterizer;
+
+	/// <summary>Takes this thread's spare rasterizer (or a new one); give it back with <see cref="ReturnThreadInstance"/>.</summary>
+	internal static Rasterizer TakeThreadInstance()
+	{
+		Rasterizer rasterizer = threadRasterizer ?? new Rasterizer();
+		threadRasterizer = null;
+		return rasterizer;
+	}
+
+	/// <summary>Gives back a rasterizer taken with <see cref="TakeThreadInstance"/>, after a completed call.</summary>
+	internal static void ReturnThreadInstance(Rasterizer rasterizer)
+	{
+		if (rasterizer.RetainedBytes <= MaxThreadRasterizerBytes)
+		{
+			threadRasterizer = rasterizer;
+		}
+	}
 
 	/// <summary>Gets an estimate of the bytes the work buffers keep between calls (they only grow).</summary>
 	internal long RetainedBytes

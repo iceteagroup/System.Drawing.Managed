@@ -4,7 +4,7 @@
     leaves both as set, System.Drawing.Common keeps the plain names.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="sdm" />

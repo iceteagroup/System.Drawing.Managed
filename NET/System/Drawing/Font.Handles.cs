@@ -1,6 +1,7 @@
 // Copyright (c) Ice Tea Group LLC.
 
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Drawing.Interop;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -84,6 +85,7 @@ public sealed partial class Font
 	/// <returns>The <see cref="Font"/> this method creates.</returns>
 	/// <remarks><para><b>Compatibility member.</b> It exists for binary compatibility with System.Drawing.Common; it
 	/// is managed and works on every platform.</para></remarks>
+	[RequiresDynamicCode("Marshalling an object of a type other than LOGFONT needs run-time generated code that Native AOT does not have; pass a LOGFONT instead.")]
 	public static Font FromLogFont(object lf) => FromLogFont(lf, IntPtr.Zero);
 
 	/// <summary>
@@ -96,6 +98,7 @@ public sealed partial class Font
 	/// <remarks><para><b>Compatibility member.</b> It exists for binary compatibility with System.Drawing.Common; it
 	/// is managed and works on every platform.</para></remarks>
 	[EditorBrowsable(EditorBrowsableState.Never)]
+	[RequiresDynamicCode("Marshalling an object of a type other than LOGFONT needs run-time generated code that Native AOT does not have; pass a LOGFONT instead.")]
 	public static unsafe Font FromLogFont(object lf, IntPtr hdc)
 	{
 		Arguments.ThrowIfNull(lf);
@@ -118,6 +121,7 @@ public sealed partial class Font
 	/// <param name="logFont">The boxed structure or object that receives them.</param>
 	/// <remarks><para><b>Compatibility member.</b> It exists for binary compatibility with System.Drawing.Common; it
 	/// is managed and works on every platform.</para></remarks>
+	[RequiresDynamicCode("Marshalling an object of a type other than LOGFONT needs run-time generated code that Native AOT does not have; pass a LOGFONT instead.")]
 	public void ToLogFont(object logFont) => this.ToLogFont(logFont, ScreenDpi());
 
 	/// <summary>
@@ -129,6 +133,7 @@ public sealed partial class Font
 	/// <remarks><para><b>Compatibility member.</b> It exists for binary compatibility with System.Drawing.Common; it
 	/// is managed and works on every platform.</para></remarks>
 	[EditorBrowsable(EditorBrowsableState.Never)]
+	[RequiresDynamicCode("Marshalling an object of a type other than LOGFONT needs run-time generated code that Native AOT does not have; pass a LOGFONT instead.")]
 	public void ToLogFont(object logFont, Graphics graphics)
 	{
 		Arguments.ThrowIfNull(graphics);
@@ -234,6 +239,7 @@ public sealed partial class Font
 		return new Font(probe.FontFamily, em, style, GraphicsUnit.World, logFont.lfCharSet, vertical);
 	}
 
+	[RequiresDynamicCode("Marshalling an object of a type other than LOGFONT needs run-time generated code that Native AOT does not have; pass a LOGFONT instead.")]
 	private unsafe void ToLogFont(object logFont, float dpi)
 	{
 		Arguments.ThrowIfNull(logFont);

@@ -91,7 +91,7 @@ internal static class PngEncoder
 			const int Pad = PngFilters.Padding;
 			int slot = checked(Pad + rowBytes);
 			int scratchSize = checked((2 * slot) + ((strategy == PngFilterStrategy.Adaptive ? 4 : 1) * rowBytes));
-			byte[] scratch = LargeArrayPool<byte>.Rent(scratchSize);
+			byte[] scratch = ArrayBuffers<byte>.Rent(scratchSize);
 			scratch.AsSpan(0, 2 * slot).Clear();
 			Span<byte> buffer = scratch.AsSpan(0, 2 * slot);
 			Span<byte> candidates = scratch.AsSpan(2 * slot, scratchSize - (2 * slot));
@@ -130,7 +130,7 @@ internal static class PngEncoder
 				zlib.Write(data);
 			}
 
-			LargeArrayPool<byte>.Return(scratch);
+			ArrayBuffers<byte>.Return(scratch);
 		}
 
 		PngFormat.WriteChunk(output, PngFormat.IEND, default);
@@ -365,7 +365,7 @@ internal static class PngEncoder
 		public IdatStream(Stream output, int chunkSize)
 		{
 			this.output = output;
-			this.buffer = LargeArrayPool<byte>.Rent(chunkSize);
+			this.buffer = ArrayBuffers<byte>.Rent(chunkSize);
 			this.size = chunkSize;
 		}
 
@@ -420,7 +420,7 @@ internal static class PngEncoder
 			{
 				this.disposed = true;
 				this.FlushChunk();
-				LargeArrayPool<byte>.Return(this.buffer);
+				ArrayBuffers<byte>.Return(this.buffer);
 			}
 
 			base.Dispose(disposing);

@@ -57,4 +57,16 @@ public sealed class SvgRenderOptions
 	/// </para>
 	/// </remarks>
 	public Color TintColor { get; set; } = Color.Empty;
+
+	/// <summary>
+	/// Gets or sets a token that cancels the render. It is checked at every element boundary (and at every marker,
+	/// pattern, mask and clip path instance), so a hostile or huge document can be abandoned: the render then throws
+	/// <see cref="OperationCanceledException"/> and the target keeps what was drawn so far. Default
+	/// <see cref="CancellationToken.None"/>.
+	/// </summary>
+	/// <remarks>
+	/// Cancellation complements <see cref="SvgLimits"/>, which bound the amount of work; neither limits time directly,
+	/// so pass a token from a <see cref="CancellationTokenSource"/> with a timeout to bound the time too.
+	/// </remarks>
+	public CancellationToken CancellationToken { get; set; }
 }

@@ -43,9 +43,9 @@ internal static class LineBreaker
 		bool tailored = tailoring.GetType() != typeof(LineBreakTailoring);
 
 		// One unit per character after LB9 (a base with its absorbed CM/ZWJ); at most one per code unit.
-		LineBreakClass[] classPool = LargeArrayPool<LineBreakClass>.Rent(text.Length);
-		byte[] flagPool = LargeArrayPool<byte>.Rent(text.Length);
-		int[] offsetPool = LargeArrayPool<int>.Rent(text.Length);
+		LineBreakClass[] classPool = ArrayBuffers<LineBreakClass>.Rent(text.Length);
+		byte[] flagPool = ArrayBuffers<byte>.Rent(text.Length);
+		int[] offsetPool = ArrayBuffers<int>.Rent(text.Length);
 		try
 		{
 			Span<LineBreakClass> cls = classPool.AsSpan(0, text.Length);
@@ -174,9 +174,9 @@ internal static class LineBreaker
 		}
 		finally
 		{
-			LargeArrayPool<LineBreakClass>.Return(classPool);
-			LargeArrayPool<byte>.Return(flagPool);
-			LargeArrayPool<int>.Return(offsetPool);
+			ArrayBuffers<LineBreakClass>.Return(classPool);
+			ArrayBuffers<byte>.Return(flagPool);
+			ArrayBuffers<int>.Return(offsetPool);
 		}
 	}
 

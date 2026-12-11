@@ -317,6 +317,16 @@ public class RasterSimdPathTests
 			new(hexagon) { CenterColor = 0xFF000000u, SurroundColors = [0x20FF0000u, 0xFF00FF00u], FocusScales = new PointF(1, 1) },
 		};
 		descriptions[1].Blend = new GradientBlend([0, 0.3f, 1], [0, 0.8f, 1]);
+
+		// Fans of many triangles (the triangle of a pixel is looked up several triangles at a time): counts that
+		// leave 0 to 3 triangles after the vector steps, and a repeated point (a triangle without area).
+		foreach (int count in new[] { 7, 36, 37, 38, 39 })
+		{
+			PointF[] ring = Enumerable.Range(0, count).Select(i => new PointF(40 + (36 * MathF.Cos(i * 2 * MathF.PI / count)), 30 + (29 * MathF.Sin(i * 2 * MathF.PI / count)))).ToArray();
+			ring[count / 2] = ring[(count / 2) - 1];
+			descriptions.Add(new(ring) { CenterColor = 0xFFFFFFFFu, SurroundColors = [0xFF1E88E5u], CenterPoint = new PointF(52, 24) });
+			descriptions.Add(new(ring) { CenterColor = 0xC0FFE082u, SurroundColors = Enumerable.Range(0, count).Select(i => 0xFF000000u | (uint)(i * 6_700_417)).ToArray() });
+		}
 		foreach (PathGradientDescription description in descriptions)
 		{
 			SimdPaths.AssertSame(

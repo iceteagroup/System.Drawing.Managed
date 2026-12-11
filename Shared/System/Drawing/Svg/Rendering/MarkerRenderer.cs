@@ -185,7 +185,7 @@ internal sealed class MarkerRenderer
 			* Matrix3x2.CreateRotation((float)radians)
 			* Matrix3x2.CreateTranslation(vertex.Point.X, vertex.Point.Y);
 
-		if (!this.context.Enter(marker))
+		if (!this.context.CountReferenceInstance(marker) || !this.context.Enter(marker))
 		{
 			return;
 		}

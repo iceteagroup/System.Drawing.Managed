@@ -1,5 +1,7 @@
 // Copyright (c) Ice Tea Group LLC.
 
+// The casts exist only in SDM's netX.0-windows builds (SDC_INTEROP): this project adds net10.0-windows on Windows.
+#if WINDOWS
 extern alias sdc;
 
 using System.Drawing.Imaging;
@@ -12,7 +14,7 @@ namespace System.Drawing.Svg.Tests.Images;
 
 /// <summary>
 /// Conversions between SDM and System.Drawing.Common images and fonts (the implicit operators). System.Drawing.Common
-/// runs only on Windows, so these tests do nothing elsewhere; the Windows workflow runs them.
+/// runs only on Windows, so these tests do nothing elsewhere; the Windows workflow runs them (net10.0-windows).
 /// </summary>
 public class SdcConversionTests
 {
@@ -91,3 +93,4 @@ public class SdcConversionTests
 		Assert.Equal(FontStyle.Bold, back.Style);
 	}
 }
+#endif

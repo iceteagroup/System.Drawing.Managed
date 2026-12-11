@@ -132,7 +132,7 @@ public sealed partial class GraphicsPath
 			return 0;
 		}
 
-		PointF[] points = this.PathPoints;
+		PointF[] points = this.PointsView;
 		ThrowIfBufferTooSmall(points.Length, destination.Length);
 		points.CopyTo(destination);
 		return points.Length;
@@ -153,7 +153,7 @@ public sealed partial class GraphicsPath
 			return 0;
 		}
 
-		byte[] types = this.PathTypes;
+		byte[] types = this.TypesView;
 		ThrowIfBufferTooSmall(types.Length, destination.Length);
 		types.CopyTo(destination);
 		return types.Length;

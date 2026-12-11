@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Imaging.Metafiles.Emf;
 using System.Drawing.Imaging.Metafiles.Wmf;
 
 namespace System.Drawing.Imaging.Metafiles;
@@ -19,22 +20,27 @@ internal static class WmfPlayer
 	/// <param name="header">The header.</param>
 	/// <param name="graphics">The target.</param>
 	/// <param name="destination">The destination of the frame.</param>
+	/// <param name="sharedBudget">
+	/// The report of the EMF/EMF+ playback the metafile is nested in: its records count against the record budget of
+	/// that whole playback. <see langword="null"/> for a metafile that is not nested.
+	/// </param>
 	/// <exception cref="ArgumentNullException"><paramref name="header"/> or <paramref name="graphics"/> is <c>null</c>.</exception>
-	public static void Play(ReadOnlySpan<byte> data, WmfHeader header, Graphics graphics, RectangleF destination)
-		=> PlayWithReport(data, header, graphics, destination);
+	public static void Play(ReadOnlySpan<byte> data, WmfHeader header, Graphics graphics, RectangleF destination, EmfPlaybackReport? sharedBudget = null)
+		=> PlayWithReport(data, header, graphics, destination, sharedBudget);
 
 	/// <summary>Plays a metafile like <see cref="Play"/> and returns the diagnostics of the playback.</summary>
 	/// <param name="data">The metafile bytes.</param>
 	/// <param name="header">The header.</param>
 	/// <param name="graphics">The target.</param>
 	/// <param name="destination">The destination of the frame.</param>
+	/// <param name="sharedBudget">The report of the EMF/EMF+ playback the metafile is nested in, or <see langword="null"/>.</param>
 	/// <returns>The diagnostics: records played, approximated and ignored, warnings, the stop reason and an embedded EMF.</returns>
 	/// <exception cref="ArgumentNullException"><paramref name="header"/> or <paramref name="graphics"/> is <c>null</c>.</exception>
-	internal static WmfPlaybackReport PlayWithReport(ReadOnlySpan<byte> data, WmfHeader header, Graphics graphics, RectangleF destination)
+	internal static WmfPlaybackReport PlayWithReport(ReadOnlySpan<byte> data, WmfHeader header, Graphics graphics, RectangleF destination, EmfPlaybackReport? sharedBudget = null)
 	{
 		Arguments.ThrowIfNull(header);
 		Arguments.ThrowIfNull(graphics);
-		return WmfPlayback.Play(data, header, graphics, destination);
+		return WmfPlayback.Play(data, header, graphics, destination, sharedBudget);
 	}
 
 	/// <summary>

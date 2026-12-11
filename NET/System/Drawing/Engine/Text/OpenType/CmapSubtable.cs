@@ -8,14 +8,14 @@ namespace System.Drawing.Engine.Text.OpenType;
 /// </summary>
 internal sealed class CmapSubtable
 {
-	private readonly byte[] table;
+	private readonly FontBytes table;
 	private readonly int start;
 	private readonly int end;
 
 	// Format 4 / 12 / 13 pre-validated counts.
 	private readonly int count;
 
-	private CmapSubtable(int platformId, int encodingId, int format, byte[] table, int start, int end, int count)
+	private CmapSubtable(int platformId, int encodingId, int format, FontBytes table, int start, int end, int count)
 	{
 		this.PlatformId = platformId;
 		this.EncodingId = encodingId;
@@ -42,7 +42,7 @@ internal sealed class CmapSubtable
 	public bool IsSymbol => this.PlatformId == 3 && this.EncodingId == 0;
 
 	/// <summary>Parses the subtable at <paramref name="offset"/>, or returns <see langword="null"/> when unsupported.</summary>
-	internal static CmapSubtable? Create(int platformId, int encodingId, byte[] table, int offset)
+	internal static CmapSubtable? Create(int platformId, int encodingId, FontBytes table, int offset)
 	{
 		ReadOnlySpan<byte> d = table;
 		int format = BigEndian.U16(d, offset);
@@ -132,7 +132,11 @@ internal sealed class CmapSubtable
 	}
 
 	/// <summary>Calls <paramref name="action"/> for each mapped (code, glyph) pair, up to <paramref name="limit"/> pairs.</summary>
-	public void Enumerate(Action<int, int> action, int limit = 0x110000)
+	/// <returns>
+	/// Whether every mapped pair was passed: <see langword="false"/> when the limit, or the budget of codes examined,
+	/// may have ended the enumeration early.
+	/// </returns>
+	public bool Enumerate(Action<int, int> action, int limit = 0x110000)
 	{
 		ReadOnlySpan<byte> d = this.table;
 		int s = this.start;
@@ -195,6 +199,8 @@ internal sealed class CmapSubtable
 
 				break;
 		}
+
+		return produced < limit && budget > 0;
 	}
 
 	private int MapFormat2(int code)

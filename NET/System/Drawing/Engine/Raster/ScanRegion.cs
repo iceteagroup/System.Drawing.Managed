@@ -24,6 +24,19 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 	/// <summary>The bounds of the infinite region.</summary>
 	public static readonly Rectangle InfiniteBounds = new(-InfiniteExtent, -InfiniteExtent, 2 * InfiniteExtent, 2 * InfiniteExtent);
 
+	// The band table of every region of one rectangle (never written to).
+	private static readonly int[] SingleBandStart = { 0, 1 };
+
+	// The builder and the interval scratch of Combine, kept between calls on a thread (clips are combined for every
+	// control that paints).
+	private const int MaxCachedBuilderInts = 1 << 14;
+
+	[ThreadStatic]
+	private static Builder? cachedBuilder;
+
+	[ThreadStatic]
+	private static int[]? cachedScratch;
+
 	/// <summary>The empty region.</summary>
 	public static readonly ScanRegion Empty = new(Array.Empty<int>(), new[] { 0 }, Array.Empty<int>());
 
@@ -68,7 +81,7 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 			return Empty;
 		}
 
-		return new ScanRegion(new[] { (int)t, (int)b }, new[] { 0, 1 }, new[] { (int)l, (int)r });
+		return new ScanRegion(new[] { (int)t, (int)b }, SingleBandStart, new[] { (int)l, (int)r });
 	}
 
 	/// <summary>
@@ -132,7 +145,17 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 		}
 
 		var sink = new RegionRowSink(new Builder());
-		(rasterizer ?? new Rasterizer()).Rasterize(polygon, box, false, pixelCenter, ref sink);
+		if (rasterizer != null)
+		{
+			rasterizer.Rasterize(polygon, box, false, pixelCenter, ref sink);
+		}
+		else
+		{
+			Rasterizer shared = Rasterizer.TakeThreadInstance();
+			shared.Rasterize(polygon, box, false, pixelCenter, ref sink);
+			Rasterizer.ReturnThreadInstance(shared);
+		}
+
 		sink.Finish();
 		return sink.Builder.Build();
 	}
@@ -167,10 +190,50 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 			return mode is CombineMode.Intersect or CombineMode.Exclude ? Empty : other;
 		}
 
-		var builder = new Builder();
-		var scratch = new List<int>();
 		ScanRegion a = this, b = other;
+		if (mode == CombineMode.Intersect && (a.IsRectangle || b.IsRectangle))
+		{
+			// The clip of nearly every drawing: a rectangle with a rectangle, or with a region it contains. The result
+			// is one of the operands whenever it equals it (as the general path would produce, value for value).
+			Rectangle ra = a.GetBounds(), rb = b.GetBounds();
+			if (a.IsRectangle && b.IsRectangle)
+			{
+				int l = Math.Max(ra.Left, rb.Left), t = Math.Max(ra.Top, rb.Top), r = Math.Min(ra.Right, rb.Right), bottom = Math.Min(ra.Bottom, rb.Bottom);
+				if (l >= r || t >= bottom)
+				{
+					return Empty;
+				}
+
+				Rectangle result = Rectangle.FromLTRB(l, t, r, bottom);
+				return result == ra ? a : result == rb ? b : new ScanRegion(new[] { t, bottom }, SingleBandStart, new[] { l, r });
+			}
+
+			if (a.IsRectangle && ra.Contains(rb))
+			{
+				return b;
+			}
+
+			if (b.IsRectangle && rb.Contains(ra))
+			{
+				return a;
+			}
+
+			if (!ra.IntersectsWith(rb))
+			{
+				return Empty;
+			}
+		}
+
 		int ia = 0, ib = 0, na = a.BandCount, nb = b.BandCount;
+		Builder builder = cachedBuilder ?? new Builder();
+		cachedBuilder = null;
+		builder.Reset(na + nb, a.xs.Length + b.xs.Length);
+		int[] scratch = cachedScratch ?? Array.Empty<int>();
+		cachedScratch = null;
+
+		// Outside the rows of the other operand a band either passes through unchanged or disappears.
+		bool keepA = mode is CombineMode.Union or CombineMode.Xor or CombineMode.Exclude;
+		bool keepB = mode is CombineMode.Union or CombineMode.Xor or CombineMode.Complement;
 		int y = Math.Min(a.bandY[0], b.bandY[0]);
 		while (true)
 		{
@@ -191,6 +254,53 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 
 			bool aActive = ia < na && a.bandY[2 * ia] <= y;
 			bool bActive = ib < nb && b.bandY[2 * ib] <= y;
+
+			// Whole bands of one operand that end before the next band of the other one starts are copied (or
+			// skipped) in one go: the result is what the band by band path below produces for them.
+			if (!bActive && ia < na && a.bandY[2 * ia] >= y)
+			{
+				int limit = ib < nb ? b.bandY[2 * ib] : int.MaxValue;
+				int end = ia;
+				while (end < na && a.bandY[(2 * end) + 1] <= limit)
+				{
+					end++;
+				}
+
+				if (end > ia)
+				{
+					if (keepA)
+					{
+						builder.AddBands(a, ia, end);
+					}
+
+					y = a.bandY[(2 * end) - 1];
+					ia = end;
+					continue;
+				}
+			}
+
+			if (!aActive && ib < nb && b.bandY[2 * ib] >= y)
+			{
+				int limit = ia < na ? a.bandY[2 * ia] : int.MaxValue;
+				int end = ib;
+				while (end < nb && b.bandY[(2 * end) + 1] <= limit)
+				{
+					end++;
+				}
+
+				if (end > ib)
+				{
+					if (keepB)
+					{
+						builder.AddBands(b, ib, end);
+					}
+
+					y = b.bandY[(2 * end) - 1];
+					ib = end;
+					continue;
+				}
+			}
+
 			int next = int.MaxValue;
 			if (ia < na)
 			{
@@ -204,15 +314,52 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 
 			if (aActive || bActive)
 			{
-				scratch.Clear();
-				CombineIntervals(aActive ? a.Intervals(ia) : default, bActive ? b.Intervals(ib) : default, mode, scratch);
-				builder.AddBand(y, next, scratch);
+				ReadOnlySpan<int> ra = aActive ? a.Intervals(ia) : default, rb = bActive ? b.Intervals(ib) : default;
+				if (scratch.Length < ra.Length + rb.Length)
+				{
+					scratch = new int[Math.Max(ra.Length + rb.Length, 2 * scratch.Length)];
+				}
+
+				int count = CombineIntervals(ra, rb, mode, scratch);
+				builder.AddBand(y, next, new ReadOnlySpan<int>(scratch, 0, count));
 			}
 
 			y = next;
 		}
 
-		return builder.Build();
+		ScanRegion combined = builder.Build();
+		if (builder.Capacity <= MaxCachedBuilderInts)
+		{
+			cachedBuilder = builder;
+		}
+
+		if (scratch.Length <= MaxCachedBuilderInts)
+		{
+			cachedScratch = scratch;
+		}
+
+		return combined;
+	}
+
+	/// <summary>Gets this region intersected with a device rectangle (the same as intersecting with
+	/// <see cref="FromRectangle(Rectangle)"/>, without making that region when this one is a rectangle inside it).</summary>
+	public ScanRegion Intersect(Rectangle rect)
+	{
+		if (this.IsEmpty)
+		{
+			return this;
+		}
+
+		if (this.IsRectangle && rect.Width > 0 && rect.Height > 0)
+		{
+			Rectangle own = this.GetBounds();
+			if (rect.Left <= own.Left && rect.Top <= own.Top && (long)rect.Left + rect.Width >= own.Right && (long)rect.Top + rect.Height >= own.Bottom)
+			{
+				return this;
+			}
+		}
+
+		return this.Combine(FromRectangle(rect), CombineMode.Intersect);
 	}
 
 	/// <summary>Gets the union of this region and <paramref name="other"/>.</summary>
@@ -471,7 +618,7 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 			return Empty;
 		}
 
-		return new ScanRegion(new[] { (int)t, (int)b }, new[] { 0, 1 }, new[] { (int)l, (int)r });
+		return new ScanRegion(new[] { (int)t, (int)b }, SingleBandStart, new[] { (int)l, (int)r });
 	}
 
 	private static ScanRegion UnionAll(List<ScanRegion> list, int start, int count)
@@ -518,9 +665,9 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 		return true;
 	}
 
-	private static void CombineIntervals(ReadOnlySpan<int> a, ReadOnlySpan<int> b, CombineMode mode, List<int> output)
+	private static int CombineIntervals(ReadOnlySpan<int> a, ReadOnlySpan<int> b, CombineMode mode, int[] output)
 	{
-		int ia = 0, ib = 0;
+		int ia = 0, ib = 0, count = 0;
 		bool inA = false, inB = false, inResult = false;
 		int start = 0;
 		while (ia < a.Length || ib < b.Length)
@@ -554,13 +701,15 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 				}
 				else
 				{
-					output.Add(start);
-					output.Add(x);
+					output[count++] = start;
+					output[count++] = x;
 				}
 
 				inResult = r;
 			}
 		}
+
+		return count;
 	}
 
 	/// <summary>Turns aliased rasterizer output (rows of runs) into bands.</summary>
@@ -620,9 +769,42 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 	/// <summary>Builds a canonical region from bands added top to bottom.</summary>
 	internal sealed class Builder
 	{
-		private readonly List<int> bandY = new();
-		private readonly List<int> bandStart = new() { 0 };
-		private readonly List<int> xs = new();
+		private int[] bandY;
+		private int[] bandStart;
+		private int[] xs;
+		private int bandCount;
+		private int xCount;
+
+		/// <summary>Initializes a new instance of the <see cref="Builder"/> class.</summary>
+		/// <param name="bandCapacity">The number of bands to make room for.</param>
+		/// <param name="coordinateCapacity">The number of interval coordinates to make room for.</param>
+		public Builder(int bandCapacity = 4, int coordinateCapacity = 16)
+		{
+			this.bandY = new int[2 * Math.Max(1, bandCapacity)];
+			this.bandStart = new int[Math.Max(1, bandCapacity) + 1];
+			this.xs = new int[Math.Max(2, coordinateCapacity)];
+		}
+
+		/// <summary>Gets the number of integers the buffers hold.</summary>
+		public int Capacity => this.bandY.Length + this.bandStart.Length + this.xs.Length;
+
+		/// <summary>Empties the builder for another region and makes room as the constructor does.</summary>
+		public void Reset(int bandCapacity, int coordinateCapacity)
+		{
+			this.bandCount = 0;
+			this.xCount = 0;
+			this.bandStart[0] = 0;
+			if (this.bandStart.Length < bandCapacity + 1)
+			{
+				this.bandY = new int[2 * bandCapacity];
+				this.bandStart = new int[bandCapacity + 1];
+			}
+
+			if (this.xs.Length < coordinateCapacity)
+			{
+				this.xs = new int[coordinateCapacity];
+			}
+		}
 
 		/// <summary>Adds band [<paramref name="top"/>, <paramref name="bottom"/>) with sorted, disjoint,
 		/// non-touching intervals (pairs). Bands must be added in increasing, non-overlapping order; empty bands are
@@ -634,10 +816,10 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 				return;
 			}
 
-			int count = this.bandY.Count / 2;
-			if (count > 0 && this.bandY[^1] == top)
+			int count = this.bandCount;
+			if (count > 0 && this.bandY[(2 * count) - 1] == top)
 			{
-				int s = this.bandStart[count - 1] * 2, e = this.bandStart[count] * 2;
+				int s = this.bandStart[count - 1] * 2, e = this.xCount;
 				if (e - s == intervals.Count)
 				{
 					bool same = true;
@@ -648,22 +830,103 @@ internal sealed class ScanRegion : IEquatable<ScanRegion>
 
 					if (same)
 					{
-						this.bandY[^1] = bottom;
+						this.bandY[(2 * count) - 1] = bottom;
 						return;
 					}
 				}
 			}
 
-			this.bandY.Add(top);
-			this.bandY.Add(bottom);
-			this.xs.AddRange(intervals);
-			this.bandStart.Add(this.xs.Count / 2);
+			this.Reserve(1, intervals.Count);
+			intervals.CopyTo(this.xs, this.xCount);
+			this.Append(top, bottom, intervals.Count);
+		}
+
+		/// <summary>Adds a band, see <see cref="AddBand(int, int, List{int})"/>.</summary>
+		public void AddBand(int top, int bottom, ReadOnlySpan<int> intervals)
+		{
+			if (intervals.Length == 0 || top >= bottom)
+			{
+				return;
+			}
+
+			int count = this.bandCount;
+			if (count > 0 && this.bandY[(2 * count) - 1] == top)
+			{
+				int s = this.bandStart[count - 1] * 2;
+				if (intervals.SequenceEqual(new ReadOnlySpan<int>(this.xs, s, this.xCount - s)))
+				{
+					this.bandY[(2 * count) - 1] = bottom;
+					return;
+				}
+			}
+
+			this.Reserve(1, intervals.Length);
+			intervals.CopyTo(this.xs.AsSpan(this.xCount));
+			this.Append(top, bottom, intervals.Length);
+		}
+
+		/// <summary>Adds bands [<paramref name="first"/>, <paramref name="end"/>) of <paramref name="source"/>
+		/// unchanged: the same as adding them one by one.</summary>
+		public void AddBands(ScanRegion source, int first, int end)
+		{
+			// The first one may extend the band above it; the others cannot, a region being canonical.
+			this.AddBand(source.bandY[2 * first], source.bandY[(2 * first) + 1], source.Intervals(first));
+			first++;
+			if (first >= end)
+			{
+				return;
+			}
+
+			int bands = end - first, from = 2 * source.bandStart[first], length = (2 * source.bandStart[end]) - from;
+			this.Reserve(bands, length);
+			Array.Copy(source.bandY, 2 * first, this.bandY, 2 * this.bandCount, 2 * bands);
+			Array.Copy(source.xs, from, this.xs, this.xCount, length);
+			int shift = (this.xCount - from) / 2;
+			for (int i = 1; i <= bands; i++)
+			{
+				this.bandStart[this.bandCount + i] = source.bandStart[first + i] + shift;
+			}
+
+			this.bandCount += bands;
+			this.xCount += length;
 		}
 
 		/// <summary>Creates the region.</summary>
 		public ScanRegion Build()
 		{
-			return this.bandY.Count == 0 ? Empty : new ScanRegion(this.bandY.ToArray(), this.bandStart.ToArray(), this.xs.ToArray());
+			if (this.bandCount == 0)
+			{
+				return Empty;
+			}
+
+			return new ScanRegion(
+				this.bandY.AsSpan(0, 2 * this.bandCount).ToArray(),
+				this.bandCount == 1 && this.xCount == 2 ? SingleBandStart : this.bandStart.AsSpan(0, this.bandCount + 1).ToArray(),
+				this.xs.AsSpan(0, this.xCount).ToArray());
+		}
+
+		private void Append(int top, int bottom, int length)
+		{
+			this.bandY[2 * this.bandCount] = top;
+			this.bandY[(2 * this.bandCount) + 1] = bottom;
+			this.xCount += length;
+			this.bandCount++;
+			this.bandStart[this.bandCount] = this.xCount / 2;
+		}
+
+		private void Reserve(int bands, int coordinates)
+		{
+			if (this.bandCount + bands + 1 > this.bandStart.Length)
+			{
+				int capacity = Math.Max(this.bandCount + bands, 2 * this.bandCount);
+				Array.Resize(ref this.bandY, 2 * capacity);
+				Array.Resize(ref this.bandStart, capacity + 1);
+			}
+
+			if (this.xCount + coordinates > this.xs.Length)
+			{
+				Array.Resize(ref this.xs, Math.Max(this.xCount + coordinates, 2 * this.xs.Length));
+			}
 		}
 	}
 }

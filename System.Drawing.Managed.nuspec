@@ -39,6 +39,10 @@
         <group targetFramework="net9.0" />
         <group targetFramework="net10.0" />
         <group targetFramework="net11.0" />
+        <group targetFramework="net8.0-windows7.0" />
+        <group targetFramework="net9.0-windows7.0" />
+        <group targetFramework="net10.0-windows7.0" />
+        <group targetFramework="net11.0-windows7.0" />
         <group targetFramework=".NETFramework4.8">
             <dependency id="System.Buffers" version="4.6.1" />
             <dependency id="System.Memory" version="4.6.3" />
@@ -90,17 +94,24 @@
       <file src=".\Package\buildTransitive\SystemDrawing-NT.targets" target="buildTransitive/" />
       <file src=".\Package\buildTransitive\SystemDrawing-NT.NetFramework.cs" target="buildTransitive/" />
       <file src=".\bin\Release\net48\System.Drawing.Managed.dll" target="lib/net48" />
+      <file src=".\bin\Release\net48\System.Drawing.Managed.pdb" target="lib/net48" />
       <file src=".\bin\Release\net8.0\System.Drawing.Managed.dll" target="lib/net8.0" />
+      <file src=".\bin\Release\net8.0\System.Drawing.Managed.pdb" target="lib/net8.0" />
       <file src=".\bin\Release\net48\System.Drawing.Managed.xml" target="lib/net48" />
       <file src=".\bin\Release\net8.0\System.Drawing.Managed.xml" target="lib/net8.0" />
 
       <file src=".\bin\Release\net9.0\System.Drawing.Managed.xml" target="lib/net9.0" />
       <file src=".\bin\Release\net9.0\System.Drawing.Managed.dll" target="lib/net9.0" />
+      <file src=".\bin\Release\net9.0\System.Drawing.Managed.pdb" target="lib/net9.0" />
 
       <file src=".\bin\Release\net10.0\System.Drawing.Managed.dll" target="lib/net10.0" />
+
+      <file src=".\bin\Release\net10.0\System.Drawing.Managed.pdb" target="lib/net10.0" />
       <file src=".\bin\Release\net10.0\System.Drawing.Managed.xml" target="lib/net10.0" />
 
       <file src=".\bin\Release\net11.0\System.Drawing.Managed.dll" target="lib/net11.0" />
+
+      <file src=".\bin\Release\net11.0\System.Drawing.Managed.pdb" target="lib/net11.0" />
       <file src=".\bin\Release\net11.0\System.Drawing.Managed.xml" target="lib/net11.0" />
 
       <!--
@@ -119,5 +130,27 @@
       <file src=".\bin\Release\net9.0\**\System.Drawing.Managed.resources.dll" target="lib/net9.0" />
       <file src=".\bin\Release\net10.0\**\System.Drawing.Managed.resources.dll" target="lib/net10.0" />
       <file src=".\bin\Release\net11.0\**\System.Drawing.Managed.resources.dll" target="lib/net11.0" />
+
+      <!--
+        netX.0-windows: the same library plus the casts to and from System.Drawing.Common's Image, Font and Icon. Only
+        Windows projects (Windows Forms, WPF, any netX.0-windows target) get it; netX.0 has no reference to
+        System.Drawing.Common, so Android, iOS, Linux and macOS never try to load it.
+      -->
+      <file src=".\bin\Release\net8.0-windows\System.Drawing.Managed.dll" target="lib/net8.0-windows7.0" />
+      <file src=".\bin\Release\net8.0-windows\System.Drawing.Managed.pdb" target="lib/net8.0-windows7.0" />
+      <file src=".\bin\Release\net8.0-windows\System.Drawing.Managed.xml" target="lib/net8.0-windows7.0" />
+      <file src=".\bin\Release\net8.0-windows\**\System.Drawing.Managed.resources.dll" target="lib/net8.0-windows7.0" />
+      <file src=".\bin\Release\net9.0-windows\System.Drawing.Managed.dll" target="lib/net9.0-windows7.0" />
+      <file src=".\bin\Release\net9.0-windows\System.Drawing.Managed.pdb" target="lib/net9.0-windows7.0" />
+      <file src=".\bin\Release\net9.0-windows\System.Drawing.Managed.xml" target="lib/net9.0-windows7.0" />
+      <file src=".\bin\Release\net9.0-windows\**\System.Drawing.Managed.resources.dll" target="lib/net9.0-windows7.0" />
+      <file src=".\bin\Release\net10.0-windows\System.Drawing.Managed.dll" target="lib/net10.0-windows7.0" />
+      <file src=".\bin\Release\net10.0-windows\System.Drawing.Managed.pdb" target="lib/net10.0-windows7.0" />
+      <file src=".\bin\Release\net10.0-windows\System.Drawing.Managed.xml" target="lib/net10.0-windows7.0" />
+      <file src=".\bin\Release\net10.0-windows\**\System.Drawing.Managed.resources.dll" target="lib/net10.0-windows7.0" />
+      <file src=".\bin\Release\net11.0-windows\System.Drawing.Managed.dll" target="lib/net11.0-windows7.0" />
+      <file src=".\bin\Release\net11.0-windows\System.Drawing.Managed.pdb" target="lib/net11.0-windows7.0" />
+      <file src=".\bin\Release\net11.0-windows\System.Drawing.Managed.xml" target="lib/net11.0-windows7.0" />
+      <file src=".\bin\Release\net11.0-windows\**\System.Drawing.Managed.resources.dll" target="lib/net11.0-windows7.0" />
   </files>
 </package>

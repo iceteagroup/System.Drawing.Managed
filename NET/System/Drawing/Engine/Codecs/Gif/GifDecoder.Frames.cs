@@ -173,7 +173,7 @@ internal static partial class GifDecoder
 			}
 			finally
 			{
-				LargeArrayPool<byte>.Return(indices);
+				ArrayBuffers<byte>.Return(indices);
 			}
 		}
 	}

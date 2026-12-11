@@ -79,7 +79,7 @@ public class MarginsConverter : ExpandableObjectConverter
 				nameof(value));
 		}
 
-		TypeConverter intConverter = TypeDescriptor.GetConverter(typeof(int));
+		TypeConverter intConverter = new Int32Converter();
 		int[] values = new int[4];
 		for (int i = 0; i < 4; i++)
 		{
@@ -112,7 +112,7 @@ public class MarginsConverter : ExpandableObjectConverter
 			{
 				culture ??= CultureInfo.CurrentCulture;
 				string separator = culture.TextInfo.ListSeparator + " ";
-				TypeConverter intConverter = TypeDescriptor.GetConverter(typeof(int));
+				TypeConverter intConverter = new Int32Converter();
 				return string.Join(
 					separator,
 					intConverter.ConvertToString(context, culture, margins.Left),

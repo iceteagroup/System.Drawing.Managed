@@ -13,7 +13,7 @@ namespace System.Drawing.Drawing2D;
 public sealed class GraphicsContainer : MarshalByRefObject
 {
 	// Fields to store the state of the Graphics object
-	private readonly Matrix transform;
+	private readonly System.Numerics.Matrix3x2 transform;
 	private readonly Region clip;
 	private readonly Region? containerClip;
 	private readonly System.Numerics.Matrix3x2 containerTransform;
@@ -41,8 +41,7 @@ public sealed class GraphicsContainer : MarshalByRefObject
 	// Constructor to capture the current state of the Graphics object
 	internal GraphicsContainer(Graphics graphics)
 	{
-		// the Transform getter already returns a copy
-		this.transform = graphics.Transform;
+		this.transform = graphics.TransformElements;
 
 		// Capture the current clipping region in device coordinates (a copy)
 		this.clip = graphics.GetDeviceClip();
@@ -76,17 +75,18 @@ public sealed class GraphicsContainer : MarshalByRefObject
 	/// Gets the translation of the world transformation saved by this snapshot (the transformation of the level that
 	/// was current when the container or the state was saved), for <see cref="Graphics.GetContextInfo(out PointF)"/>.
 	/// </summary>
-	internal PointF TransformOffset => new(this.transform.OffsetX, this.transform.OffsetY);
+	internal PointF TransformOffset => new(this.transform.M31, this.transform.M32);
 
 	// Method to restore the state to a Graphics object
 	internal void Restore(Graphics graphics)
 	{
 		// Restore the transformation matrix
-		graphics.Transform = this.transform;
+		graphics.RestoreTransform(this.transform);
 
 		// Restore the clipping region (in device coordinates, independent of the transformation)
+		// (the graphics takes the regions over: a snapshot is restored once, then it has left the stack of states)
 		graphics.RestoreDeviceClip(this.clip);
-		graphics.SetContainerClip(this.containerClip?.Clone());
+		graphics.SetContainerClip(this.containerClip);
 		graphics.ContainerTransform = this.containerTransform;
 
 		// Restore rendering settings

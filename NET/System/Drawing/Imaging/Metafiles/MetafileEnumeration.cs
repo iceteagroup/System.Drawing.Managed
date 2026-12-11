@@ -80,7 +80,7 @@ internal sealed class MetafileEnumeration : IDisposable
 					}
 					else
 					{
-						this.emf = new EmfPlayback(graphics, emfHeader!, destination, new EmfPlaybackReport(), owner.NestingDepth);
+						this.emf = new EmfPlayback(graphics, emfHeader!, destination, new EmfPlaybackReport(owner.ParentReport), owner.NestingDepth);
 						this.emf.Begin();
 					}
 				}
@@ -253,7 +253,7 @@ internal sealed class MetafileEnumeration : IDisposable
 
 		// The EMF players read the fields at their offsets in the record ([MS-EMF] 2.3), Type and Size included.
 		int length = checked(recordData.Length + 8);
-		byte[] buffer = LargeArrayPool<byte>.Rent(length);
+		byte[] buffer = ArrayBuffers<byte>.Rent(length);
 		try
 		{
 			BinaryPrimitives.WriteUInt32LittleEndian(buffer, (uint)type);
@@ -267,7 +267,7 @@ internal sealed class MetafileEnumeration : IDisposable
 		finally
 		{
 			Array.Clear(buffer, 0, length);
-			LargeArrayPool<byte>.Return(buffer);
+			ArrayBuffers<byte>.Return(buffer);
 		}
 	}
 }

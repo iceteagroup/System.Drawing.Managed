@@ -200,6 +200,80 @@ public class ScanRegionTests
 		Assert.Equal(region.FindBand(1), region.FindBand(1, ref hint)); // going backwards resets
 	}
 
+	[Fact]
+	public void OperandsInSeparateRowsMatchBruteForce()
+	{
+		// Bands of one operand above, below and between the bands of the other one are copied without being
+		// combined: the result must be the same set, in canonical form.
+		var random = new Random(77);
+		for (int iteration = 0; iteration < 400; iteration++)
+		{
+			Rectangle[] ra = StripRects(random, iteration % 2), rb = StripRects(random, (iteration / 2) % 2);
+			ScanRegion a = ScanRegion.FromRectangles(ra), b = ScanRegion.FromRectangles(rb);
+			bool[,] ga = Grid(ra), gb = Grid(rb);
+			AssertMatches(ga, a);
+			AssertMatches(gb, b);
+			AssertCanonical(a);
+			AssertCanonical(b);
+			(ScanRegion Result, Func<bool, bool, bool> Op)[] cases =
+			[
+				(a.Intersect(b), (x, y) => x && y),
+				(a.Union(b), (x, y) => x || y),
+				(a.Xor(b), (x, y) => x != y),
+				(a.Exclude(b), (x, y) => x && !y),
+				(a.Complement(b), (x, y) => y && !x),
+			];
+			foreach ((ScanRegion result, Func<bool, bool, bool> op) in cases)
+			{
+				AssertMatches(Op(ga, gb, op), result);
+				AssertCanonical(result);
+			}
+
+			Assert.Equal(a.Union(b), b.Union(a));
+			Assert.Equal(a.Xor(b), b.Xor(a));
+			Assert.Equal(a.Exclude(b), b.Complement(a));
+		}
+	}
+
+	private static Rectangle[] StripRects(Random random, int phase)
+	{
+		// Rectangles confined to horizontal strips four rows high, every other strip (the phase picks which), with
+		// repeated columns so that bands meeting at a strip boundary are sometimes identical.
+		int n = random.Next(0, 9);
+		var rects = new Rectangle[n];
+		for (int i = 0; i < n; i++)
+		{
+			int strip = (random.Next(0, 4) * 2) + (random.Next(0, 5) == 0 ? 1 - phase : phase);
+			int top = (strip * 4) - 3 + random.Next(0, 3);
+			int height = random.Next(1, (strip * 4) + 1 - top + 1);
+			rects[i] = new Rectangle(random.Next(0, 3) * 6, top, random.Next(1, 4) * 5, height);
+		}
+
+		return rects;
+	}
+
+	private static void AssertCanonical(ScanRegion region)
+	{
+		for (int band = 0; band < region.BandCount; band++)
+		{
+			Assert.True(region.BandTop(band) < region.BandBottom(band));
+			ReadOnlySpan<int> intervals = region.Intervals(band);
+			Assert.True(intervals.Length >= 2 && intervals.Length % 2 == 0);
+			for (int i = 1; i < intervals.Length; i++)
+			{
+				Assert.True(intervals[i - 1] < intervals[i], "intervals are sorted, disjoint and do not touch");
+			}
+
+			if (band > 0)
+			{
+				Assert.True(region.BandBottom(band - 1) <= region.BandTop(band));
+				Assert.False(
+					region.BandBottom(band - 1) == region.BandTop(band) && region.Intervals(band - 1).SequenceEqual(intervals),
+					"identical adjacent bands are merged");
+			}
+		}
+	}
+
 	private static Rectangle[] RandomRects(Random random)
 	{
 		int n = random.Next(0, 7);

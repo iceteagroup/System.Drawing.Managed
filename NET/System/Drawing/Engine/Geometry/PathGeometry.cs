@@ -56,6 +56,9 @@ internal sealed partial class PathGeometry : IPathSink
 	/// <summary>Gets the number of points.</summary>
 	public int Count => this.count;
 
+	/// <summary>Gets the number of points the buffers hold without growing.</summary>
+	public int Capacity => this.points.Length;
+
 	/// <summary>Gets the points.</summary>
 	public ReadOnlySpan<PointF> Points => new(this.points, 0, this.count);
 

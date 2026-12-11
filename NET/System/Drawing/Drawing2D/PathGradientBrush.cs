@@ -87,7 +87,7 @@ public partial class PathGradientBrush : Brush
 	{
 		// GDI+ goldens (brushes/pathgradient-ellipse): the centre is the mean of the points of the path itself (curve
 		// control points and the repeated closing point included), and the surround colours are counted against them.
-		PointF[] points = path.PathPoints;
+		PointF[] points = path.PointsView;
 		Vector2 sum = Vector2.Zero;
 		foreach (PointF p in points)
 		{
@@ -416,7 +416,7 @@ public partial class PathGradientBrush : Brush
 		// Curves are filled as the polygon of their flattened outline, not of their control points.
 		using GraphicsPath flat = (GraphicsPath)path.Clone();
 		flat.Flatten();
-		return flat.PathPoints;
+		return flat.PointsView;
 	}
 
 	private static PointF GetCenter(PointF[] points)

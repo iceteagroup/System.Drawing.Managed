@@ -191,7 +191,7 @@ internal sealed class EmfGdiWriter
 
 			this.FillShape(
 				g,
-				pen.Brush,
+				pen.StrokeBrush,
 				() => this.WritePolygonPath(contours),
 				stroke.Polygon.FillRule == FillRule.NonZero,
 				box,
@@ -201,7 +201,7 @@ internal sealed class EmfGdiWriter
 
 		if (stroke.Hairlines is { FigureCount: > 0 } hairlines)
 		{
-			if (pen.Brush is SolidBrush { Color.A: 255 } solid)
+			if (pen.StrokeBrush is SolidBrush { Color.A: 255 } solid)
 			{
 				this.CosmeticLines(solid.Color, hairlines);
 			}

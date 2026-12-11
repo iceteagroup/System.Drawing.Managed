@@ -1,0 +1,162 @@
+// Copyright (c) Ice Tea Group LLC.
+
+using System.Diagnostics;
+using SharpFuzz;
+
+namespace SystemDrawingManaged.Fuzz;
+
+internal static class Program
+{
+	private const string Usage = """
+		Usage: Fuzz <target> [mode]
+		  targets: image | svg | font | metafile
+
+		Fuzzer modes (SharpFuzz; the library must be instrumented with the sharpfuzz tool, see README.md):
+		  (none)              AFL / AFL++: the input comes from stdin (or from @@ through stdin redirection)
+		  --libfuzzer         libFuzzer through libfuzzer-dotnet (or SDM_FUZZ_LIBFUZZER=1, which libfuzzer-dotnet's single
+		                      --target_arg leaves no room for)
+		  --stdin             run once on stdin without a fuzzer (a crash report from the shell)
+
+		Replay (no fuzzer; every file runs through the target, crashes are listed and the exit code is 1):
+		  --replay <dir|file> a directory (recursive) or one file
+		    --ext png,jpg     only these extensions (default: every file)
+		    --verbose         print every file before it runs (attributes a fatal crash such as a stack overflow)
+		    --rethrow         stop at the first crash and let it escape, to catch it in a debugger
+		    --slow <seconds>  report files that take longer (default 5)
+		""";
+
+	private static int Main(string[] args)
+	{
+		if (args.Length == 0 || !Targets.All.TryGetValue(args[0], out var target))
+		{
+			Console.Error.WriteLine(Usage);
+			return 2;
+		}
+
+		string? replay = null, extensions = null;
+		bool libFuzzer = Environment.GetEnvironmentVariable("SDM_FUZZ_LIBFUZZER") == "1", stdin = false, verbose = false, rethrow = false;
+		double slow = 5;
+		for (int i = 1; i < args.Length; i++)
+		{
+			switch (args[i])
+			{
+				case "--replay" when i + 1 < args.Length:
+					replay = args[++i];
+					break;
+				case "--ext" when i + 1 < args.Length:
+					extensions = args[++i];
+					break;
+				case "--slow" when i + 1 < args.Length:
+					slow = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
+					break;
+				case "--libfuzzer":
+					libFuzzer = true;
+					break;
+				case "--stdin":
+					stdin = true;
+					break;
+				case "--verbose":
+					verbose = true;
+					break;
+				case "--rethrow":
+					rethrow = true;
+					break;
+				default:
+					Console.Error.WriteLine($"Unknown or incomplete option {args[i]}.\n{Usage}");
+					return 2;
+			}
+		}
+
+		if (replay != null)
+		{
+			return Replay(target.Run, replay, extensions, verbose, rethrow, slow);
+		}
+
+		if (stdin)
+		{
+			using Stream input = Console.OpenStandardInput();
+			target.Run(ReadAll(input));
+			return 0;
+		}
+
+		if (libFuzzer)
+		{
+			Fuzzer.LibFuzzer.Run(span => target.Run(span.ToArray()));
+		}
+		else
+		{
+			Fuzzer.Run(stream => target.Run(ReadAll(stream)));
+		}
+
+		return 0;
+	}
+
+	private static int Replay(Action<byte[]> run, string path, string? extensions, bool verbose, bool rethrow, double slowSeconds)
+	{
+		IEnumerable<string> files;
+		if (File.Exists(path))
+		{
+			files = new[] { path };
+		}
+		else if (Directory.Exists(path))
+		{
+			HashSet<string>? filter = extensions?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+				.Select(e => e.StartsWith('.') ? e : "." + e)
+				.ToHashSet(StringComparer.OrdinalIgnoreCase);
+			files = Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
+				.Where(f => filter == null || filter.Contains(Path.GetExtension(f)))
+				.OrderBy(f => f, StringComparer.Ordinal);
+		}
+		else
+		{
+			Console.Error.WriteLine($"{path} does not exist.");
+			return 2;
+		}
+
+		int total = 0, crashes = 0;
+		var failed = new List<string>();
+		foreach (string file in files)
+		{
+			total++;
+			if (verbose)
+			{
+				Console.Error.WriteLine($"run {file}");
+			}
+
+			byte[] data = File.ReadAllBytes(file);
+			var watch = Stopwatch.StartNew();
+			try
+			{
+				run(data);
+			}
+			catch (Exception e) when (!rethrow)
+			{
+				crashes++;
+				failed.Add(file);
+				Console.WriteLine($"CRASH {file} ({data.Length} bytes)");
+				Console.WriteLine(e.ToString());
+				Console.WriteLine();
+			}
+
+			if (watch.Elapsed.TotalSeconds > slowSeconds)
+			{
+				Console.WriteLine($"SLOW {file} ({data.Length} bytes): {watch.Elapsed.TotalSeconds:F1} s");
+			}
+		}
+
+		Console.WriteLine($"{total} file(s): {Targets.Accepted} accepted, {Targets.Rejected} rejected as invalid, {crashes} crash(es).");
+		foreach (string file in failed)
+		{
+			Console.WriteLine($"  {file}");
+		}
+
+		return crashes == 0 ? 0 : 1;
+	}
+
+	private static byte[] ReadAll(Stream stream)
+	{
+		using var buffer = new MemoryStream();
+		stream.CopyTo(buffer);
+		return buffer.ToArray();
+	}
+}

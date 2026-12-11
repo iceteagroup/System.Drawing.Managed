@@ -40,6 +40,20 @@ internal static class ImageCodecs
 	/// <summary>The GIF encoder options of the GDI+ <c>SaveAdd</c> layout.</summary>
 	private static readonly GifEncoderOptions SaveAddOptions = new() { SaveAddLayout = true };
 
+	/// <summary>A test hook that replaces the decoders of <see cref="Decode(byte[])"/> on the current thread.</summary>
+	[ThreadStatic]
+	private static Func<byte[], DecodedImageData>? testDecoder;
+
+	/// <summary>
+	/// Gets or sets a test hook that replaces the decoders of <see cref="Decode(byte[])"/> on the current thread, to
+	/// make a decoder throw what a malformed file would. <see langword="null"/> in production.
+	/// </summary>
+	internal static Func<byte[], DecodedImageData>? TestDecoder
+	{
+		get => testDecoder;
+		set => testDecoder = value;
+	}
+
 	/// <summary>Gets a value indicating whether the <see cref="GifSaveAddFramesSwitchName"/> switch is on (read on every save).</summary>
 	private static bool GifSaveAddFrames => AppContext.TryGetSwitch(GifSaveAddFramesSwitchName, out bool enabled) && enabled;
 
@@ -92,6 +106,19 @@ internal static class ImageCodecs
 	}
 
 	/// <summary>
+	/// Returns whether an exception thrown by a decoder means that the data is not a valid image: the exceptions the
+	/// decoders throw for malformed or unsupported data, and, as defense in depth against a check a hostile file got
+	/// past, the ones a missed check ends in (<see cref="IndexOutOfRangeException"/>, <see cref="NullReferenceException"/>,
+	/// <see cref="InvalidCastException"/>, <see cref="DivideByZeroException"/>). <see cref="OutOfMemoryException"/> is
+	/// not among them: an allocation that fails is not reported as invalid data.
+	/// </summary>
+	/// <param name="e">The exception.</param>
+	/// <returns><see langword="true"/> when the data is to be reported as not valid (<see cref="ArgumentException"/>).</returns>
+	internal static bool IsMalformedData(Exception e)
+		=> e is InvalidDataException or NotSupportedException or EndOfStreamException or OverflowException or ArgumentException
+			or IndexOutOfRangeException or NullReferenceException or InvalidCastException or DivideByZeroException;
+
+	/// <summary>
 	/// Decodes an image file. Malformed or unsupported data throws <see cref="ArgumentException"/> ("Parameter is not
 	/// valid."), as GDI+ does; the caller maps it for <see cref="Image.FromFile(string)"/>.
 	/// </summary>
@@ -101,9 +128,9 @@ internal static class ImageCodecs
 	{
 		try
 		{
-			return DecodeCore(data);
+			return testDecoder is { } hook ? hook(data) : DecodeCore(data);
 		}
-		catch (Exception e) when (e is InvalidDataException or NotSupportedException or EndOfStreamException or OverflowException or ArgumentException)
+		catch (Exception e) when (IsMalformedData(e))
 		{
 			throw new ArgumentException(InvalidParameter, e);
 		}
@@ -183,7 +210,7 @@ internal static class ImageCodecs
 	}
 
 	/// <summary>
-	/// Decodes a JPEG file held in an array rented from <see cref="LargeArrayPool{T}"/> (the first
+	/// Decodes a JPEG file held in an array rented from <see cref="ArrayBuffers{T}"/> (the first
 	/// <paramref name="length"/> bytes), taking ownership of the array: a file decoded on first use keeps it and gives it
 	/// back when its images let go of it (<see cref="DeferredJpeg"/>); otherwise it is given back before returning.
 	/// Malformed data throws <see cref="ArgumentException"/>, as <see cref="Decode(byte[])"/> does.
@@ -211,7 +238,7 @@ internal static class ImageCodecs
 			kept = true;
 			return deferred;
 		}
-		catch (Exception e) when (e is InvalidDataException or NotSupportedException or EndOfStreamException or OverflowException or ArgumentException)
+		catch (Exception e) when (IsMalformedData(e))
 		{
 			throw new ArgumentException(InvalidParameter, e);
 		}
@@ -219,7 +246,7 @@ internal static class ImageCodecs
 		{
 			if (!kept)
 			{
-				LargeArrayPool<byte>.Return(data);
+				ArrayBuffers<byte>.Return(data);
 			}
 		}
 	}

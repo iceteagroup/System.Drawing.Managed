@@ -1,6 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!--Versions. GenerateAssemblyInfo is false and the package is packed from System.Drawing.Managed.nuspec (nuget.exe), so:
+        - Properties/AssemblyInfo.cs is authoritative for the assemblies: AssemblyVersion (binding identity, 4.0.0.0) and
+          AssemblyFileVersion (the file version). The release pipeline bumps AssemblyFileVersion there.
+        - The package version is the one given to nuspec packing (-Version / $version$ in the nuspec), by default the next
+          AssemblyFileVersion (see the workflow build-and-publish.yml).
+        - FileVersion below does not reach the assemblies (nothing generates them); it is kept in step with
+          AssemblyFileVersion, because the release pipeline's version bump rewrites both.
+        - Version and the package metadata (Title, Authors, PackageProjectUrl, PackageReadmeFile, the packed README and
+          license files) only matter for 'dotnet pack' of this project, which the release does not use.
+      The net48 dependencies in the nuspec (System.Buffers, System.Memory, Microsoft.Bcl.HashCode) must match the
+      PackageReference items of the net48 target below.-->
   <PropertyGroup>
-    <TargetFrameworks>net48;net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <!--netX.0 runs everywhere (Linux, macOS, Android, iOS, WebAssembly) and references nothing of System.Drawing.Common.
+        netX.0-windows adds the casts to and from System.Drawing.Common's Image, Font and Icon (SDC_INTEROP).-->
+    <TargetFrameworks>net48;net8.0;net9.0;net10.0;net11.0;net8.0-windows;net9.0-windows;net10.0-windows;net11.0-windows</TargetFrameworks>
+    <!--Builds the -windows targets on Linux and macOS too (they need no Windows Desktop framework).-->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>true</ImplicitUsings>
     <NoWarn>CS8632</NoWarn>
     <SignAssembly>true</SignAssembly>
@@ -12,7 +27,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <CodeAnalysisRuleSet>System.Drawing.Managed.ruleset</CodeAnalysisRuleSet>
-    <FileVersion>4.2.0.0</FileVersion>
+    <FileVersion>4.2.1.1</FileVersion>
   </PropertyGroup>
   <PropertyGroup>
     <Version>4.0.0-preview.2</Version>
@@ -24,6 +39,21 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageId>SystemDrawing-NT</PackageId>
   </PropertyGroup>
+  <!--Debugging. Each assembly has a portable .pdb next to it that holds the symbols and the text of every source file,
+      so a debugger shows the code without a source server; the nuspec packs the .pdb files beside the assemblies. They
+      are not embedded in the assemblies: that would add about 2 MB to every application that ships SDM (WebAssembly
+      downloads included). Source Link is off on purpose: it maps the files to URLs of the remote of the repository the
+      build runs in, and the public repository (the one RepositoryUrl names) receives snapshot commits whose SHAs differ
+      from those of the repository that builds, so such URLs would be dead links. In GitHub Actions (hosted and
+      self-hosted runners) the build is deterministic: the same commit gives the same assemblies on any machine.-->
+  <PropertyGroup>
+    <DebugType>portable</DebugType>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EmbedAllSources>true</EmbedAllSources>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
   <ItemGroup>
     <!--Side folders (engine and SVG renderer tests, tools, samples, docs and the package's MSBuild files) are not part of the library.-->
     <Compile Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
@@ -31,6 +61,13 @@
     <EmbeddedResource Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
     <Content Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
   </ItemGroup>
+  <!--SDC_INTEROP: the casts to and from System.Drawing.Common (System.Drawing.dll on .NET Framework), only on Windows
+      targets. Without them netX.0 has no reference to System.Drawing.Common, so an application's dynamic code (the
+      runtime binder looks at the conversion operators of the types it binds) and reflection over SDM's types never try
+      to load it on Android, iOS or Linux, where it is not deployed. SDM itself uses no dynamic.-->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48' Or $(TargetFramework.EndsWith('-windows'))">
+    <DefineConstants>$(DefineConstants);SDC_INTEROP</DefineConstants>
+  </PropertyGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <!--The managed engine (NET/) runs on .NET Framework too: System.Drawing is referenced through an alias for its
         structs (Point, Rectangle, Color, ...), which WinForms shares, and for the casts to and from its Image, Font and Icon.-->
@@ -51,6 +88,18 @@
     <PackageReference Include="System.Memory" Version="4.6.3" />
     <PackageReference Include="Microsoft.Bcl.HashCode" Version="6.0.0" />
   </ItemGroup>
+  <!--Trimming and Native AOT: the netX.0 targets are trimmable and run the trim, AOT and single-file analyzers (net48 has no trimmer).-->
+  <PropertyGroup Condition="'$(TargetFramework)' != 'net48'">
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <!--The gates of the library (not of the tests and tools, which do not import this file) are errors: a public member that
+      is not in PublicAPI/ (RS0016, RS0017, RS0025, RS0036, RS0037), a nullable warning, and the trim and AOT analyzers
+      (IL2xxx: reflection on a Type or a member the trimmer cannot see; IL3050 and IL3051: run-time code generation).
+      Without this the build only warns, and a pipeline or a developer can miss a new one.-->
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);nullable;RS0016;RS0017;RS0025;RS0036;RS0037;IL2026;IL2046;IL2055;IL2057;IL2060;IL2062;IL2065;IL2067;IL2070;IL2072;IL2075;IL2077;IL2080;IL2087;IL2090;IL2091;IL2092;IL2093;IL2094;IL2095;IL2096;IL2097;IL2104;IL3050;IL3051</WarningsAsErrors>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(TargetFramework)' != 'net48'">
     <DrawingVersion>$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '\d+\.\d+'))</DrawingVersion>
   </PropertyGroup>
@@ -58,10 +107,11 @@
     <!--What .NET Framework lacks (Polyfills/) is part of .NET.-->
     <Compile Remove="Polyfills/**" />
     <None Include="Polyfills/**" />
-    <!--System.Drawing.Common through an alias, for the casts to and from its Image, Font and Icon and for device
-        contexts, icon handles and the screen on Windows. Private: it does not flow to the applications that use SDM.
-        Windows Forms and WPF applications get it from the Windows Desktop framework, others reference the package
-        when they need it (SystemDrawingCommon.Require names it when it is missing).-->
+  </ItemGroup>
+  <ItemGroup Condition="$(TargetFramework.EndsWith('-windows'))">
+    <!--System.Drawing.Common through an alias, for the casts to and from its Image, Font and Icon (SDC_INTEROP).
+        Private: it does not flow to the applications that use SDM. Windows Forms and WPF applications get it from the
+        Windows Desktop framework, others reference the package when they use the casts.-->
     <PackageReference Include="System.Drawing.Common" Version="$(DrawingVersion).0" Aliases="sdc" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
@@ -96,6 +146,12 @@
     <EmbeddedResource Include="NET\System\Drawing\Engine\Text\Unicode\Dictionaries\*.bin" LogicalName="System.Drawing.Engine.Text.Unicode.Dictionaries.%(Filename)%(Extension)" />
     <!--The AV1 quantizer matrices (tools/Av1Tables/make_tables.py).-->
     <EmbeddedResource Include="NET\System\Drawing\Engine\Codecs\Av1\Av1QuantizerMatrix.bin" LogicalName="System.Drawing.Engine.Codecs.Av1.Av1QuantizerMatrix.bin" />
+    <!--PDF engine (Wisej.AI.Pdf, docs/pdf/PLAN.md): Adobe glyph lists, predefined CMaps and CID-to-Unicode tables, Core 14 metrics (notices in THIRD-PARTY-NOTICES.txt).-->
+    <EmbeddedResource Include="NET\System\Drawing\Pdf\Engine\Resources\glyphlist.txt" LogicalName="System.Drawing.Pdf.Engine.Resources.glyphlist.txt" />
+    <EmbeddedResource Include="NET\System\Drawing\Pdf\Engine\Resources\zapfdingbats.txt" LogicalName="System.Drawing.Pdf.Engine.Resources.zapfdingbats.txt" />
+    <EmbeddedResource Include="NET\System\Drawing\Pdf\Engine\Resources\CMaps\cmaps.bin" LogicalName="System.Drawing.Pdf.Engine.Resources.CMaps.cmaps.bin" />
+    <EmbeddedResource Include="NET\System\Drawing\Pdf\Engine\Resources\CMaps\cid2unicode.bin" LogicalName="System.Drawing.Pdf.Engine.Resources.CMaps.cid2unicode.bin" />
+    <EmbeddedResource Include="NET\System\Drawing\Pdf\Engine\Resources\Standard14\core14.bin" LogicalName="System.Drawing.Pdf.Engine.Resources.Standard14.core14.bin" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Resources\LICENSE-Unicode-ICU-dictionaries.txt">
@@ -121,6 +177,25 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+  </ItemGroup>
+  <!--Public API baseline (Microsoft.CodeAnalysis.PublicApiAnalyzers): PublicAPI/PublicAPI.Shipped.txt and .Unshipped.txt hold
+      what every target shares and PublicAPI/<target>/ what only that target has (net48 and the -windows casts differ). The
+      analyzer runs only for the targets that have a PublicAPI/<target> folder (every target; net11.0 needs the .NET 11 SDK).
+      tools/PublicApi/update.py regenerates the files; see tools/PublicApi/README.md.
+      RS0022, RS0026 and RS0027 (API design rules on overloads and constructors, which the System.Drawing API
+      deliberately does not follow) are off: they describe the shape of the API, not a change to it.-->
+  <PropertyGroup>
+    <SdmPublicApiDir Condition="'$(SdmPublicApiDir)' == ''">PublicAPI</SdmPublicApiDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(SdmPublicApiDir)/$(TargetFramework)')">
+    <NoWarn>$(NoWarn);RS0022;RS0026;RS0027</NoWarn>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(SdmPublicApiDir)/$(TargetFramework)')">
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="4.14.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <AdditionalFiles Include="$(SdmPublicApiDir)/PublicAPI.Shipped.txt;$(SdmPublicApiDir)/PublicAPI.Unshipped.txt;$(SdmPublicApiDir)/$(TargetFramework)/PublicAPI.Shipped.txt;$(SdmPublicApiDir)/$(TargetFramework)/PublicAPI.Unshipped.txt" />
   </ItemGroup>
   <ItemGroup>
     <Compile Update="Resources\SR.Designer.cs">

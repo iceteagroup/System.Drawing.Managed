@@ -20,7 +20,7 @@ internal sealed partial class LookupEngine
 {
 	private GlyphBuffer buffer = null!;
 	private LayoutTable table = null!;
-	private byte[] data = [];
+	private FontBytes data;
 	private GdefTable? gdef;
 	private bool isGpos;
 
@@ -78,7 +78,7 @@ internal sealed partial class LookupEngine
 	{
 		this.buffer = null!;
 		this.table = null!;
-		this.data = [];
+		this.data = default;
 		this.gdef = null;
 	}
 

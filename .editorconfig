@@ -103,3 +103,7 @@ dotnet_style_prefer_inferred_anonymous_type_member_names = true:suggestion
 dotnet_style_prefer_compound_assignment = true:suggestion
 dotnet_style_prefer_simplified_interpolation = true:suggestion
 dotnet_style_prefer_collection_expression = when_types_loosely_match:suggestion
+
+# The PDF engine imported from Wisej.AI.Pdf (docs/pdf/PLAN.md) keeps its own code style: no style analyzers.
+[NET/System/Drawing/Pdf/Engine/**.cs]
+dotnet_analyzer_diagnostic.severity = none

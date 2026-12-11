@@ -10,705 +10,711 @@ public static class Pens
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Transparent => new(Color.Transparent, true);
+	public static Pen Transparent => Get(KnownColor.Transparent);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen AliceBlue => new(Color.AliceBlue, true);
+	public static Pen AliceBlue => Get(KnownColor.AliceBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen AntiqueWhite => new(Color.AntiqueWhite, true);
+	public static Pen AntiqueWhite => Get(KnownColor.AntiqueWhite);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Aqua => new(Color.Aqua, true);
+	public static Pen Aqua => Get(KnownColor.Aqua);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Aquamarine => new(Color.Aquamarine, true);
+	public static Pen Aquamarine => Get(KnownColor.Aquamarine);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Azure => new(Color.Azure, true);
+	public static Pen Azure => Get(KnownColor.Azure);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Beige => new(Color.Beige, true);
+	public static Pen Beige => Get(KnownColor.Beige);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Bisque => new(Color.Bisque, true);
+	public static Pen Bisque => Get(KnownColor.Bisque);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Black => new(Color.Black, true);
+	public static Pen Black => Get(KnownColor.Black);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen BlanchedAlmond => new(Color.BlanchedAlmond, true);
+	public static Pen BlanchedAlmond => Get(KnownColor.BlanchedAlmond);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Blue => new(Color.Blue, true);
+	public static Pen Blue => Get(KnownColor.Blue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen BlueViolet => new(Color.BlueViolet, true);
+	public static Pen BlueViolet => Get(KnownColor.BlueViolet);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Brown => new(Color.Brown, true);
+	public static Pen Brown => Get(KnownColor.Brown);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen BurlyWood => new(Color.BurlyWood, true);
+	public static Pen BurlyWood => Get(KnownColor.BurlyWood);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen CadetBlue => new(Color.CadetBlue, true);
+	public static Pen CadetBlue => Get(KnownColor.CadetBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Chartreuse => new(Color.Chartreuse, true);
+	public static Pen Chartreuse => Get(KnownColor.Chartreuse);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Chocolate => new(Color.Chocolate, true);
+	public static Pen Chocolate => Get(KnownColor.Chocolate);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Coral => new(Color.Coral, true);
+	public static Pen Coral => Get(KnownColor.Coral);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen CornflowerBlue => new(Color.CornflowerBlue, true);
+	public static Pen CornflowerBlue => Get(KnownColor.CornflowerBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Cornsilk => new(Color.Cornsilk, true);
+	public static Pen Cornsilk => Get(KnownColor.Cornsilk);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Crimson => new(Color.Crimson, true);
+	public static Pen Crimson => Get(KnownColor.Crimson);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Cyan => new(Color.Cyan, true);
+	public static Pen Cyan => Get(KnownColor.Cyan);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkBlue => new(Color.DarkBlue, true);
+	public static Pen DarkBlue => Get(KnownColor.DarkBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkCyan => new(Color.DarkCyan, true);
+	public static Pen DarkCyan => Get(KnownColor.DarkCyan);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkGoldenrod => new(Color.DarkGoldenrod, true);
+	public static Pen DarkGoldenrod => Get(KnownColor.DarkGoldenrod);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkGray => new(Color.DarkGray, true);
+	public static Pen DarkGray => Get(KnownColor.DarkGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkGreen => new(Color.DarkGreen, true);
+	public static Pen DarkGreen => Get(KnownColor.DarkGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkKhaki => new(Color.DarkKhaki, true);
+	public static Pen DarkKhaki => Get(KnownColor.DarkKhaki);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkMagenta => new(Color.DarkMagenta, true);
+	public static Pen DarkMagenta => Get(KnownColor.DarkMagenta);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkOliveGreen => new(Color.DarkOliveGreen, true);
+	public static Pen DarkOliveGreen => Get(KnownColor.DarkOliveGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkOrange => new(Color.DarkOrange, true);
+	public static Pen DarkOrange => Get(KnownColor.DarkOrange);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkOrchid => new(Color.DarkOrchid, true);
+	public static Pen DarkOrchid => Get(KnownColor.DarkOrchid);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkRed => new(Color.DarkRed, true);
+	public static Pen DarkRed => Get(KnownColor.DarkRed);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkSalmon => new(Color.DarkSalmon, true);
+	public static Pen DarkSalmon => Get(KnownColor.DarkSalmon);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkSeaGreen => new(Color.DarkSeaGreen, true);
+	public static Pen DarkSeaGreen => Get(KnownColor.DarkSeaGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkSlateBlue => new(Color.DarkSlateBlue, true);
+	public static Pen DarkSlateBlue => Get(KnownColor.DarkSlateBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkSlateGray => new(Color.DarkSlateGray, true);
+	public static Pen DarkSlateGray => Get(KnownColor.DarkSlateGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkTurquoise => new(Color.DarkTurquoise, true);
+	public static Pen DarkTurquoise => Get(KnownColor.DarkTurquoise);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DarkViolet => new(Color.DarkViolet, true);
+	public static Pen DarkViolet => Get(KnownColor.DarkViolet);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DeepPink => new(Color.DeepPink, true);
+	public static Pen DeepPink => Get(KnownColor.DeepPink);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DeepSkyBlue => new(Color.DeepSkyBlue, true);
+	public static Pen DeepSkyBlue => Get(KnownColor.DeepSkyBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DimGray => new(Color.DimGray, true);
+	public static Pen DimGray => Get(KnownColor.DimGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen DodgerBlue => new(Color.DodgerBlue, true);
+	public static Pen DodgerBlue => Get(KnownColor.DodgerBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Firebrick => new(Color.Firebrick, true);
+	public static Pen Firebrick => Get(KnownColor.Firebrick);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen FloralWhite => new(Color.FloralWhite, true);
+	public static Pen FloralWhite => Get(KnownColor.FloralWhite);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen ForestGreen => new(Color.ForestGreen, true);
+	public static Pen ForestGreen => Get(KnownColor.ForestGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Fuchsia => new(Color.Fuchsia, true);
+	public static Pen Fuchsia => Get(KnownColor.Fuchsia);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Gainsboro => new(Color.Gainsboro, true);
+	public static Pen Gainsboro => Get(KnownColor.Gainsboro);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen GhostWhite => new(Color.GhostWhite, true);
+	public static Pen GhostWhite => Get(KnownColor.GhostWhite);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Gold => new(Color.Gold, true);
+	public static Pen Gold => Get(KnownColor.Gold);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Goldenrod => new(Color.Goldenrod, true);
+	public static Pen Goldenrod => Get(KnownColor.Goldenrod);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Gray => new(Color.Gray, true);
+	public static Pen Gray => Get(KnownColor.Gray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Green => new(Color.Green, true);
+	public static Pen Green => Get(KnownColor.Green);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen GreenYellow => new(Color.GreenYellow, true);
+	public static Pen GreenYellow => Get(KnownColor.GreenYellow);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Honeydew => new(Color.Honeydew, true);
+	public static Pen Honeydew => Get(KnownColor.Honeydew);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen HotPink => new(Color.HotPink, true);
+	public static Pen HotPink => Get(KnownColor.HotPink);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen IndianRed => new(Color.IndianRed, true);
+	public static Pen IndianRed => Get(KnownColor.IndianRed);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Indigo => new(Color.Indigo, true);
+	public static Pen Indigo => Get(KnownColor.Indigo);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Ivory => new(Color.Ivory, true);
+	public static Pen Ivory => Get(KnownColor.Ivory);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Khaki => new(Color.Khaki, true);
+	public static Pen Khaki => Get(KnownColor.Khaki);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Lavender => new(Color.Lavender, true);
+	public static Pen Lavender => Get(KnownColor.Lavender);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LavenderBlush => new(Color.LavenderBlush, true);
+	public static Pen LavenderBlush => Get(KnownColor.LavenderBlush);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LawnGreen => new(Color.LawnGreen, true);
+	public static Pen LawnGreen => Get(KnownColor.LawnGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LemonChiffon => new(Color.LemonChiffon, true);
+	public static Pen LemonChiffon => Get(KnownColor.LemonChiffon);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightBlue => new(Color.LightBlue, true);
+	public static Pen LightBlue => Get(KnownColor.LightBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightCoral => new(Color.LightCoral, true);
+	public static Pen LightCoral => Get(KnownColor.LightCoral);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightCyan => new(Color.LightCyan, true);
+	public static Pen LightCyan => Get(KnownColor.LightCyan);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightGoldenrodYellow => new(Color.LightGoldenrodYellow, true);
+	public static Pen LightGoldenrodYellow => Get(KnownColor.LightGoldenrodYellow);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightGreen => new(Color.LightGreen, true);
+	public static Pen LightGreen => Get(KnownColor.LightGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightGray => new(Color.LightGray, true);
+	public static Pen LightGray => Get(KnownColor.LightGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightPink => new(Color.LightPink, true);
+	public static Pen LightPink => Get(KnownColor.LightPink);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightSalmon => new(Color.LightSalmon, true);
+	public static Pen LightSalmon => Get(KnownColor.LightSalmon);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightSeaGreen => new(Color.LightSeaGreen, true);
+	public static Pen LightSeaGreen => Get(KnownColor.LightSeaGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightSkyBlue => new(Color.LightSkyBlue, true);
+	public static Pen LightSkyBlue => Get(KnownColor.LightSkyBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightSlateGray => new(Color.LightSlateGray, true);
+	public static Pen LightSlateGray => Get(KnownColor.LightSlateGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightSteelBlue => new(Color.LightSteelBlue, true);
+	public static Pen LightSteelBlue => Get(KnownColor.LightSteelBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LightYellow => new(Color.LightYellow, true);
+	public static Pen LightYellow => Get(KnownColor.LightYellow);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Lime => new(Color.Lime, true);
+	public static Pen Lime => Get(KnownColor.Lime);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen LimeGreen => new(Color.LimeGreen, true);
+	public static Pen LimeGreen => Get(KnownColor.LimeGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Linen => new(Color.Linen, true);
+	public static Pen Linen => Get(KnownColor.Linen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Magenta => new(Color.Magenta, true);
+	public static Pen Magenta => Get(KnownColor.Magenta);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Maroon => new(Color.Maroon, true);
+	public static Pen Maroon => Get(KnownColor.Maroon);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MediumAquamarine => new(Color.MediumAquamarine, true);
+	public static Pen MediumAquamarine => Get(KnownColor.MediumAquamarine);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MediumBlue => new(Color.MediumBlue, true);
+	public static Pen MediumBlue => Get(KnownColor.MediumBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MediumOrchid => new(Color.MediumOrchid, true);
+	public static Pen MediumOrchid => Get(KnownColor.MediumOrchid);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MediumPurple => new(Color.MediumPurple, true);
+	public static Pen MediumPurple => Get(KnownColor.MediumPurple);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MediumSeaGreen => new(Color.MediumSeaGreen, true);
+	public static Pen MediumSeaGreen => Get(KnownColor.MediumSeaGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MediumSlateBlue => new(Color.MediumSlateBlue, true);
+	public static Pen MediumSlateBlue => Get(KnownColor.MediumSlateBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MediumSpringGreen => new(Color.MediumSpringGreen, true);
+	public static Pen MediumSpringGreen => Get(KnownColor.MediumSpringGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MediumTurquoise => new(Color.MediumTurquoise, true);
+	public static Pen MediumTurquoise => Get(KnownColor.MediumTurquoise);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MediumVioletRed => new(Color.MediumVioletRed, true);
+	public static Pen MediumVioletRed => Get(KnownColor.MediumVioletRed);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MidnightBlue => new(Color.MidnightBlue, true);
+	public static Pen MidnightBlue => Get(KnownColor.MidnightBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MintCream => new(Color.MintCream, true);
+	public static Pen MintCream => Get(KnownColor.MintCream);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen MistyRose => new(Color.MistyRose, true);
+	public static Pen MistyRose => Get(KnownColor.MistyRose);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Moccasin => new(Color.Moccasin, true);
+	public static Pen Moccasin => Get(KnownColor.Moccasin);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen NavajoWhite => new(Color.NavajoWhite, true);
+	public static Pen NavajoWhite => Get(KnownColor.NavajoWhite);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Navy => new(Color.Navy, true);
+	public static Pen Navy => Get(KnownColor.Navy);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen OldLace => new(Color.OldLace, true);
+	public static Pen OldLace => Get(KnownColor.OldLace);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Olive => new(Color.Olive, true);
+	public static Pen Olive => Get(KnownColor.Olive);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen OliveDrab => new(Color.OliveDrab, true);
+	public static Pen OliveDrab => Get(KnownColor.OliveDrab);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Orange => new(Color.Orange, true);
+	public static Pen Orange => Get(KnownColor.Orange);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen OrangeRed => new(Color.OrangeRed, true);
+	public static Pen OrangeRed => Get(KnownColor.OrangeRed);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Orchid => new(Color.Orchid, true);
+	public static Pen Orchid => Get(KnownColor.Orchid);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen PaleGoldenrod => new(Color.PaleGoldenrod, true);
+	public static Pen PaleGoldenrod => Get(KnownColor.PaleGoldenrod);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen PaleGreen => new(Color.PaleGreen, true);
+	public static Pen PaleGreen => Get(KnownColor.PaleGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen PaleTurquoise => new(Color.PaleTurquoise, true);
+	public static Pen PaleTurquoise => Get(KnownColor.PaleTurquoise);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen PaleVioletRed => new(Color.PaleVioletRed, true);
+	public static Pen PaleVioletRed => Get(KnownColor.PaleVioletRed);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen PapayaWhip => new(Color.PapayaWhip, true);
+	public static Pen PapayaWhip => Get(KnownColor.PapayaWhip);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen PeachPuff => new(Color.PeachPuff, true);
+	public static Pen PeachPuff => Get(KnownColor.PeachPuff);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Peru => new(Color.Peru, true);
+	public static Pen Peru => Get(KnownColor.Peru);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Pink => new(Color.Pink, true);
+	public static Pen Pink => Get(KnownColor.Pink);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Plum => new(Color.Plum, true);
+	public static Pen Plum => Get(KnownColor.Plum);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen PowderBlue => new(Color.PowderBlue, true);
+	public static Pen PowderBlue => Get(KnownColor.PowderBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Purple => new(Color.Purple, true);
+	public static Pen Purple => Get(KnownColor.Purple);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Red => new(Color.Red, true);
+	public static Pen Red => Get(KnownColor.Red);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen RosyBrown => new(Color.RosyBrown, true);
+	public static Pen RosyBrown => Get(KnownColor.RosyBrown);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen RoyalBlue => new(Color.RoyalBlue, true);
+	public static Pen RoyalBlue => Get(KnownColor.RoyalBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen SaddleBrown => new(Color.SaddleBrown, true);
+	public static Pen SaddleBrown => Get(KnownColor.SaddleBrown);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Salmon => new(Color.Salmon, true);
+	public static Pen Salmon => Get(KnownColor.Salmon);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen SandyBrown => new(Color.SandyBrown, true);
+	public static Pen SandyBrown => Get(KnownColor.SandyBrown);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen SeaGreen => new(Color.SeaGreen, true);
+	public static Pen SeaGreen => Get(KnownColor.SeaGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen SeaShell => new(Color.SeaShell, true);
+	public static Pen SeaShell => Get(KnownColor.SeaShell);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Sienna => new(Color.Sienna, true);
+	public static Pen Sienna => Get(KnownColor.Sienna);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Silver => new(Color.Silver, true);
+	public static Pen Silver => Get(KnownColor.Silver);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen SkyBlue => new(Color.SkyBlue, true);
+	public static Pen SkyBlue => Get(KnownColor.SkyBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen SlateBlue => new(Color.SlateBlue, true);
+	public static Pen SlateBlue => Get(KnownColor.SlateBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen SlateGray => new(Color.SlateGray, true);
+	public static Pen SlateGray => Get(KnownColor.SlateGray);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Snow => new(Color.Snow, true);
+	public static Pen Snow => Get(KnownColor.Snow);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen SpringGreen => new(Color.SpringGreen, true);
+	public static Pen SpringGreen => Get(KnownColor.SpringGreen);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen SteelBlue => new(Color.SteelBlue, true);
+	public static Pen SteelBlue => Get(KnownColor.SteelBlue);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Tan => new(Color.Tan, true);
+	public static Pen Tan => Get(KnownColor.Tan);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Teal => new(Color.Teal, true);
+	public static Pen Teal => Get(KnownColor.Teal);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Thistle => new(Color.Thistle, true);
+	public static Pen Thistle => Get(KnownColor.Thistle);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Tomato => new(Color.Tomato, true);
+	public static Pen Tomato => Get(KnownColor.Tomato);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Turquoise => new(Color.Turquoise, true);
+	public static Pen Turquoise => Get(KnownColor.Turquoise);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Violet => new(Color.Violet, true);
+	public static Pen Violet => Get(KnownColor.Violet);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Wheat => new(Color.Wheat, true);
+	public static Pen Wheat => Get(KnownColor.Wheat);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen White => new(Color.White, true);
+	public static Pen White => Get(KnownColor.White);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen WhiteSmoke => new(Color.WhiteSmoke, true);
+	public static Pen WhiteSmoke => Get(KnownColor.WhiteSmoke);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen Yellow => new(Color.Yellow, true);
+	public static Pen Yellow => Get(KnownColor.Yellow);
 
 	/// <summary>
 	/// Gets a system-defined <see cref="Pen"/> object with a width of 1.
 	/// </summary>
-	public static Pen YellowGreen => new(Color.YellowGreen, true);
+	public static Pen YellowGreen => Get(KnownColor.YellowGreen);
+
+	// One pen per color for the whole process, as System.Drawing keeps one per thread: stock pens are immutable (they
+	// cannot be changed or disposed), so they are safe to share, and a property read allocates nothing.
+	private static readonly Pen?[] Stock = new Pen?[256];
+
+	private static Pen Get(KnownColor color) => Stock[(int)color] ??= new Pen(Color.FromKnownColor(color), true);
 }

@@ -45,9 +45,18 @@ internal abstract class RegionNode
 	/// <summary>Gets the GDI+ node type.</summary>
 	public abstract uint Type { get; }
 
-	/// <summary>Returns a deep copy.</summary>
+	/// <summary>Returns a node for another region: the node itself, as nodes never change.</summary>
 	/// <returns>The copy.</returns>
 	public abstract RegionNode Clone();
+
+	/// <summary>The scans a node last produced. A node never changes, so they stay valid; regions that share the node
+	/// (clones, the clips made from one another) share them. Replaced as a whole: reading it needs no lock.</summary>
+	private protected sealed class ScanCache(float pixelCenter, Rectangle? bounds, ScanRegion scans)
+	{
+		public ScanRegion Scans { get; } = scans;
+
+		public bool Matches(float center, Rectangle? limit) => pixelCenter == center && bounds == limit;
+	}
 
 	/// <summary>Returns this node transformed by <paramref name="matrix"/> (this node may be reused).</summary>
 	/// <param name="matrix">The matrix.</param>
@@ -147,15 +156,17 @@ internal sealed class RectRegionNode : RegionNode
 	public override ScanRegion ToScans(float pixelCenter, Rectangle? bounds, Rasterizer rasterizer)
 	{
 		ScanRegion scans = ScanRegion.FromRectangle(this.Rect, pixelCenter);
-		return bounds.HasValue ? scans.Intersect(ScanRegion.FromRectangle(bounds.Value)) : scans;
+		return bounds.HasValue ? scans.Intersect(bounds.Value) : scans;
 	}
 }
 
 /// <summary>A path (filled with its fill mode).</summary>
 internal sealed class PathRegionNode : RegionNode
 {
+	private ScanCache? scanCache;
+
 	/// <summary>Initializes a new instance of the <see cref="PathRegionNode"/> class.</summary>
-	/// <param name="path">The path, owned by the node.</param>
+	/// <param name="path">The path, owned by the node (never changed afterwards).</param>
 	public PathRegionNode(PathGeometry path) => this.Path = path;
 
 	/// <summary>Gets the path.</summary>
@@ -165,26 +176,42 @@ internal sealed class PathRegionNode : RegionNode
 	public override uint Type => TypePath;
 
 	/// <inheritdoc/>
-	public override RegionNode Clone() => new PathRegionNode(this.Path.Clone());
+	public override RegionNode Clone() => this;
 
 	/// <inheritdoc/>
 	public override RegionNode Transform(in Matrix3x2 matrix)
 	{
-		this.Path.Transform(matrix);
-		return this;
+		if (matrix.IsIdentity)
+		{
+			return this;
+		}
+
+		PathGeometry path = this.Path.Clone();
+		path.Transform(matrix);
+		return new PathRegionNode(path);
 	}
 
 	/// <inheritdoc/>
 	public override ScanRegion ToScans(float pixelCenter, Rectangle? bounds, Rasterizer rasterizer)
 	{
+		ScanCache? cache = this.scanCache;
+		if (cache != null && cache.Matches(pixelCenter, bounds))
+		{
+			return cache.Scans;
+		}
+
 		Polygon polygon = PathFlattener.ToPolygon(this.Path, Matrix3x2.Identity);
-		return ScanRegion.FromPolygon(polygon, pixelCenter, rasterizer, bounds);
+		ScanRegion scans = ScanRegion.FromPolygon(polygon, pixelCenter, rasterizer, bounds);
+		this.scanCache = new ScanCache(pixelCenter, bounds, scans);
+		return scans;
 	}
 }
 
 /// <summary>Two regions combined.</summary>
 internal sealed class CombineRegionNode : RegionNode
 {
+	private ScanCache? scanCache;
+
 	/// <summary>Initializes a new instance of the <see cref="CombineRegionNode"/> class.</summary>
 	/// <param name="mode">The combine mode (Intersect, Union, Xor, Exclude or Complement).</param>
 	/// <param name="left">The left operand.</param>
@@ -200,28 +227,86 @@ internal sealed class CombineRegionNode : RegionNode
 	public EngineCombineMode Mode { get; }
 
 	/// <summary>Gets the left operand.</summary>
-	public RegionNode Left { get; private set; }
+	public RegionNode Left { get; }
 
 	/// <summary>Gets the right operand.</summary>
-	public RegionNode Right { get; private set; }
+	public RegionNode Right { get; }
 
 	/// <inheritdoc/>
 	public override uint Type => (uint)this.Mode;
 
 	/// <inheritdoc/>
-	public override RegionNode Clone() => new CombineRegionNode(this.Mode, this.Left.Clone(), this.Right.Clone());
+	public override RegionNode Clone() => this;
 
 	/// <inheritdoc/>
 	public override RegionNode Transform(in Matrix3x2 matrix)
 	{
-		this.Left = this.Left.Transform(matrix);
-		this.Right = this.Right.Transform(matrix);
-		return this;
+		RegionNode left = this.Left.Transform(matrix), right = this.Right.Transform(matrix);
+		return ReferenceEquals(left, this.Left) && ReferenceEquals(right, this.Right) ? this : new CombineRegionNode(this.Mode, left, right);
 	}
 
 	/// <inheritdoc/>
 	public override ScanRegion ToScans(float pixelCenter, Rectangle? bounds, Rasterizer rasterizer)
-		=> this.Left.ToScans(pixelCenter, bounds, rasterizer).Combine(this.Right.ToScans(pixelCenter, bounds, rasterizer), this.Mode);
+	{
+		// A clip is the clip before it combined with one more operand: the scans of that earlier clip are still here.
+		ScanCache? cache = this.scanCache;
+		if (cache != null && cache.Matches(pixelCenter, bounds))
+		{
+			return cache.Scans;
+		}
+
+		ScanRegion scans = this.ComputeScans(pixelCenter, bounds, rasterizer);
+		this.scanCache = new ScanCache(pixelCenter, bounds, scans);
+		return scans;
+	}
+
+	private ScanRegion ComputeScans(float pixelCenter, Rectangle? bounds, Rasterizer rasterizer)
+	{
+		// The left operand is usually the clip this one was made from, whose scans are known: one combination then,
+		// not the whole chain again. (The result is the same set, and a region has one representation.)
+		if (this.Left is CombineRegionNode known && known.scanCache is { } left && left.Matches(pixelCenter, bounds))
+		{
+			return left.Scans.Combine(this.Right.ToScans(pixelCenter, bounds, rasterizer), this.Mode);
+		}
+
+		// A region built by combining one operand after the other with the same mode (the usual way: a rectangle
+		// minus many rectangles, a union of many) is a chain down the left side. Combining it in that order costs
+		// the size of the growing result at every step; the operands are combined pairwise instead, which is the
+		// same set (a - b - c = a - (b | c); union, intersection and xor are associative).
+		if (this.Mode is EngineCombineMode.Exclude or EngineCombineMode.Union or EngineCombineMode.Intersect or EngineCombineMode.Xor
+			&& this.Left is CombineRegionNode next && next.Mode == this.Mode)
+		{
+			var operands = new List<ScanRegion>();
+			RegionNode node = this;
+			while (node is CombineRegionNode combine && combine.Mode == this.Mode)
+			{
+				operands.Add(combine.Right.ToScans(pixelCenter, bounds, rasterizer));
+				node = combine.Left;
+			}
+
+			ScanRegion first = node.ToScans(pixelCenter, bounds, rasterizer);
+			if (this.Mode == EngineCombineMode.Exclude)
+			{
+				return first.Exclude(CombineAll(operands, 0, operands.Count, EngineCombineMode.Union));
+			}
+
+			operands.Add(first);
+			return CombineAll(operands, 0, operands.Count, this.Mode);
+		}
+
+		return this.Left.ToScans(pixelCenter, bounds, rasterizer).Combine(this.Right.ToScans(pixelCenter, bounds, rasterizer), this.Mode);
+	}
+
+	private static ScanRegion CombineAll(List<ScanRegion> list, int start, int count, EngineCombineMode mode)
+	{
+		if (count == 1)
+		{
+			return list[start];
+		}
+
+		int half = count / 2;
+		return CombineAll(list, start, half, mode).Combine(CombineAll(list, start + half, count - half, mode), mode);
+	}
 
 	/// <inheritdoc/>
 	public override int CountNodes() => 1 + this.Left.CountNodes() + this.Right.CountNodes();

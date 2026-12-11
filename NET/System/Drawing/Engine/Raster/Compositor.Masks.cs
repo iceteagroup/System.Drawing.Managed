@@ -9,6 +9,8 @@ namespace System.Drawing.Engine.Raster;
 /// <summary>Coverage masks (cached glyphs) blended in one call instead of one span per row.</summary>
 internal sealed partial class Compositor
 {
+	private short[] maskRangeScratch = Array.Empty<short>();
+
 	/// <summary>
 	/// Blends the current source through a coverage mask whose top-left pixel lands on (<paramref name="x"/>,
 	/// <paramref name="y"/>), through the clip: the same pixels as <see cref="BlendSpan"/> for every row.
@@ -59,8 +61,14 @@ internal sealed partial class Compositor
 				// they are, and the vector loop leaves no scalar tail.
 				if (vectorStart.Length < height || vectorEnd.Length < height)
 				{
-					Span<short> start = height <= 256 ? stackalloc short[height] : new short[height];
-					Span<short> end = height <= 256 ? stackalloc short[height] : new short[height];
+					// Tall masks use a grow-only instance scratch (start and end side by side) instead of two arrays per call.
+					if (height > 256 && this.maskRangeScratch.Length < height * 2)
+					{
+						this.maskRangeScratch = new short[Math.Max(height * 2, this.maskRangeScratch.Length * 2)];
+					}
+
+					Span<short> start = height <= 256 ? stackalloc short[height] : this.maskRangeScratch.AsSpan(0, height);
+					Span<short> end = height <= 256 ? stackalloc short[height] : this.maskRangeScratch.AsSpan(height, height);
 					for (int row = 0; row < height; row++)
 					{
 						int s = rowStart[row], e = rowEnd[row];

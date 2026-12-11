@@ -89,8 +89,8 @@ public static class Program
 		report.Memory.Add(MemorySample.Take("end"));
 		if (options.IdleSeconds > 0)
 		{
-			// Idle: the idle timer must give the pooled memory back without any collection (none is induced here; the
-			// samples read the pools only), then the GC gives free memory back to the OS over time.
+			// Idle: nothing runs while SDM is not used; the next use of the pools (simulated at the end) sweeps them and
+			// gives the pooled memory back without any collection (none is induced here).
 			report.Idle = IdleCheck.Run(options.IdleSeconds);
 			report.Memory.Add(MemorySample.Take($"idle {options.IdleSeconds:0}s"));
 		}
@@ -430,7 +430,7 @@ internal sealed class IdleResult
 }
 
 /// <summary>One idle sample: seconds since the work stopped, pooled bytes, SVG pool bytes, glyph cache bytes.</summary>
-internal sealed record IdleSample(double Seconds, long PooledBytes, long SvgPoolBytes, long GlyphCacheBytes, bool TimerRunning);
+internal sealed record IdleSample(double Seconds, long PooledBytes, long SvgPoolBytes, long GlyphCacheBytes);
 
 /// <summary>Watches the pools while the process is idle.</summary>
 internal static class IdleCheck
@@ -441,12 +441,12 @@ internal static class IdleCheck
 		int gen2 = GC.CollectionCount(2);
 		Stopwatch sw = Stopwatch.StartNew();
 		Console.WriteLine();
-		Console.WriteLine($"Idle release ({seconds:0} s, no induced collection): seconds, pooled MB, SVG pool MB, glyph caches MB, timer");
+		Console.WriteLine($"Idle release ({seconds:0} s, no induced collection): seconds, pooled MB, SVG pool MB, glyph caches MB");
 		while (true)
 		{
 			IdleSample sample = Take(sw.Elapsed.TotalSeconds);
 			result.Samples.Add(sample);
-			Console.WriteLine($"  {sample.Seconds,5:0.0} {sample.PooledBytes / 1048576.0,8:0.00} {sample.SvgPoolBytes / 1048576.0,8:0.00} {sample.GlyphCacheBytes / 1048576.0,8:0.00}  {(sample.TimerRunning ? "running" : "stopped")}");
+			Console.WriteLine($"  {sample.Seconds,5:0.0} {sample.PooledBytes / 1048576.0,8:0.00} {sample.SvgPoolBytes / 1048576.0,8:0.00} {sample.GlyphCacheBytes / 1048576.0,8:0.00}");
 			if (sw.Elapsed.TotalSeconds >= seconds)
 			{
 				break;
@@ -455,6 +455,12 @@ internal static class IdleCheck
 			Thread.Sleep(TimeSpan.FromSeconds(Math.Min(2.5, Math.Max(0.1, seconds - sw.Elapsed.TotalSeconds))));
 		}
 
+		// The next use of the pools: its sweep drops what stayed unused.
+		typeof(Bitmap).Assembly.GetType("System.Drawing.Engine.Memory.IdleTrimmer")?
+			.GetMethod("Touch", Reflection.BindingFlags.Public | Reflection.BindingFlags.NonPublic | Reflection.BindingFlags.Static)?.Invoke(null, null);
+		IdleSample used = Take(sw.Elapsed.TotalSeconds);
+		result.Samples.Add(used);
+		Console.WriteLine($"  after the next use: {used.PooledBytes / 1048576.0:0.00} MB pooled, {used.SvgPoolBytes / 1048576.0:0.00} MB SVG pool, {used.GlyphCacheBytes / 1048576.0:0.00} MB glyph caches");
 		result.Gen2Collections = GC.CollectionCount(2) - gen2;
 		IdleSample last = result.Samples[^1];
 		result.Released = seconds < 16 || last.PooledBytes + last.SvgPoolBytes <= IdleResult.NearZeroBytes;
@@ -469,8 +475,7 @@ internal static class IdleCheck
 		long pooled = Read(sdm, "System.Drawing.Engine.Memory.LargeArrayPool", "PooledBytes", null);
 		long svg = Read(sdm, "System.Drawing.Svg.Filters.BufferPool", "PooledFloats", null) * sizeof(float);
 		long glyphs = ReadShared(sdm, "System.Drawing.Engine.Text.Layout.GlyphMaskCache") + ReadShared(sdm, "System.Drawing.Engine.Text.OpenType.GlyphOutlineCache");
-		bool timer = Read(sdm, "System.Drawing.Engine.Memory.IdleTrimmer", "IsTimerRunning", null) != 0;
-		return new IdleSample(seconds, pooled, svg, glyphs, timer);
+		return new IdleSample(seconds, pooled, svg, glyphs);
 	}
 
 	private static long ReadShared(Reflection.Assembly sdm, string type)

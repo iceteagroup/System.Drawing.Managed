@@ -56,8 +56,9 @@ namespace System.Drawing
 		protected override void Dispose(bool disposing) => base.Dispose(disposing);
 
 		/// <inheritdoc/>
+		/// <remarks>The copy is always mutable, also when this brush is a stock brush (GDI+ clones are not immutable).</remarks>
 		public override object Clone()
-			=> new SolidBrush(Color.FromArgb(this.Color.ToArgb()), this.Immutable);
+			=> new SolidBrush(Color.FromArgb(this.Color.ToArgb()), false);
 
 		/// <inheritdoc/>
 		internal override IPaintSource? GetPaint(Graphics graphics, in Matrix3x2 worldToDevice, float pixelOffset, out uint solidArgb)

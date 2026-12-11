@@ -404,7 +404,7 @@ internal static partial class GifDecoder
 		}
 		finally
 		{
-			LargeArrayPool<byte>.Return(indices);
+			ArrayBuffers<byte>.Return(indices);
 		}
 
 		return new DecodedFrame(buffer) { DelayMilliseconds = frame.DelayCentiseconds * 10 };
@@ -499,7 +499,7 @@ internal static partial class GifDecoder
 			: frame.Interlaced ? frame.Height
 			: Math.Min(frame.Height, canvasHeight - frame.Top);
 		int pixels = (int)Math.Min(rows * frame.Width, bound);
-		byte[] indices = LargeArrayPool<byte>.Rent(Math.Max(1, pixels));
+		byte[] indices = ArrayBuffers<byte>.Rent(Math.Max(1, pixels));
 		produced = 0;
 		if (pixels == 0)
 		{
@@ -507,7 +507,7 @@ internal static partial class GifDecoder
 			return indices;
 		}
 
-		byte[] compressed = LargeArrayPool<byte>.Rent(Math.Max(1, total));
+		byte[] compressed = ArrayBuffers<byte>.Rent(Math.Max(1, total));
 		try
 		{
 			pos = frame.DataOffset;
@@ -527,12 +527,12 @@ internal static partial class GifDecoder
 		}
 		catch
 		{
-			LargeArrayPool<byte>.Return(indices);
+			ArrayBuffers<byte>.Return(indices);
 			throw;
 		}
 		finally
 		{
-			LargeArrayPool<byte>.Return(compressed);
+			ArrayBuffers<byte>.Return(compressed);
 		}
 	}
 

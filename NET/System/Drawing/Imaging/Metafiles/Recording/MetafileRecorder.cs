@@ -34,7 +34,7 @@ namespace System.Drawing.Imaging.Metafiles.Recording;
 /// A recorder belongs to one <see cref="Graphics"/> and is not thread-safe; it shares no state with other recorders.
 /// </para>
 /// </remarks>
-internal sealed class MetafileRecorder
+internal sealed class MetafileRecorder : GraphicsRecorder
 {
 	/// <summary>The width of the reference device in pixels (a 96 dpi video display).</summary>
 	public const int ReferenceWidth = 1920;
@@ -135,7 +135,7 @@ internal sealed class MetafileRecorder
 
 	/// <summary>Records a change of <see cref="Graphics.SmoothingMode"/> (EmfPlusSetAntiAliasMode).</summary>
 	/// <param name="mode">The new mode.</param>
-	public void SetSmoothingMode(SmoothingMode mode)
+	public override void SetSmoothingMode(SmoothingMode mode)
 	{
 		bool antialias = mode is SmoothingMode.AntiAlias or SmoothingMode.HighQuality;
 		this.Empty(EmfPlusRecordKind.SetAntiAliasMode, (ushort)((((int)mode & 0x7F) << 1) | (antialias ? 1 : 0)));
@@ -143,31 +143,31 @@ internal sealed class MetafileRecorder
 
 	/// <summary>Records a change of <see cref="Graphics.TextRenderingHint"/>.</summary>
 	/// <param name="hint">The new hint.</param>
-	public void SetTextRenderingHint(TextRenderingHint hint) => this.Empty(EmfPlusRecordKind.SetTextRenderingHint, (ushort)hint);
+	public override void SetTextRenderingHint(TextRenderingHint hint) => this.Empty(EmfPlusRecordKind.SetTextRenderingHint, (ushort)hint);
 
 	/// <summary>Records a change of <see cref="Graphics.TextContrast"/>.</summary>
 	/// <param name="contrast">The new contrast.</param>
-	public void SetTextContrast(int contrast) => this.Empty(EmfPlusRecordKind.SetTextContrast, (ushort)contrast);
+	public override void SetTextContrast(int contrast) => this.Empty(EmfPlusRecordKind.SetTextContrast, (ushort)contrast);
 
 	/// <summary>Records a change of <see cref="Graphics.InterpolationMode"/>.</summary>
 	/// <param name="mode">The new mode.</param>
-	public void SetInterpolationMode(InterpolationMode mode) => this.Empty(EmfPlusRecordKind.SetInterpolationMode, (ushort)mode);
+	public override void SetInterpolationMode(InterpolationMode mode) => this.Empty(EmfPlusRecordKind.SetInterpolationMode, (ushort)mode);
 
 	/// <summary>Records a change of <see cref="Graphics.PixelOffsetMode"/>.</summary>
 	/// <param name="mode">The new mode.</param>
-	public void SetPixelOffsetMode(PixelOffsetMode mode) => this.Empty(EmfPlusRecordKind.SetPixelOffsetMode, (ushort)mode);
+	public override void SetPixelOffsetMode(PixelOffsetMode mode) => this.Empty(EmfPlusRecordKind.SetPixelOffsetMode, (ushort)mode);
 
 	/// <summary>Records a change of <see cref="Graphics.CompositingMode"/>.</summary>
 	/// <param name="mode">The new mode.</param>
-	public void SetCompositingMode(CompositingMode mode) => this.Empty(EmfPlusRecordKind.SetCompositingMode, (ushort)mode);
+	public override void SetCompositingMode(CompositingMode mode) => this.Empty(EmfPlusRecordKind.SetCompositingMode, (ushort)mode);
 
 	/// <summary>Records a change of <see cref="Graphics.CompositingQuality"/>.</summary>
 	/// <param name="quality">The new quality.</param>
-	public void SetCompositingQuality(CompositingQuality quality) => this.Empty(EmfPlusRecordKind.SetCompositingQuality, (ushort)quality);
+	public override void SetCompositingQuality(CompositingQuality quality) => this.Empty(EmfPlusRecordKind.SetCompositingQuality, (ushort)quality);
 
 	/// <summary>Records a change of <see cref="Graphics.RenderingOrigin"/>.</summary>
 	/// <param name="origin">The new origin.</param>
-	public void SetRenderingOrigin(Point origin)
+	public override void SetRenderingOrigin(Point origin)
 	{
 		int at = this.Begin(EmfPlusRecordKind.SetRenderingOrigin, 0);
 		this.records.I32(origin.X);
@@ -178,7 +178,7 @@ internal sealed class MetafileRecorder
 	/// <summary>Records a change of <see cref="Graphics.PageUnit"/> or <see cref="Graphics.PageScale"/> (EmfPlusSetPageTransform).</summary>
 	/// <param name="unit">The page unit.</param>
 	/// <param name="scale">The page scale.</param>
-	public void SetPageTransform(GraphicsUnit unit, float scale)
+	public override void SetPageTransform(GraphicsUnit unit, float scale)
 	{
 		// SDM ignores the page scale with the Display unit; the player would apply it, so it is written as 1.
 		int at = this.Begin(EmfPlusRecordKind.SetPageTransform, (ushort)unit);
@@ -188,7 +188,7 @@ internal sealed class MetafileRecorder
 
 	/// <summary>Records <see cref="Graphics.AddMetafileComment"/> (EmfPlusComment: private data, padded to 4 bytes).</summary>
 	/// <param name="data">The data of the comment.</param>
-	public void Comment(ReadOnlySpan<byte> data)
+	public override void Comment(ReadOnlySpan<byte> data)
 	{
 		int at = this.Begin(EmfPlusRecordKind.Comment, 0);
 		this.records.Bytes(data);
@@ -196,11 +196,11 @@ internal sealed class MetafileRecorder
 	}
 
 	/// <summary>Records <see cref="Graphics.ResetTransform"/> (EmfPlusResetWorldTransform).</summary>
-	public void ResetWorldTransform() => this.Empty(EmfPlusRecordKind.ResetWorldTransform, 0);
+	public override void ResetWorldTransform() => this.Empty(EmfPlusRecordKind.ResetWorldTransform, 0);
 
 	/// <summary>Records the <see cref="Graphics.Transform"/> setter (EmfPlusSetWorldTransform).</summary>
 	/// <param name="matrix">The new world transformation.</param>
-	public void SetWorldTransform(Matrix3x2 matrix)
+	public override void SetWorldTransform(Matrix3x2 matrix)
 	{
 		int at = this.Begin(EmfPlusRecordKind.SetWorldTransform, 0);
 		this.records.Matrix(matrix);
@@ -210,7 +210,7 @@ internal sealed class MetafileRecorder
 	/// <summary>Records <see cref="Graphics.MultiplyTransform(Drawing2D.Matrix, MatrixOrder)"/> (EmfPlusMultiplyWorldTransform).</summary>
 	/// <param name="matrix">The matrix.</param>
 	/// <param name="order">The order (the A flag for append).</param>
-	public void MultiplyWorldTransform(Matrix3x2 matrix, MatrixOrder order)
+	public override void MultiplyWorldTransform(Matrix3x2 matrix, MatrixOrder order)
 	{
 		int at = this.Begin(EmfPlusRecordKind.MultiplyWorldTransform, AppendFlag(order));
 		this.records.Matrix(matrix);
@@ -221,7 +221,7 @@ internal sealed class MetafileRecorder
 	/// <param name="dx">The x offset.</param>
 	/// <param name="dy">The y offset.</param>
 	/// <param name="order">The order (the A flag for append).</param>
-	public void TranslateWorldTransform(float dx, float dy, MatrixOrder order)
+	public override void TranslateWorldTransform(float dx, float dy, MatrixOrder order)
 	{
 		int at = this.Begin(EmfPlusRecordKind.TranslateWorldTransform, AppendFlag(order));
 		this.records.F32(dx);
@@ -233,7 +233,7 @@ internal sealed class MetafileRecorder
 	/// <param name="sx">The x scale.</param>
 	/// <param name="sy">The y scale.</param>
 	/// <param name="order">The order (the A flag for append).</param>
-	public void ScaleWorldTransform(float sx, float sy, MatrixOrder order)
+	public override void ScaleWorldTransform(float sx, float sy, MatrixOrder order)
 	{
 		int at = this.Begin(EmfPlusRecordKind.ScaleWorldTransform, AppendFlag(order));
 		this.records.F32(sx);
@@ -244,7 +244,7 @@ internal sealed class MetafileRecorder
 	/// <summary>Records <see cref="Graphics.RotateTransform(float, MatrixOrder)"/> (EmfPlusRotateWorldTransform).</summary>
 	/// <param name="angle">The angle in degrees.</param>
 	/// <param name="order">The order (the A flag for append).</param>
-	public void RotateWorldTransform(float angle, MatrixOrder order)
+	public override void RotateWorldTransform(float angle, MatrixOrder order)
 	{
 		int at = this.Begin(EmfPlusRecordKind.RotateWorldTransform, AppendFlag(order));
 		this.records.F32(angle);
@@ -253,7 +253,7 @@ internal sealed class MetafileRecorder
 
 	/// <summary>Records <see cref="Graphics.Save"/>.</summary>
 	/// <param name="token">The state token.</param>
-	public void Save(object token)
+	public override void Save(object token)
 	{
 		uint index = this.nextStateIndex++;
 		this.stack.Add((token, index, false));
@@ -267,7 +267,7 @@ internal sealed class MetafileRecorder
 	/// or already closed by the restore of an earlier state) writes nothing, as GDI+.
 	/// </summary>
 	/// <param name="token">The state or container token.</param>
-	public void Restore(object token)
+	public override void Restore(object token)
 	{
 		int at = this.stack.FindLastIndex(e => ReferenceEquals(e.Token, token));
 		if (at < 0)
@@ -290,7 +290,7 @@ internal sealed class MetafileRecorder
 	/// </summary>
 	/// <param name="token">The container token.</param>
 	/// <param name="mapping">The rectangles and unit given to BeginContainer, or <see langword="null"/> for none.</param>
-	public void BeginContainer(object token, (RectangleF Dst, RectangleF Src, GraphicsUnit Unit)? mapping)
+	public override void BeginContainer(object token, (RectangleF Dst, RectangleF Src, GraphicsUnit Unit)? mapping)
 	{
 		uint index = this.nextStateIndex++;
 		this.stack.Add((token, index, true));
@@ -313,12 +313,12 @@ internal sealed class MetafileRecorder
 	// ---------------------------------------------------------------- clipping
 
 	/// <summary>Records <see cref="Graphics.ResetClip"/>.</summary>
-	public void ResetClip() => this.Empty(EmfPlusRecordKind.ResetClip, 0);
+	public override void ResetClip() => this.Empty(EmfPlusRecordKind.ResetClip, 0);
 
 	/// <summary>Records SetClip, IntersectClip and ExcludeClip with a rectangle (EmfPlusSetClipRect).</summary>
 	/// <param name="rect">The rectangle, in world coordinates.</param>
 	/// <param name="mode">The combine mode.</param>
-	public void SetClipRect(RectangleF rect, CombineMode mode)
+	public override void SetClipRect(RectangleF rect, CombineMode mode)
 	{
 		int at = this.Begin(EmfPlusRecordKind.SetClipRect, CombineFlags(mode));
 		this.records.RectF(rect);
@@ -328,7 +328,7 @@ internal sealed class MetafileRecorder
 	/// <summary>Records SetClip with a path (a path object and EmfPlusSetClipPath).</summary>
 	/// <param name="path">The path, in world coordinates.</param>
 	/// <param name="mode">The combine mode.</param>
-	public void SetClipPath(GraphicsPath path, CombineMode mode)
+	public override void SetClipPath(GraphicsPath path, CombineMode mode)
 	{
 		PathGeometry geometry = path.ToGeometry();
 		PathData data = new(geometry.Points, geometry.Types, geometry.FillRule == FillRule.NonZero);
@@ -339,7 +339,7 @@ internal sealed class MetafileRecorder
 	/// <summary>Records SetClip, IntersectClip and ExcludeClip with a region and the Clip setter (a region object and EmfPlusSetClipRegion).</summary>
 	/// <param name="region">The region, in world coordinates.</param>
 	/// <param name="mode">The combine mode.</param>
-	public void SetClipRegion(Region region, CombineMode mode)
+	public override void SetClipRegion(Region region, CombineMode mode)
 	{
 		int id = this.UseObject(ObjectKind.Region, b => EmfPlusObjectWriter.WriteRegion(b, region));
 		this.Empty(EmfPlusRecordKind.SetClipRegion, (ushort)(CombineFlags(mode) | id));
@@ -349,7 +349,7 @@ internal sealed class MetafileRecorder
 	/// <param name="g">The recording graphics.</param>
 	/// <param name="deviceRegion">The region, in reference device pixels.</param>
 	/// <param name="mode">The combine mode.</param>
-	public void SetDeviceClip(Graphics g, Region deviceRegion, CombineMode mode)
+	public override void SetDeviceClip(Graphics g, Region deviceRegion, CombineMode mode)
 	{
 		if (deviceRegion.IsInfiniteNode && mode is CombineMode.Replace)
 		{
@@ -369,7 +369,7 @@ internal sealed class MetafileRecorder
 	/// <summary>Records <see cref="Graphics.TranslateClip(float, float)"/>.</summary>
 	/// <param name="dx">The x offset in world units.</param>
 	/// <param name="dy">The y offset in world units.</param>
-	public void OffsetClip(float dx, float dy)
+	public override void OffsetClip(float dx, float dy)
 	{
 		int at = this.Begin(EmfPlusRecordKind.OffsetClip, 0);
 		this.records.F32(dx);
@@ -382,7 +382,7 @@ internal sealed class MetafileRecorder
 	/// <summary>Records <see cref="Graphics.Clear"/>.</summary>
 	/// <param name="g">The recording graphics.</param>
 	/// <param name="color">The colour.</param>
-	public void Clear(Graphics g, Color color)
+	public override void Clear(Graphics g, Color color)
 	{
 		int at = this.Begin(EmfPlusRecordKind.Clear, 0);
 		this.records.Argb(color);
@@ -397,7 +397,7 @@ internal sealed class MetafileRecorder
 	/// <param name="g">The recording graphics.</param>
 	/// <param name="brush">The brush.</param>
 	/// <param name="rects">The rectangles.</param>
-	public void FillRects(Graphics g, Brush brush, ReadOnlySpan<RectangleF> rects)
+	public override void FillRects(Graphics g, Brush brush, ReadOnlySpan<RectangleF> rects)
 	{
 		(ushort flags, uint brushId) = this.PrepareFill(g, brush);
 		int at = this.Begin(EmfPlusRecordKind.FillRects, flags);
@@ -421,7 +421,7 @@ internal sealed class MetafileRecorder
 	/// <param name="g">The recording graphics.</param>
 	/// <param name="pen">The pen.</param>
 	/// <param name="rects">The rectangles.</param>
-	public void DrawRects(Graphics g, Pen pen, ReadOnlySpan<RectangleF> rects)
+	public override void DrawRects(Graphics g, Pen pen, ReadOnlySpan<RectangleF> rects)
 	{
 		int penId = this.PrepareStroke(g, pen);
 		int at = this.Begin(EmfPlusRecordKind.DrawRects, (ushort)penId);
@@ -450,7 +450,7 @@ internal sealed class MetafileRecorder
 	/// FillPolygon with FillMode.Winding as EmfPlusFillPolygon and plays it with the winding rule: the metafiles/record-polygons
 	/// golden).
 	/// </param>
-	public void FillPolygon(Graphics g, Brush brush, ReadOnlySpan<PointF> points, bool winding)
+	public override void FillPolygon(Graphics g, Brush brush, ReadOnlySpan<PointF> points, bool winding)
 	{
 		(ushort flags, uint brushId) = this.PrepareFill(g, brush);
 		int at = this.Begin(EmfPlusRecordKind.FillPolygon, (ushort)(flags | (winding ? 0x2000 : 0)));
@@ -466,7 +466,7 @@ internal sealed class MetafileRecorder
 	/// <param name="pen">The pen.</param>
 	/// <param name="points">The points.</param>
 	/// <param name="closed">Whether the figure is closed (the L flag).</param>
-	public void DrawLines(Graphics g, Pen pen, ReadOnlySpan<PointF> points, bool closed)
+	public override void DrawLines(Graphics g, Pen pen, ReadOnlySpan<PointF> points, bool closed)
 	{
 		int penId = this.PrepareStroke(g, pen);
 		int at = this.Begin(EmfPlusRecordKind.DrawLines, (ushort)(penId | (closed ? 0x2000 : 0)));
@@ -484,7 +484,7 @@ internal sealed class MetafileRecorder
 	/// <param name="rect">The bounding rectangle of the ellipse.</param>
 	/// <param name="startAngle">The start angle (pies and arcs).</param>
 	/// <param name="sweepAngle">The sweep angle (pies and arcs).</param>
-	public void Ellipse(Graphics g, EmfPlusRecordKind kind, Brush? brush, Pen? pen, RectangleF rect, float startAngle, float sweepAngle)
+	public override void Ellipse(Graphics g, EmfPlusRecordKind kind, Brush? brush, Pen? pen, RectangleF rect, float startAngle, float sweepAngle)
 	{
 		ushort flags;
 		uint brushId = 0;
@@ -536,7 +536,7 @@ internal sealed class MetafileRecorder
 	/// <param name="g">The recording graphics.</param>
 	/// <param name="pen">The pen.</param>
 	/// <param name="points">The points (1 + 3n).</param>
-	public void DrawBeziers(Graphics g, Pen pen, ReadOnlySpan<PointF> points)
+	public override void DrawBeziers(Graphics g, Pen pen, ReadOnlySpan<PointF> points)
 	{
 		int penId = this.PrepareStroke(g, pen);
 		int at = this.Begin(EmfPlusRecordKind.DrawBeziers, (ushort)penId);
@@ -559,7 +559,7 @@ internal sealed class MetafileRecorder
 	/// <param name="segments">The number of segments.</param>
 	/// <param name="tension">The tension.</param>
 	/// <param name="path">The path SDM draws (for the bounds).</param>
-	public void DrawCurve(Graphics g, Pen pen, ReadOnlySpan<PointF> points, int offset, int segments, float tension, GraphicsPath path)
+	public override void DrawCurve(Graphics g, Pen pen, ReadOnlySpan<PointF> points, int offset, int segments, float tension, GraphicsPath path)
 	{
 		int penId = this.PrepareStroke(g, pen);
 		int at = this.Begin(EmfPlusRecordKind.DrawCurve, (ushort)penId);
@@ -580,7 +580,7 @@ internal sealed class MetafileRecorder
 	/// <param name="tension">The tension.</param>
 	/// <param name="winding">Whether a fill uses the winding rule (the W flag).</param>
 	/// <param name="path">The path SDM draws (for the bounds).</param>
-	public void ClosedCurve(Graphics g, Brush? brush, Pen? pen, ReadOnlySpan<PointF> points, float tension, bool winding, GraphicsPath path)
+	public override void ClosedCurve(Graphics g, Brush? brush, Pen? pen, ReadOnlySpan<PointF> points, float tension, bool winding, GraphicsPath path)
 	{
 		ushort flags;
 		uint brushId = 0;
@@ -613,7 +613,7 @@ internal sealed class MetafileRecorder
 	/// <param name="points">The points of the path.</param>
 	/// <param name="types">The point types.</param>
 	/// <param name="winding">Whether the path is filled with the winding rule.</param>
-	public void FillPath(Graphics g, Brush brush, ReadOnlySpan<PointF> points, ReadOnlySpan<byte> types, bool winding)
+	public override void FillPath(Graphics g, Brush brush, ReadOnlySpan<PointF> points, ReadOnlySpan<byte> types, bool winding)
 	{
 		(ushort flags, uint brushId) = this.PrepareFill(g, brush);
 		PathData path = new(points, types, winding);
@@ -631,7 +631,7 @@ internal sealed class MetafileRecorder
 	/// <param name="points">The points of the path.</param>
 	/// <param name="types">The point types.</param>
 	/// <param name="winding">Whether the path uses the winding rule.</param>
-	public void DrawPath(Graphics g, Pen pen, ReadOnlySpan<PointF> points, ReadOnlySpan<byte> types, bool winding)
+	public override void DrawPath(Graphics g, Pen pen, ReadOnlySpan<PointF> points, ReadOnlySpan<byte> types, bool winding)
 	{
 		int penId = this.PrepareStroke(g, pen);
 		PathData path = new(points, types, winding);
@@ -647,7 +647,7 @@ internal sealed class MetafileRecorder
 	/// <param name="g">The recording graphics.</param>
 	/// <param name="brush">The brush.</param>
 	/// <param name="region">The region.</param>
-	public void FillRegion(Graphics g, Brush brush, Region region)
+	public override void FillRegion(Graphics g, Brush brush, Region region)
 	{
 		(ushort flags, uint brushId) = this.PrepareFill(g, brush);
 		int regionId = this.UseObject(ObjectKind.Region, b => EmfPlusObjectWriter.WriteRegion(b, region));
@@ -673,7 +673,7 @@ internal sealed class MetafileRecorder
 	/// <param name="brush">The brush.</param>
 	/// <param name="layout">The layout rectangle (empty size: a point).</param>
 	/// <param name="format">The format, or <see langword="null"/>.</param>
-	public void DrawString(Graphics g, string text, Font font, Brush brush, RectangleF layout, StringFormat? format)
+	public override void DrawString(Graphics g, string text, Font font, Brush brush, RectangleF layout, StringFormat? format)
 	{
 		(ushort flags, uint brushId) = this.PrepareFill(g, brush);
 		int fontId = this.UseObject(ObjectKind.Font, b => EmfPlusObjectWriter.WriteFont(b, font));
@@ -712,7 +712,7 @@ internal sealed class MetafileRecorder
 	/// <param name="lowerLeft">The destination of the lower-left corner.</param>
 	/// <param name="srcRect">The source rectangle in pixels.</param>
 	/// <param name="attributes">The image attributes, or <see langword="null"/>.</param>
-	public void DrawImage(Graphics g, Image image, PointF upperLeft, PointF upperRight, PointF lowerLeft, RectangleF srcRect, ImageAttributes? attributes)
+	public override void DrawImage(Graphics g, Image image, PointF upperLeft, PointF upperRight, PointF lowerLeft, RectangleF srcRect, ImageAttributes? attributes)
 	{
 		int imageId = this.UseObject(ObjectKind.Image, b => EmfPlusObjectWriter.WriteImage(b, image));
 		uint attributesId = attributes is null

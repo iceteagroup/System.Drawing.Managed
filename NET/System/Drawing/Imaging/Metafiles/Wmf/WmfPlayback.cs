@@ -2,6 +2,7 @@
 
 using System.Buffers.Binary;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging.Metafiles.Emf;
 using System.Numerics;
 
 namespace System.Drawing.Imaging.Metafiles.Wmf;
@@ -26,6 +27,7 @@ internal sealed partial class WmfPlayback : IDisposable
 {
 	private readonly Graphics graphics;
 	private readonly WmfPlaybackReport report;
+	private readonly EmfPlaybackReport? sharedBudget;
 	private readonly RectangleF frame;
 	private readonly int unitsPerInch;
 	private readonly Matrix3x2 frameToDevice;
@@ -49,10 +51,15 @@ internal sealed partial class WmfPlayback : IDisposable
 	/// <param name="unitsPerInch">The logical units per inch of the metafile.</param>
 	/// <param name="destination">The destination of the frame, in the world coordinates of <paramref name="graphics"/>.</param>
 	/// <param name="report">The diagnostics.</param>
-	internal WmfPlayback(Graphics graphics, RectangleF frame, int unitsPerInch, RectangleF destination, WmfPlaybackReport report)
+	/// <param name="sharedBudget">
+	/// The report of the EMF/EMF+ playback this metafile is nested in, whose record budget its records are charged
+	/// to, or <see langword="null"/> for a metafile that is not nested.
+	/// </param>
+	internal WmfPlayback(Graphics graphics, RectangleF frame, int unitsPerInch, RectangleF destination, WmfPlaybackReport report, EmfPlaybackReport? sharedBudget = null)
 	{
 		this.graphics = graphics;
 		this.report = report;
+		this.sharedBudget = sharedBudget;
 		this.frame = frame;
 		this.unitsPerInch = unitsPerInch > 0 ? unitsPerInch : 1440;
 		this.frameToDevice = Matrix3x2.CreateTranslation(-frame.X, -frame.Y)
@@ -84,8 +91,9 @@ internal sealed partial class WmfPlayback : IDisposable
 	/// <param name="header">The header.</param>
 	/// <param name="graphics">The target.</param>
 	/// <param name="destination">The destination of the frame, in the world coordinates of <paramref name="graphics"/>.</param>
+	/// <param name="sharedBudget">The report of the EMF/EMF+ playback the metafile is nested in, or <see langword="null"/>.</param>
 	/// <returns>The diagnostics of the playback.</returns>
-	public static WmfPlaybackReport Play(ReadOnlySpan<byte> data, WmfHeader header, Graphics graphics, RectangleF destination)
+	public static WmfPlaybackReport Play(ReadOnlySpan<byte> data, WmfHeader header, Graphics graphics, RectangleF destination, EmfPlaybackReport? sharedBudget = null)
 	{
 		WmfPlaybackReport report = new();
 		if (!TryGetFrame(data, header, destination, out RectangleF frame))
@@ -97,7 +105,7 @@ internal sealed partial class WmfPlayback : IDisposable
 		GraphicsState state = graphics.Save();
 		try
 		{
-			using WmfPlayback playback = new(graphics, frame, header.UnitsPerInch, destination, report);
+			using WmfPlayback playback = new(graphics, frame, header.UnitsPerInch, destination, report, sharedBudget);
 			playback.Run(data, header.RecordsOffset);
 		}
 		catch (Exception e) when (e is not OutOfMemoryException)
@@ -202,7 +210,7 @@ internal sealed partial class WmfPlayback : IDisposable
 		int position = offset;
 		while (position <= data.Length - 6)
 		{
-			if (this.report.RecordCount >= WmfLimits.MaxRecords)
+			if (this.report.RecordCount >= WmfLimits.MaxRecords || this.sharedBudget?.RecordBudgetExhausted == true)
 			{
 				this.report.StopReason = "Too many records.";
 				return;
@@ -217,6 +225,7 @@ internal sealed partial class WmfPlayback : IDisposable
 			}
 
 			this.report.RecordCount++;
+			this.sharedBudget?.CountNestedWmfRecord();
 			int start = position;
 			position += (int)words * 2;
 			if ((WmfRecordType)function == WmfRecordType.Eof)

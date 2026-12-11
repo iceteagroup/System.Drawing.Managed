@@ -95,6 +95,9 @@ namespace System.Drawing
 			this.immutable = false;
 		}
 
+		/// <summary>The brush this pen strokes with: the pen's own object, also for a stock pen (see <see cref="Brush"/>).</summary>
+		internal Brush StrokeBrush => this.brush;
+
 		internal Pen(Color color, bool immutable)
 		{
 			this.color = color;
@@ -112,10 +115,6 @@ namespace System.Drawing
 			}
 		}
 
-		/// <summary>
-		/// Finalizes an instance of the <see cref="Pen"/> class.
-		/// </summary>
-		~Pen() => this.Dispose(false);
 
 		/// <summary>
 		/// Gets or sets a <see cref="PenAlignment"/> that represents the alignment for this <see cref="Pen"/>.
@@ -135,7 +134,9 @@ namespace System.Drawing
 		/// </summary>
 		public Brush Brush
 		{
-			get => this.brush;
+			// A stock pen (Pens, SystemPens) is one object for the whole process, and its own brush can be changed and
+			// disposed: the caller gets a copy, as from GDI+, so that neither reaches the other users of the pen.
+			get => this.immutable ? (Brush)this.brush.Clone() : this.brush;
 
 			set
 			{
@@ -504,6 +505,7 @@ namespace System.Drawing
 		}
 
 		/// <inheritdoc/>
+		/// <remarks>The copy is always mutable, also when this pen is a stock pen (GDI+ clones are not immutable).</remarks>
 		public object Clone()
 		{
 			return new Pen(this.brush, this.width)
@@ -521,8 +523,7 @@ namespace System.Drawing
 				transform = new Matrix(this.transform.MatrixElements),
 				compoundArray = this.compoundArray,
 				customStartCap = (CustomLineCap?)this.customStartCap?.Clone(),
-				customEndCap = (CustomLineCap?)this.customEndCap?.Clone(),
-				immutable = this.immutable
+				customEndCap = (CustomLineCap?)this.customEndCap?.Clone()
 			};
 		}
 
@@ -542,7 +543,13 @@ namespace System.Drawing
 
 			if (!disposing)
 			{
+				// The finalizer of a stock pen must not throw.
 				this.immutable = false;
+			}
+			else if (this.immutable)
+			{
+				// GDI+ (System.Drawing.Common) refuses to dispose a stock pen.
+				throw GdiPlusStatus.ImmutableObject("Pen");
 			}
 
 			this.isDisposed = true;
@@ -669,7 +676,7 @@ namespace System.Drawing
 				return;
 			}
 
-			throw new ArgumentException("Cannot change the properties of an immutable pen.");
+			throw GdiPlusStatus.ImmutableObject("Pen");
 		}
 	}
 }

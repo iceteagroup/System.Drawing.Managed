@@ -10,11 +10,22 @@ namespace System.Drawing.Engine.Raster;
 /// </summary>
 internal sealed class CoverageMask
 {
+	private readonly bool pooled;
+
 	/// <summary>The largest number of pixels a mask may hold (256 MB).</summary>
 	public const long MaxPixels = 1L << 28;
 
 	/// <summary>Initializes a new instance of the <see cref="CoverageMask"/> class, all zero.</summary>
 	public CoverageMask(Rectangle bounds)
+		: this(bounds, pooled: false)
+	{
+	}
+
+	/// <summary>Initializes a new instance of the <see cref="CoverageMask"/> class, all zero.</summary>
+	/// <param name="bounds">The device rectangle the mask covers.</param>
+	/// <param name="pooled">Whether the coverage bytes come from the array pool: <see cref="Data"/> may then be longer
+	/// than the mask, and the owner calls <see cref="Release"/> when no clip uses the mask any more.</param>
+	public CoverageMask(Rectangle bounds, bool pooled)
 	{
 		if (bounds.Width < 0 || bounds.Height < 0 || (long)bounds.Width * bounds.Height > MaxPixels)
 		{
@@ -22,14 +33,39 @@ internal sealed class CoverageMask
 		}
 
 		this.Bounds = bounds;
-		this.Data = new byte[bounds.Width * bounds.Height];
+		this.pooled = pooled;
+		int length = bounds.Width * bounds.Height;
+		if (pooled && length > 0)
+		{
+			// Rented arrays are not cleared, and may be longer: only the mask's own bytes are used.
+			this.Data = Memory.ArrayBuffers<byte>.Rent(length);
+			Array.Clear(this.Data, 0, length);
+		}
+		else
+		{
+			this.Data = new byte[length];
+		}
 	}
 
 	/// <summary>Gets the device rectangle the mask covers.</summary>
 	public Rectangle Bounds { get; }
 
 	/// <summary>Gets the coverage bytes, row-major, <see cref="Rectangle.Width"/> of <see cref="Bounds"/> per row.</summary>
-	public byte[] Data { get; }
+	public byte[] Data { get; private set; }
+
+	/// <summary>
+	/// Gives the coverage bytes of a pooled mask back for the next mask; the mask is empty afterwards (a clip that
+	/// still used it fails instead of reading another mask's coverage). Does nothing for a mask that is not pooled.
+	/// </summary>
+	public void Release()
+	{
+		if (this.pooled && this.Data.Length != 0)
+		{
+			byte[] data = this.Data;
+			this.Data = Array.Empty<byte>();
+			Memory.ArrayBuffers<byte>.Return(data);
+		}
+	}
 
 	/// <summary>Gets the coverage of a pixel (0 outside the bounds).</summary>
 	public byte this[int x, int y] => this.Bounds.Contains(x, y) ? this.Data[((y - this.Bounds.Y) * this.Bounds.Width) + (x - this.Bounds.X)] : (byte)0;
@@ -43,6 +79,11 @@ internal sealed class CoverageMask
 	/// <param name="pixelCenter">0 or 0.5, see <see cref="RasterSettings.PixelCenter"/>.</param>
 	/// <param name="rasterizer">Optional rasterizer whose scratch buffers to reuse.</param>
 	public static CoverageMask FromPolygon(Polygon polygon, Rectangle bounds, bool antialias, float pixelCenter, Rasterizer? rasterizer = null)
+		=> FromPolygon(polygon, bounds, antialias, pixelCenter, rasterizer, pooled: false);
+
+	/// <summary><see cref="FromPolygon(Polygon, Rectangle, bool, float, Rasterizer?)"/>, optionally with pooled
+	/// coverage bytes (see <see cref="Release"/>).</summary>
+	public static CoverageMask FromPolygon(Polygon polygon, Rectangle bounds, bool antialias, float pixelCenter, Rasterizer? rasterizer, bool pooled)
 	{
 		Arguments.ThrowIfNull(polygon);
 		Rectangle extent = FiniteExtent(polygon);
@@ -52,9 +93,19 @@ internal sealed class CoverageMask
 			return new CoverageMask(Rectangle.Empty);
 		}
 
-		var mask = new CoverageMask(bounds);
+		var mask = new CoverageMask(bounds, pooled);
 		var sink = new MaskSink(mask);
-		(rasterizer ?? new Rasterizer()).Rasterize(polygon, bounds, antialias, pixelCenter, ref sink);
+		if (rasterizer != null)
+		{
+			rasterizer.Rasterize(polygon, bounds, antialias, pixelCenter, ref sink);
+		}
+		else
+		{
+			Rasterizer shared = Rasterizer.TakeThreadInstance();
+			shared.Rasterize(polygon, bounds, antialias, pixelCenter, ref sink);
+			Rasterizer.ReturnThreadInstance(shared);
+		}
+
 		return mask;
 	}
 

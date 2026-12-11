@@ -70,6 +70,22 @@ internal static class RenderTestHelpers
 		return (bitmap, result);
 	}
 
+	/// <summary>
+	/// Runs an action on another thread and returns its result (or throws its exception). The tests assert on what the
+	/// work did (warnings, cancellation observed), not on how long it took; the wait of five minutes is only a backstop
+	/// against a render that does not stop.
+	/// </summary>
+	public static T WithBackstop<T>(Func<T> action)
+	{
+		Task<T> task = Task.Run(action);
+		if (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(TimeSpan.FromMinutes(5)))
+		{
+			Assert.Fail("The render did not stop.");
+		}
+
+		return task.GetAwaiter().GetResult();
+	}
+
 	/// <summary>Loads and renders markup, asserting that no warning was produced unless allowed.</summary>
 	public static Bitmap RenderSvg(string svg, int width, int height, bool allowWarnings = false, SvgLoadOptions? loadOptions = null, SvgRenderServices? services = null)
 	{

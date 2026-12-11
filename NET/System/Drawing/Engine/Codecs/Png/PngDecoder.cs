@@ -661,7 +661,7 @@ internal static class PngDecoder
 		// two slots (filter byte + scanline) alternate as current and previous row; rented, not allocated per pass.
 		int slot = rowBytes + 1;
 		int tempSize = direct ? 0 : checked(width * unpackedBpp);
-		byte[] buffer = LargeArrayPool<byte>.Rent(checked((2 * slot) + tempSize));
+		byte[] buffer = ArrayBuffers<byte>.Rent(checked((2 * slot) + tempSize));
 		try
 		{
 			Span<byte> temp = buffer.AsSpan(2 * slot, tempSize);
@@ -692,7 +692,7 @@ internal static class PngDecoder
 		}
 		finally
 		{
-			LargeArrayPool<byte>.Return(buffer);
+			ArrayBuffers<byte>.Return(buffer);
 		}
 	}
 

@@ -20,8 +20,8 @@ namespace System.Drawing;
 /// </remarks>
 public sealed partial class Graphics
 {
-	/// <summary>The recorder of a graphics that records into a metafile, or <see langword="null"/>.</summary>
-	private MetafileRecorder? recorder;
+	/// <summary>The recorder of a graphics that records into a metafile or draws a PDF page, or <see langword="null"/>.</summary>
+	private GraphicsRecorder? recorder;
 
 	/// <summary>Whether the setters do not record (the restore of a saved state, recorded as one record).</summary>
 	private bool recordingSuppressed;
@@ -48,18 +48,43 @@ public sealed partial class Graphics
 		this.StrictPixelOffset = DefaultStrictPixelOffset;
 	}
 
+	/// <summary>
+	/// Initializes a new instance of the <see cref="Graphics"/> class that draws a PDF page: its drawing calls become PDF
+	/// content (see <see cref="Pdf.Writing.PdfPageRecorder"/>). Device space is the page at 96 dpi.
+	/// </summary>
+	/// <param name="placeholder">An image the graphics is attached to (owned by the caller, never drawn on).</param>
+	/// <param name="recorder">The recorder of the page.</param>
+	private Graphics(Image placeholder, Pdf.Writing.PdfPageRecorder recorder)
+	{
+		this.image = placeholder;
+		placeholder.AttachGraphics();
+		this.recorder = recorder;
+		this.clip = new();
+		this.surfaceBounds = new RectangleF(PointF.Empty, recorder.DeviceSize);
+		this.matrix = new();
+		this.stateStack = new();
+		this.DpiX = Pdf.Writing.PdfPageRecorder.DeviceDpi;
+		this.DpiY = Pdf.Writing.PdfPageRecorder.DeviceDpi;
+		this.pageUnit = GraphicsUnit.Display;
+		this.GraphicsType = GraphicsType.Screen;
+		this.StrictPixelOffset = DefaultStrictPixelOffset;
+	}
+
 	/// <summary>Gets the drawing surface in device pixels (the image, or the frame of a recording metafile).</summary>
 	internal RectangleF SurfaceBounds => this.surfaceBounds;
 
 	/// <summary>Gets the recorder of a graphics that records into a metafile, or <see langword="null"/>.</summary>
-	internal MetafileRecorder? Recorder => this.recorder;
+	internal GraphicsRecorder? Recorder => this.recorder;
+
+	/// <summary>Gets a value indicating whether this graphics records into a metafile.</summary>
+	internal bool IsRecordingMetafile => this.recorder is MetafileRecorder;
 
 	/// <summary>
 	/// Gets the recorder that the setters of the settings, the page and the world transformation record into: like
 	/// GDI+, a graphics that records into a metafile writes a state record when a setter changes the state, at that
 	/// point of the record stream (the metafiles/record-* goldens), and nothing when a restore changes it.
 	/// </summary>
-	private MetafileRecorder? SettingRecorder => this.recordingSuppressed ? null : this.recorder;
+	private GraphicsRecorder? SettingRecorder => this.recordingSuppressed ? null : this.recorder;
 
 	/// <summary>Returns the smoothing mode GDI+ keeps for a mode that is set: HighQuality as AntiAlias, HighSpeed as None.</summary>
 	/// <param name="mode">The mode that is set.</param>
@@ -115,16 +140,43 @@ public sealed partial class Graphics
 	/// Replaces the clip with a device region without recording it (the restore of a saved state, which the
 	/// metafile records as EmfPlusRestore).
 	/// </summary>
-	/// <param name="deviceClip">The clip, in device coordinates (copied).</param>
-	internal void RestoreDeviceClip(Region deviceClip) => this.ReplaceClip(deviceClip.Clone());
+	/// <param name="deviceClip">The clip, in device coordinates; the graphics takes it over.</param>
+	internal void RestoreDeviceClip(Region deviceClip) => this.ReplaceClip(deviceClip);
+
+	/// <summary>Sets the world transformation as the <see cref="Transform"/> setter does, without a
+	/// <see cref="Matrix"/> for it (the restore of a saved state).</summary>
+	/// <param name="elements">The transformation.</param>
+	internal void RestoreTransform(in Matrix3x2 elements)
+	{
+		Matrix3x2 previous = this.matrix.MatrixElements;
+		this.matrix.MatrixElements = elements;
+		if (!this.matrix.IsInvertible)
+		{
+			this.matrix.MatrixElements = previous;
+			throw new ArgumentException("Parameter is not valid.", "value");
+		}
+
+		this.SettingRecorder?.SetWorldTransform(elements);
+	}
+
+	/// <summary>Creates a graphics that draws a PDF page; disposing it writes the page.</summary>
+	/// <param name="recorder">The recorder of the page.</param>
+	/// <param name="placeholder">An image the graphics is attached to (owned by the caller, disposed after the graphics).</param>
+	/// <returns>The graphics.</returns>
+	internal static Graphics FromPdfPage(Pdf.Writing.PdfPageRecorder recorder, Image placeholder) => new(placeholder, recorder);
 
 	/// <summary>Ends the recording of a metafile when its graphics is disposed.</summary>
 	private void EndRecording()
 	{
-		if (this.recorder is not null)
+		if (this.recorder is MetafileRecorder)
 		{
 			this.recorder = null;
 			((Metafile)this.image).CompleteRecording();
+		}
+		else if (this.recorder is Pdf.Writing.PdfPageRecorder page)
+		{
+			this.recorder = null;
+			page.Complete();
 		}
 	}
 }

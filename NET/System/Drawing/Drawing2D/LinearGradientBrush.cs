@@ -21,6 +21,7 @@ public class LinearGradientBrush : Brush
 	// blend, interpolation colours and gamma correction shares its colour tables. Every setter replaces those inputs
 	// (the arrays are copied in and out), so reference equality identifies an unchanged ramp.
 	private RampCache? rampCache;
+	private PaintCache? paintCache;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="LinearGradientBrush" /> class with the specified points and colors.
@@ -493,6 +494,15 @@ public class LinearGradientBrush : Brush
 	{
 		solidArgb = 0;
 		Color[] colors = this.linearColors;
+
+		// The paint of the previous fill serves again while nothing it was made from has changed (a paint is
+		// immutable): a control that fills its background with the same gradient on every paint allocates nothing.
+		PaintCache? last = this.paintCache;
+		if (last != null && last.Matches(this, colors, worldToDevice, pixelOffset))
+		{
+			return last.Paint;
+		}
+
 		uint color1 = colors is { Length: > 0 } ? (uint)colors[0].ToArgb() : 0U;
 		uint color2 = colors is { Length: > 1 } ? (uint)colors[1].ToArgb() : color1;
 
@@ -535,7 +545,9 @@ public class LinearGradientBrush : Brush
 			this.rampCache = new RampCache(colors, this.blend, this.interpolationColors, this.GammaCorrection, description);
 		}
 
-		return description.CreatePaint(worldToDevice, pixelOffset);
+		LinearGradientPaint paint = description.CreatePaint(worldToDevice, pixelOffset);
+		this.paintCache = new PaintCache(this, colors, worldToDevice, pixelOffset, paint);
+		return paint;
 	}
 
 	private static Blend DefaultBlend()
@@ -584,6 +596,28 @@ public class LinearGradientBrush : Brush
 	}
 
 	/// <summary>The ramp inputs of a paint description (see <see cref="rampCache"/>).</summary>
+	/// <summary>The paint of the last fill and everything it was made from.</summary>
+	private sealed class PaintCache(LinearGradientBrush brush, Color[] colors, Matrix3x2 worldToDevice, float pixelOffset, LinearGradientPaint paint)
+	{
+		private readonly Color[] colors = colors;
+		private readonly Blend blend = brush.blend;
+		private readonly ColorBlend? interpolationColors = brush.interpolationColors;
+		private readonly bool gammaCorrection = brush.GammaCorrection;
+		private readonly WrapMode wrapMode = brush.wrapMode;
+		private readonly Matrix3x2 transform = brush.transform;
+		private readonly RectangleF rectangle = brush.Rectangle;
+		private readonly Matrix3x2 worldToDevice = worldToDevice;
+		private readonly float pixelOffset = pixelOffset;
+
+		public LinearGradientPaint Paint { get; } = paint;
+
+		public bool Matches(LinearGradientBrush brush, Color[] colors, in Matrix3x2 worldToDevice, float pixelOffset)
+			=> ReferenceEquals(this.colors, colors) && ReferenceEquals(this.blend, brush.blend)
+				&& ReferenceEquals(this.interpolationColors, brush.interpolationColors) && this.gammaCorrection == brush.GammaCorrection
+				&& this.wrapMode == brush.wrapMode && this.transform == brush.transform && this.rectangle == brush.Rectangle
+				&& this.worldToDevice == worldToDevice && this.pixelOffset == pixelOffset;
+	}
+
 	private sealed class RampCache(Color[] colors, Blend blend, ColorBlend? interpolationColors, bool gammaCorrection, LinearGradientDescription description)
 	{
 		public Color[] Colors { get; } = colors;

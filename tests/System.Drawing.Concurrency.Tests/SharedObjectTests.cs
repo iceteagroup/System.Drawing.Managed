@@ -15,12 +15,15 @@ namespace System.Drawing.Concurrency.Tests;
 public class SharedObjectTests
 {
 	[Fact]
-	public void StockBrushesAndPensCannotBeChangedAndSurviveDispose()
+	public void StockBrushesAndPensCannotBeChangedOrDisposed()
 	{
 		Assert.Throws<ArgumentException>(() => ((SolidBrush)Brushes.Red).Color = Color.Blue);
 		Assert.Throws<ArgumentException>(() => Pens.Red.Width = 5);
 		Assert.Throws<ArgumentException>(() => Pens.Red.Color = Color.Blue);
-		Brushes.Red.Dispose();
+
+		// System.Drawing.Common refuses to dispose a stock brush or pen (ArgumentException); it stays usable.
+		Assert.Throws<ArgumentException>(Brushes.Red.Dispose);
+		Assert.Throws<ArgumentException>(Pens.Red.Dispose);
 		Assert.Equal(Color.Red.ToArgb(), ((SolidBrush)Brushes.Red).Color.ToArgb());
 		Assert.Equal(1f, Pens.Red.Width);
 	}
@@ -197,7 +200,7 @@ public class SharedObjectTests
 	[Fact]
 	public void SharedFontFamilyAndFontAreSafeToReadConcurrently()
 	{
-		using FontFamily family = new("DejaVu Sans");
+		using FontFamily family = new(TestFamilies.WideSans);
 		using Font font = new(family, 12f);
 		using Bitmap bitmap = new(1, 1);
 		float lineSpacing = family.GetLineSpacing(FontStyle.Bold);
@@ -253,11 +256,11 @@ public class SharedObjectTests
 	[Fact]
 	public void GlyphOutlineCacheIsBoundedAndConsistentUnderConcurrentUse()
 	{
-		OpenTypeFace face = FontInfoReader.ReadFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf") is { Count: > 0 } faces ? faces[0].LoadFace() : null!;
-		if (face is null)
-		{
-			return;
-		}
+		// A TrueType font of the system: DejaVu Sans on Linux, Arial on Windows.
+		Assert.True(File.Exists(TestFamilies.WideSansFile), $"The test font {TestFamilies.WideSansFile} is missing (DejaVu Sans on Linux: fonts-dejavu-core; arial.ttf in the Fonts folder on Windows).");
+		IReadOnlyList<FontFaceInfo> infos = FontInfoReader.ReadFile(TestFamilies.WideSansFile);
+		Assert.True(infos.Count > 0, $"{TestFamilies.WideSansFile} has no readable font face.");
+		OpenTypeFace face = infos[0].LoadFace();
 
 		// A small cache: entries are evicted all the time. Another thread can evict an entry between two lookups of
 		// one thread (a shard holds about 100 outlines and seven threads insert into it), and the second lookup then

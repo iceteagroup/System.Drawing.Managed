@@ -108,7 +108,7 @@ public sealed class ColorManagementTests : IDisposable
 		}
 		catch (ArgumentException e) when (e.InnerException is NotSupportedException)
 		{
-			this.output.WriteLine($"No HEIC decoder on this system: {e.InnerException.Message}");
+			System.Drawing.Engine.Tests.SystemCodecs.Unavailable("HEIC", e.InnerException.Message, this.output);
 			return;
 		}
 

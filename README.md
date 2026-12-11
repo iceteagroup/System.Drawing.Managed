@@ -88,6 +88,23 @@ cannot be read, 48 and 64 bpp images, and HEIC images on Apple systems, whose de
 sRGB itself. A JPEG file is converted as it is decoded, on first use and at reduced size for `DrawImage` too. The cost
 is about 35 ns per pixel for matrix profiles and 75 ns for table profiles on one core.
 
+### Limits on untrusted images
+
+The decoders check the sizes a file declares against limits before they allocate: one frame can have at most 2^28
+pixels (a 16384 x 16384 image), and the decoded frames of one file at most 2 GiB; a file over either fails to load like
+any invalid image. A server that decodes uploads can lower them with the AppContext values
+`System.Drawing.Managed.MaxImagePixels` and `System.Drawing.Managed.MaxImageBytes` (numbers, read once at the first
+load; a value that is not positive, or above the default, is ignored):
+
+```xml
+<ItemGroup>
+  <RuntimeHostConfigurationOption Include="System.Drawing.Managed.MaxImagePixels" Value="67108864" />
+  <RuntimeHostConfigurationOption Include="System.Drawing.Managed.MaxImageBytes" Value="536870912" />
+</ItemGroup>
+```
+
+or in `runtimeconfig.json` (`"configProperties": { "System.Drawing.Managed.MaxImagePixels": 67108864 }`).
+
 ## SVG
 
 `SvgImage` and `SvgDocument` render SVG and SVGZ as vectors (see [docs/svg/README.md](docs/svg/README.md)).
@@ -179,7 +196,9 @@ On Windows all of these, and `Graphics.GetHdc`, `BufferedGraphics.Render(IntPtr)
 handles (`Icon.Handle`, `Icon.FromHandle`, `Bitmap.GetHicon`, `Bitmap.FromHicon`) and `Icon.ExtractAssociatedIcon` and
 `ExtractIcon`, call the Win32 GDI, USER and shell functions themselves: SDM never needs System.Drawing.Common to run.
 Only the implicit casts to and from System.Drawing.Common's `Image`, `Font` and `Icon` use it, and only applications
-that have it call them. `GetHbitmap` gives a 32 bits-per-pixel DIB section with premultiplied alpha, blended over the
+that have it call them. The casts are in the Windows builds only (`net48` and `netX.0-windows`): the `netX.0` build
+that Linux, macOS, Android, iOS and WebAssembly get has no reference to System.Drawing.Common at all, so nothing, not
+even the runtime binder of `dynamic` or reflection over SDM's types, tries to load it there. `GetHbitmap` gives a 32 bits-per-pixel DIB section with premultiplied alpha, blended over the
 background color (`Color.FromArgb(0)` keeps the transparency), as GDI+ does; `GetHdc` of a bitmap gives the device
 context of a DIB section with its pixels, and what GDI draws on it comes back opaque, the other pixels keep their alpha.
 
@@ -313,7 +332,9 @@ pictureBox1.Image = bitmap;                        // the same cast, into a WinF
 ```
 
 The package does not bring System.Drawing.Common (its reference is private), and SDM does not need it: only the
-implicit casts above use it, in applications that have it (Windows Forms and WPF get it from the framework). The
+implicit casts above use it, in applications that have it (Windows Forms and WPF get it from the framework). The casts
+are in the `net48` and `netX.0-windows` libraries of the package: a project that converts must target Windows
+(`net10.0-windows`, as Windows Forms and WPF do). The
 handle members (see [Windows handles](#windows-handles)) call Win32 themselves. `ToolboxBitmapAttribute` derives from
 the framework's attribute only on .NET Framework, where `System.Drawing.dll` is always present.
 
@@ -688,7 +709,10 @@ process:
   DejaVu Sans, Noto Sans Symbols, FreeSans) before the CJK collections and Unifont, so arrows and check marks do not load
   a 20 MB CJK collection.
 - **Installed font files are memory-mapped**, read-only: they cost no private memory, their pages are shared by every
-  process that uses the same font and read from disk only where the font is used. Fonts an application registers
+  process that uses the same font and read from disk only where the font is used. The character map and the layout
+  tables (`cmap`, `GSUB`, `GPOS`, `GDEF`, `post`) are read in the mapping, not copied, the index keeps only the names
+  that name a family or a style, and the Liberation Sans faces SDM carries for systems without Arial are used where
+  the assembly is mapped. Fonts an application registers
   (`FontRegistry`) or loads into a `PrivateFontCollection` are read into memory instead, as a mapping keeps the file
   open (on Windows it could not be replaced or deleted).
 
@@ -975,6 +999,22 @@ probes), `compare.js` writes the report
 (`report.md` is the latest), `make-golden.js` the golden files of the unit tests (`golden/`), `make-fonts.py` the
 renamed font subsets (`fonts/`).
 
+## Texture brushes with hard pixel edges
+
+GDI+ samples a `TextureBrush` bilinearly, whatever the `InterpolationMode` of the graphics, and so does SDM by
+default: an enlarged or rotated brush image is smoothed. `TextureBrush.InterpolationMode` (an SDM extension; GDI+ has
+no equivalent) changes that for one brush:
+
+```csharp
+using var brush = new TextureBrush(tile) { InterpolationMode = InterpolationMode.NearestNeighbor };
+brush.ScaleTransform(8, 8);
+graphics.FillRectangle(brush, bounds);              // every texel is a sharp 8 x 8 square
+```
+
+`NearestNeighbor` gives every pixel of a fill the color of the one nearest texel: for pixel art, tile maps, enlarged
+patterns and checkerboards. Every other value samples bilinearly; the default is `Bilinear`. `Clone` keeps the mode.
+The property applies to fills drawn on a raster; metafile, PDF and SVG output do not record it.
+
 ## Pixel offset
 
 By default anti-aliased fills sample pixel centres at half-pixel positions, whatever `PixelOffsetMode` says; this keeps
@@ -990,21 +1030,13 @@ the process (`Graphics.DefaultStrictPixelOffset = true` at startup), or with the
 </ItemGroup>
 ```
 
-## Server memory
+## Memory
 
-SDM pools its large buffers (bitmaps, decoded photos, JPEG planes) so that busy servers reuse them instead of
-allocating, and drops them 10-15 s after their last use. By default it then runs one aggressive garbage collection
-(at most once per idle period, only after at least 32 MB were released), so an idle process gives the memory of its
-last burst back to the operating system. To turn that collection off, set in `runtimeconfig.template.json`:
-
-```json
-{ "configProperties": { "System.Drawing.Managed.CollectAfterIdleRelease": false } }
-```
-
-The threshold is `System.Drawing.Managed.CollectAfterIdleReleaseBytes`, the pool budget
-`System.Drawing.Managed.MaxPooledBytes`, the idle time `System.Drawing.Managed.PoolIdleMilliseconds`.
+SDM keeps no pools of its own, runs no timer and never starts a garbage collection. Bitmap memory and temporary
+buffers come from the runtime's `ArrayPool<T>.Shared`, which sizes and trims itself.
 Drawn text keeps its rasterized glyphs in a cache of at most 32 MB (enough for text in many sizes and sub-pixel
-positions, such as zooming or animations; only what is used is held), dropped 60 s after their last use:
+positions, such as zooming or animations; only what is used is held); glyphs not used for 60 s are dropped the next
+time the cache stores something:
 `System.Drawing.Managed.GlyphMaskCacheBytes` sets the limit in bytes. Installed fonts are memory-mapped and their index
 is cached on disk, so fonts cost little private memory per process (see "Installed fonts: startup and memory"). Details:
 `docs/rewrite/CONCURRENCY.md`.
@@ -1047,6 +1079,28 @@ removed or generalised:
   its targets give System.Drawing.Common the extern alias `sdc` (see
   [Using SDM in WinForms and WPF applications](#using-sdm-in-winforms-and-wpf-applications)). Applications that used
   System.Drawing.Common types through SDM's dependency reference the package themselves.
+
+## Building and testing
+
+The library targets `net48`, `net8.0` to `net11.0` and `net8.0-windows` to `net11.0-windows`; restoring it needs the .NET
+11 SDK (it builds every target; the -windows targets and `net48` build on Linux and macOS too). With an older SDK build
+the targets it knows: `dotnet build System.Drawing.Managed.csproj -c Release -p:TargetFrameworks=net10.0`.
+
+- `System.Drawing.Managed.sln` is what the release pipeline builds and packs (`.github/workflows/build-and-publish.yml`,
+  manual runs: build, `nuget.exe pack` of `System.Drawing.Managed.nuspec`, publish). `System.Drawing.Managed.Tests.sln` has
+  the library and the xunit test projects (`tests/System.Drawing.*.Tests`).
+- `.github/workflows/ci.yml` builds every target of the library and runs the test projects (without
+  `Category=Benchmark`) on Linux and Windows, for net8.0 and net10.0, on every pull request and every push to the default branch. Locally:
+  `dotnet test tests/System.Drawing.Svg.Tests -c Release -f net10.0 --filter "Category!=Benchmark"`.
+- The package carries a portable `.pdb` beside each assembly, with the source files in it (no Source Link: the public
+  repository's commits are snapshots, so source URLs could not match them); the build is deterministic in GitHub Actions.
+- The net8.0 and later targets are trimmable and Native AOT compatible (trim and AOT analyzers on, no warnings). The
+  `Font.FromLogFont(object)` and `Font.ToLogFont(object)` overloads need run-time code generation, and the `GetProperties`
+  of `FontConverter` and `ImageConverter` use reflection, as System.Drawing.Common's do; they are annotated. The trim and
+  AOT analyzer warnings (IL2xxx, IL3050, IL3051) and nullable warnings are errors in the library's build.
+- The public API is checked against `PublicAPI/` (Microsoft.CodeAnalysis.PublicApiAnalyzers); a public member that is not
+  in the baseline (RS0016 and related) fails the build; see
+  [tools/PublicApi/README.md](tools/PublicApi/README.md) to update it.
 
 ## License
 

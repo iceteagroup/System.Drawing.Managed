@@ -55,21 +55,74 @@ internal sealed class DecodedFrame
 /// <summary>A GDI+ property item: id, type (1 byte, 2 ASCII, 3 short, 4 long, 5 rational, 7 undefined, ...) and value.</summary>
 internal readonly record struct PropertyEntry(int Id, short Type, byte[] Value);
 
-/// <summary>Limits applied by every decoder to untrusted input; exceeding one throws <see cref="InvalidDataException"/>.</summary>
+/// <summary>
+/// Limits applied by every decoder to untrusted input; exceeding one throws <see cref="InvalidDataException"/>.
+/// </summary>
+/// <remarks>
+/// <see cref="Default"/> is what the image loaders use. An application that decodes untrusted uploads can lower its
+/// pixel count and its decoded size with the <see cref="AppContext"/> data values <see cref="MaxImagePixelsSwitch"/> and
+/// <see cref="MaxImageBytesSwitch"/> (numbers, read once; a value above the built-in default, or that is not a positive
+/// number, is ignored).
+/// </remarks>
 internal sealed class CodecLimits
 {
-	/// <summary>Gets the default limits.</summary>
-	public static CodecLimits Default { get; } = new();
+	/// <summary>The name of the <see cref="AppContext"/> data value that lowers <see cref="MaxPixels"/> of <see cref="Default"/>.</summary>
+	public const string MaxImagePixelsSwitch = "System.Drawing.Managed.MaxImagePixels";
+
+	/// <summary>The name of the <see cref="AppContext"/> data value that lowers <see cref="MaxTotalBytes"/> of <see cref="Default"/>.</summary>
+	public const string MaxImageBytesSwitch = "System.Drawing.Managed.MaxImageBytes";
+
+	/// <summary>The most pixels of one frame the built-in limits allow.</summary>
+	private const long DefaultMaxPixels = 1L << 28;
+
+	/// <summary>The largest total decoded size the built-in limits allow.</summary>
+	private const long DefaultMaxTotalBytes = 2L << 30;
+
+	/// <summary>Gets the default limits: the built-in ones, lowered by the <see cref="AppContext"/> data values.</summary>
+	public static CodecLimits Default { get; } = Create(AppContext.GetData(MaxImagePixelsSwitch), AppContext.GetData(MaxImageBytesSwitch));
 
 	/// <summary>Gets or sets the largest width or height.</summary>
 	public int MaxDimension { get; init; } = PixelBuffer.MaxDimension;
 
 	/// <summary>Gets or sets the largest pixel count of one frame.</summary>
-	public long MaxPixels { get; init; } = 1L << 28;
+	public long MaxPixels { get; init; } = DefaultMaxPixels;
 
 	/// <summary>Gets or sets the largest number of frames.</summary>
 	public int MaxFrames { get; init; } = 10_000;
 
 	/// <summary>Gets or sets the largest total decoded size in bytes across frames.</summary>
-	public long MaxTotalBytes { get; init; } = 2L << 30;
+	public long MaxTotalBytes { get; init; } = DefaultMaxTotalBytes;
+
+	/// <summary>Creates the limits for configured values.</summary>
+	/// <param name="maxPixels">The configured pixel count (an integer, a finite floating-point number or a numeric <see cref="string"/>), or <see langword="null"/>.</param>
+	/// <param name="maxBytes">The configured decoded size in bytes, or <see langword="null"/>.</param>
+	/// <returns>The built-in limits, lowered to the values that are positive and below them.</returns>
+	internal static CodecLimits Create(object? maxPixels, object? maxBytes) => new()
+	{
+		MaxPixels = Lower(maxPixels, DefaultMaxPixels),
+		MaxTotalBytes = Lower(maxBytes, DefaultMaxTotalBytes),
+	};
+
+	private static long Lower(object? configured, long builtIn)
+	{
+		long value = configured switch
+		{
+			long l => l,
+			int i => i,
+			uint u => u,
+			ulong ul => ul > long.MaxValue ? long.MaxValue : (long)ul,
+			short sh => sh,
+			ushort us => us,
+			double d => FromFloatingPoint(d),
+			float f => FromFloatingPoint(f),
+			string s when long.TryParse(s, Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, out long parsed) => parsed,
+			_ => 0,
+		};
+
+		return value > 0 && value < builtIn ? value : builtIn;
+	}
+
+	/// <summary>Converts a configured floating-point number (<c>SetData</c> takes any object): NaN, infinity and negative values are 0 (ignored), the fraction is dropped.</summary>
+	private static long FromFloatingPoint(double d)
+		=> double.IsNaN(d) || double.IsInfinity(d) || d < 1 ? 0 : d >= long.MaxValue ? long.MaxValue : (long)d;
 }

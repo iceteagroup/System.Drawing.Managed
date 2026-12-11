@@ -13,7 +13,8 @@ namespace System.Drawing.Engine.Tests.Codecs.Heic;
 /// <summary>
 /// HEIC images, decoded by the operating system's decoder (libheif on Linux, WIC on Windows, ImageIO on Apple systems,
 /// AImageDecoder on Android), against libheif's heif-convert. Where the system has no HEIC decoder, the decoder must say
-/// so with <see cref="NotSupportedException"/>, and the test checks only that.
+/// so with <see cref="NotSupportedException"/>, and the test checks only that (unless <see cref="SystemCodecs.RequireVariable"/>
+/// is <c>true</c>: CI installs the decoder, and a missing one fails).
 /// </summary>
 public class HeicTests
 {
@@ -38,7 +39,7 @@ public class HeicTests
 		}
 		catch (NotSupportedException e)
 		{
-			this.output.WriteLine($"No HEIC decoder on this system: {e.Message}");
+			SystemCodecs.Unavailable("HEIC", e.Message, this.output);
 			return;
 		}
 

@@ -175,7 +175,7 @@ namespace System.Drawing.Imaging
 
 			// Blur the coverage and colour it.
 			BitmapData data = layer.LockBits(new Rectangle(0, 0, region.Width, region.Height), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
-			byte[] alpha = Engine.Memory.LargeArrayPool<byte>.Rent(checked(region.Width * region.Height));
+			byte[] alpha = Engine.Memory.ArrayBuffers<byte>.Rent(checked(region.Width * region.Height));
 			try
 			{
 				Span<byte> pixels = Pixels(data, region.Height);
@@ -193,7 +193,7 @@ namespace System.Drawing.Imaging
 			}
 			finally
 			{
-				Engine.Memory.LargeArrayPool<byte>.Return(alpha);
+				Engine.Memory.ArrayBuffers<byte>.Return(alpha);
 				layer.UnlockBits(data);
 			}
 

@@ -51,6 +51,47 @@ internal sealed class TextureDescription
 			throw new OutOfMemoryException();
 		}
 
+		if (layout == PixelLayout.Format8bppIndexed && adjuster is null && source.Palette is not null)
+		{
+			// A palette image stays one byte per texel, with its (premultiplied) palette: a quarter of the memory
+			// of 32-bit texels, which matters when many brushes are made from recoloured copies of one picture.
+			byte[] indices = new byte[count];
+			for (int y = 0; y < rect.Height; y++)
+			{
+				source.Row(rect.Y + y).Slice(rect.X, rect.Width).CopyTo(indices.AsSpan(y * rect.Width, rect.Width));
+			}
+
+			// The colour of every index, exactly as the conversion of the image to ARGB gives it.
+			Span<byte> every = stackalloc byte[256];
+			for (int i = 0; i < 256; i++)
+			{
+				every[i] = (byte)i;
+			}
+
+			uint[] colors = new uint[256];
+			PixelConverter.ToArgb(layout, every, 0, source.PaletteSpan, colors);
+			Span<bool> used = stackalloc bool[256];
+			used.Clear();
+			for (int i = 0; i < indices.Length; i++)
+			{
+				used[indices[i]] = true;
+			}
+
+			bool allOpaque = true;
+			for (int i = 0; i < 256; i++)
+			{
+				colors[i] = PaintColor.Premultiply(colors[i]);
+				allOpaque &= !used[i] || colors[i] >= 0xFF000000u;
+			}
+
+			this.Indices = indices;
+			this.Palette = colors;
+			this.Width = rect.Width;
+			this.Height = rect.Height;
+			this.IsTextureOpaque = allOpaque;
+			return;
+		}
+
 		uint[] texels = new uint[count];
 		bool direct = layout is PixelLayout.Format32bppPArgb or PixelLayout.Format32bppArgb or PixelLayout.Format32bppRgb;
 		for (int y = 0; y < rect.Height; y++)
@@ -107,7 +148,7 @@ internal sealed class TextureDescription
 			opaque &= t >= 0xFF000000u;
 		}
 
-		this.Texels = texels;
+		this.DirectTexels = texels;
 		this.Width = rect.Width;
 		this.Height = rect.Height;
 		this.IsTextureOpaque = opaque;
@@ -122,7 +163,9 @@ internal sealed class TextureDescription
 	public TextureDescription(TextureDescription other)
 	{
 		Arguments.ThrowIfNull(other);
-		this.Texels = other.Texels;
+		this.DirectTexels = other.DirectTexels;
+		this.Indices = other.Indices;
+		this.Palette = other.Palette;
 		this.Width = other.Width;
 		this.Height = other.Height;
 		this.IsTextureOpaque = other.IsTextureOpaque;
@@ -160,8 +203,37 @@ internal sealed class TextureDescription
 		}
 	}
 
-	/// <summary>Gets the premultiplied texels, row by row.</summary>
-	internal uint[] Texels { get; }
+	/// <summary>Gets the premultiplied texels, row by row (made from the indices of a palette texture on every
+	/// call: use <see cref="DirectTexels"/>, or <see cref="Indices"/> and <see cref="Palette"/>, to draw).</summary>
+	internal uint[] Texels
+	{
+		get
+		{
+			if (this.DirectTexels is { } direct)
+			{
+				return direct;
+			}
+
+			byte[] indices = this.Indices!;
+			uint[] palette = this.Palette!;
+			uint[] texels = new uint[indices.Length];
+			for (int i = 0; i < texels.Length; i++)
+			{
+				texels[i] = palette[indices[i]];
+			}
+
+			return texels;
+		}
+	}
+
+	/// <summary>Gets the premultiplied texels, row by row; <c>null</c> for a palette texture.</summary>
+	internal uint[]? DirectTexels { get; }
+
+	/// <summary>Gets the palette indices of a palette texture, row by row; <c>null</c> otherwise.</summary>
+	internal byte[]? Indices { get; }
+
+	/// <summary>Gets the 256 premultiplied colours of a palette texture; <c>null</c> otherwise.</summary>
+	internal uint[]? Palette { get; }
 
 	/// <summary>Gets a value indicating whether every texel is opaque.</summary>
 	internal bool IsTextureOpaque { get; }

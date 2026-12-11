@@ -221,7 +221,7 @@ internal sealed class ImageRenderer : IDisposable
 	private void DrawDocument(SvgDocumentModel document, RectangleF viewport, SvgPreserveAspectRatio par, in RenderState state)
 	{
 		SvgElement? root = document.Root;
-		if (root == null || !this.context.Enter(root))
+		if (root == null || !this.context.CountReferenceInstance(root) || !this.context.Enter(root))
 		{
 			return;
 		}
@@ -361,6 +361,13 @@ internal sealed class ImageRenderer : IDisposable
 				this.context.Warn(SvgWarningKind.InvalidValue, "An embedded SVG image could not be parsed: " + ex.Message, element);
 				return null;
 			}
+		}
+
+		// The header is checked before the decode: the decoder's own limit is far above MaxPixels.
+		if (RasterHeaderProbe.TryGetDimensions(bytes, out long declaredWidth, out long declaredHeight) && RasterHeaderProbe.ExceedsPixels(declaredWidth, declaredHeight, this.context.Limits.MaxPixels))
+		{
+			this.context.Warn(SvgWarningKind.LimitExceeded, "An image exceeds MaxPixels and was skipped.", element);
+			return null;
 		}
 
 		try

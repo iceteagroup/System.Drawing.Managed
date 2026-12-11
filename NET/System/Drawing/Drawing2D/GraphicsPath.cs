@@ -22,10 +22,13 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	private List<byte> pathTypesBuilder = [];
 	private PointF[] pathPoints = [];
 	private byte[] pathTypes = [];
+	private FillMode fillMode;
 	private bool isDisposed;
 	private bool isPathPointsDirty = true;
 	private bool isPathTypesDirty = true;
 	private bool startNewFigure = true;
+	private PathGeometry? hitTestSource;
+	private Polygon? hitTestPolygon;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="GraphicsPath" /> class
@@ -41,7 +44,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// <param name="fillMode">
 	/// The <see cref="FillMode"/> enumeration that determines how the interior of this <see cref="GraphicsPath"/> is filled.
 	/// </param>
-	public GraphicsPath(FillMode fillMode) => this.FillMode = fillMode;
+	public GraphicsPath(FillMode fillMode) => this.fillMode = fillMode;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="GraphicsPath"/> class with the specified <see cref="Point"/> array and <see cref="byte"/> arrays.
@@ -73,7 +76,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	{
 		this.pathPointsBuilder.AddRange(pts);
 		this.pathTypesBuilder.AddRange(types);
-		this.FillMode = fillMode;
+		this.fillMode = fillMode;
 	}
 
 	/// <summary>
@@ -110,39 +113,67 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	{
 		this.pathPointsBuilder.AddRange(pts.Select(x => new PointF(x.X, x.Y)));
 		this.pathTypesBuilder.AddRange(types);
-		this.FillMode = fillMode;
+		this.fillMode = fillMode;
 	}
-
-	/// <summary>
-	/// Finalizes an instance of the <see cref="GraphicsPath"/> class.
-	/// </summary>
-	~GraphicsPath() => this.Dispose(false);
 
 	/// <summary>
 	/// Gets or sets a <see cref="FillMode"/> enumeration that determines how the interiors of shapes
 	/// in this <see cref="GraphicsPath"/> are filled.
 	/// </summary>
+	/// <exception cref="ArgumentException">This path is disposed.</exception>
 	public FillMode FillMode
 	{
-		get;
-		set;
+		get
+		{
+			this.ThrowIfDisposed();
+			return this.fillMode;
+		}
+
+		set
+		{
+			this.ThrowIfDisposed();
+			this.fillMode = value;
+		}
 	}
 
 	/// <summary>
 	/// Gets a <see cref="PathData"/> that encapsulates arrays of points (points) and types (types) for
 	/// this GraphicsPath.
 	/// </summary>
+	/// <exception cref="ArgumentException">This path is disposed.</exception>
 	public PathData PathData => new() { Points = this.PathPoints, Types = this.PathTypes };
 
 	/// <summary>
 	/// Gets the points in the path.
 	/// </summary>
-	public PointF[] PathPoints
+	/// <remarks>Like GDI+, every call returns a new array: changing it does not change this path.</remarks>
+	/// <exception cref="ArgumentException">This path is disposed.</exception>
+	public PointF[] PathPoints => (PointF[])this.PointsView.Clone();
+
+	/// <summary>
+	/// Gets the types of the corresponding points in the <see cref="PathPoints"/> array.
+	/// </summary>
+	/// <remarks>Like GDI+, every call returns a new array: changing it does not change this path.</remarks>
+	/// <exception cref="ArgumentException">This path is disposed.</exception>
+	public byte[] PathTypes => (byte[])this.TypesView.Clone();
+
+	/// <summary>
+	/// Gets the number of elements in the <see cref="PathPoints"/> or the <see cref="PathTypes"/> array.
+	/// </summary>
+	/// <exception cref="ArgumentException">This path is disposed.</exception>
+	public int PointCount => this.PointsView.Length;
+
+	/// <summary>
+	/// Gets the cached points of this path, which the caller must not change (<see cref="PathPoints"/> without the
+	/// copy, for the code of this assembly that only reads them).
+	/// </summary>
+	internal PointF[] PointsView
 	{
 		get
 		{
 			lock (this.syncLock)
 			{
+				this.ThrowIfDisposed();
 				if (this.isPathPointsDirty)
 				{
 					this.pathPoints = [.. this.pathPointsBuilder];
@@ -155,14 +186,16 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	}
 
 	/// <summary>
-	/// Gets the types of the corresponding points in the <see cref="PathPoints"/> array.
+	/// Gets the cached point types of this path, which the caller must not change (<see cref="PathTypes"/> without
+	/// the copy, for the code of this assembly that only reads them).
 	/// </summary>
-	public byte[] PathTypes
+	internal byte[] TypesView
 	{
 		get
 		{
 			lock (this.syncLock)
 			{
+				this.ThrowIfDisposed();
 				if (this.isPathTypesDirty)
 				{
 					this.pathTypes = [.. this.pathTypesBuilder];
@@ -173,11 +206,6 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 			}
 		}
 	}
-
-	/// <summary>
-	/// Gets the number of elements in the <see cref="PathPoints"/> or the <see cref="PathTypes"/> array.
-	/// </summary>
-	public int PointCount => this.PathPoints.Length;
 
 	/// <summary>
 	/// Appends an elliptical arc to the current figure.
@@ -209,6 +237,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// <param name="sweepAngle">The angle between <paramref name="startAngle"/> and the end of the arc.</param>
 	public void AddArc(float x, float y, float width, float height, float startAngle, float sweepAngle)
 	{
+		this.ThrowIfDisposed();
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
 		this.AppendArcs(x, y, width, height, startAngle, sweepAngle);
@@ -244,6 +273,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// <param name="sweepAngle">The angle between <paramref name="startAngle"/> and the end of the arc.</param>
 	public void AddArc(int x, int y, int width, int height, float startAngle, float sweepAngle)
 	{
+		this.ThrowIfDisposed();
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
 		this.AppendArcs(x, y, width, height, startAngle, sweepAngle);
@@ -286,6 +316,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </remarks>
 	public void AddBezier(int x1, int y1, int x2, int y2, int x3, int y3, int x4, int y4)
 	{
+		this.ThrowIfDisposed();
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
 		this.Append(x1, y1, PathPointType.Line, true);
@@ -329,6 +360,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </remarks>
 	public void AddBezier(float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4)
 	{
+		this.ThrowIfDisposed();
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
 		this.Append(x1, y1, PathPointType.Line, true);
@@ -344,6 +376,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddBeziers(params Point[] points)
 	{
 		Arguments.ThrowIfNull(points);
+		this.ThrowIfDisposed();
 
 		int count = points.Length;
 
@@ -373,6 +406,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddBeziers(params PointF[] points)
 	{
 		Arguments.ThrowIfNull(points);
+		this.ThrowIfDisposed();
 
 		int count = points.Length;
 
@@ -417,6 +451,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddClosedCurve(Point[] points, float tension)
 	{
 		Arguments.ThrowIfNull(points);
+		this.ThrowIfDisposed();
 		this.AddClosedCurve(points.Select(x => new PointF(x.X, x.Y)).ToArray(), tension);
 	}
 
@@ -444,6 +479,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddClosedCurve(PointF[] points, float tension)
 	{
 		Arguments.ThrowIfNull(points);
+		this.ThrowIfDisposed();
 
 		int numberOfSegments = points.Length - 1;
 		if (numberOfSegments <= 1)
@@ -522,6 +558,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddCurve(Point[] points, int offset, int numberOfSegments, float tension)
 	{
 		Arguments.ThrowIfNull(points);
+		this.ThrowIfDisposed();
 		this.AddCurve(points.Select(x => new PointF(x.X, x.Y)).ToArray(), offset, numberOfSegments, tension);
 	}
 
@@ -545,14 +582,17 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddCurve(PointF[] points, int offset, int numberOfSegments, float tension)
 	{
 		Arguments.ThrowIfNull(points);
+		this.ThrowIfDisposed();
 
 		if (numberOfSegments < 1)
 		{
 			throw new ArgumentException("Incorrect number of segments.", nameof(numberOfSegments));
 		}
 
+		// GDI+ (InvalidParameter): the offset is inside the array and leaves room for the segments (a negative
+		// offset would otherwise index the array out of range).
 		int count = points.Length;
-		if (numberOfSegments >= points.Length - offset)
+		if (offset < 0 || numberOfSegments >= points.Length - offset)
 		{
 			throw new ArgumentException("Invalid offset", nameof(offset));
 		}
@@ -596,6 +636,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// <param name="rect">A <see cref="RectangleF"/> that represents the bounding rectangle that defines the ellipse.</param>
 	public void AddEllipse(RectangleF rect)
 	{
+		this.ThrowIfDisposed();
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
 		this.AppendEllipse(rect);
@@ -620,6 +661,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// <param name="y2">The y-coordinate of the endpoint of the line.</param>
 	public void AddLine(float x1, float y1, float x2, float y2)
 	{
+		this.ThrowIfDisposed();
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
 		this.Append(x1, y1, PathPointType.Line, true);
@@ -651,6 +693,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddLines(Point[] points)
 	{
 		Arguments.ThrowIfNull(points);
+		this.ThrowIfDisposed();
 		if (points.Length == 0)
 		{
 			throw new ArgumentException("Not enough points.", nameof(points));
@@ -675,6 +718,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddLines(PointF[] points)
 	{
 		Arguments.ThrowIfNull(points);
+		this.ThrowIfDisposed();
 		if (points.Length == 0)
 		{
 			throw new ArgumentException("Not enough points.", nameof(points));
@@ -703,6 +747,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddPath(GraphicsPath addingPath, bool connect)
 	{
 		Arguments.ThrowIfNull(addingPath);
+		this.ThrowIfDisposed();
 
 		int length = addingPath.PointCount;
 
@@ -714,8 +759,8 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
 
-		PointF[] pts = addingPath.PathPoints;
-		byte[] types = addingPath.PathTypes;
+		PointF[] pts = addingPath.PointsView;
+		byte[] types = addingPath.TypesView;
 
 		// We can connect only open figures.
 		// If first figure is closed it can't be connected.
@@ -791,6 +836,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </param>
 	public void AddPie(float x, float y, float width, float height, float startAngle, float sweepAngle)
 	{
+		this.ThrowIfDisposed();
 		ValidateArcSize(width, height);
 
 		float rx = width / 2;
@@ -817,6 +863,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddPolygon(Point[] points)
 	{
 		Arguments.ThrowIfNull(points);
+		this.ThrowIfDisposed();
 		if (points.Length < 3)
 		{
 			throw new ArgumentException("not enough points for polygon", nameof(points));
@@ -839,6 +886,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddPolygon(PointF[] points)
 	{
 		Arguments.ThrowIfNull(points);
+		this.ThrowIfDisposed();
 		if (points.Length < 3)
 		{
 			throw new ArgumentException("not enough points for polygon", nameof(points));
@@ -867,6 +915,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// <param name="rect">A <see cref="RectangleF"/> that represents the rectangle to add.</param>
 	public void AddRectangle(RectangleF rect)
 	{
+		this.ThrowIfDisposed();
 		if (rect.Width == 0 || rect.Height == 0)
 		{
 			return;
@@ -911,6 +960,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	// GDI+ parity: verified by the paths/rounded-rectangle-points-* goldens (System.Drawing.Common 9.0.23).
 	public void AddRoundedRectangle(RectangleF rect, SizeF radius)
 	{
+		this.ThrowIfDisposed();
 		this.StartFigure();
 		this.AddArc(rect.Right - radius.Width, rect.Top, radius.Width, radius.Height, -90F, 90F);
 		this.AddArc(rect.Right - radius.Width, rect.Bottom - radius.Height, radius.Width, radius.Height, 0F, 90F);
@@ -926,6 +976,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddRectangles(Rectangle[] rects)
 	{
 		Arguments.ThrowIfNull(rects);
+		this.ThrowIfDisposed();
 		foreach (Rectangle rect in rects)
 		{
 			this.AddRectangle(rect);
@@ -939,6 +990,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void AddRectangles(RectangleF[] rects)
 	{
 		Arguments.ThrowIfNull(rects);
+		this.ThrowIfDisposed();
 		foreach (RectangleF rect in rects)
 		{
 			this.AddRectangle(rect);
@@ -1038,6 +1090,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	{
 		Arguments.ThrowIfNull(s);
 		Arguments.ThrowIfNull(family);
+		this.ThrowIfDisposed();
 
 		if (s.Length == 0 || emSize == 0)
 		{
@@ -1076,6 +1129,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </summary>
 	public void ClearMarkers()
 	{
+		this.ThrowIfDisposed();
 		if (this.pathTypesBuilder.Count == 0)
 		{
 			return;
@@ -1096,7 +1150,8 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	}
 
 	/// <inheritdoc/>
-	public object Clone() => new GraphicsPath(this.PathPoints, this.PathTypes, this.FillMode);
+	/// <exception cref="ArgumentException">This path is disposed.</exception>
+	public object Clone() => new GraphicsPath(this.PointsView, this.TypesView, this.fillMode);
 
 	/// <summary>
 	/// Closes all open figures in this path and starts a new figure. It closes each open figure by connecting a line
@@ -1104,6 +1159,8 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </summary>
 	public void CloseAllFigures()
 	{
+		this.ThrowIfDisposed();
+
 		// First point is not closed
 		if (this.pathPointsBuilder.Count <= 1)
 		{
@@ -1148,6 +1205,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </summary>
 	public void CloseFigure()
 	{
+		this.ThrowIfDisposed();
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
 		if (this.pathPointsBuilder.Count > 0)
@@ -1158,11 +1216,30 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 		this.startNewFigure = true;
 	}
 
-	/// <inheritdoc/>
+	/// <summary>
+	/// Releases the resources of this <see cref="GraphicsPath"/>. Its members throw <see cref="ArgumentException"/> afterwards.
+	/// </summary>
+	/// <remarks>
+	/// The path holds no unmanaged resource (so it has no finalizer): disposing releases its point and type lists.
+	/// Disposing twice is harmless.
+	/// </remarks>
 	public void Dispose()
 	{
-		this.Dispose(true);
-		GC.SuppressFinalize(this);
+		lock (this.syncLock)
+		{
+			if (this.isDisposed)
+			{
+				return;
+			}
+
+			this.isDisposed = true;
+			this.pathPointsBuilder = [];
+			this.pathTypesBuilder = [];
+			this.pathPoints = [];
+			this.pathTypes = [];
+			this.isPathPointsDirty = false;
+			this.isPathTypesDirty = false;
+		}
 	}
 
 	/// <summary>
@@ -1186,6 +1263,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </param>
 	public void Flatten(Matrix? matrix, float flatness)
 	{
+		this.ThrowIfDisposed();
 		FlattenPath(this, matrix, flatness);
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
@@ -1227,6 +1305,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </remarks>
 	public RectangleF GetBounds(Matrix? matrix, Pen? pen)
 	{
+		this.ThrowIfDisposed();
 		if (this.pathPointsBuilder.Count < 1)
 		{
 			return RectangleF.Empty;
@@ -1296,6 +1375,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// <exception cref="ArgumentException">The path is empty (.NET 8 only, as System.Drawing.Common 8.0).</exception>
 	public PointF GetLastPoint()
 	{
+		this.ThrowIfDisposed();
 		if (this.pathPointsBuilder.Count > 0)
 		{
 			return this.pathPointsBuilder[^1];
@@ -1360,12 +1440,35 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </remarks>
 	public bool IsVisible(PointF point)
 	{
+		this.ThrowIfDisposed();
 		if (this.pathPointsBuilder.Count == 0)
 		{
 			return false;
 		}
 
-		return this.ToGeometry().IsVisible(point);
+		// Hit tests come in series on a path that does not change (a point per mouse move, a point per item): the
+		// flattened path is kept with the points and types it was made from, and made again when they differ.
+		Polygon polygon;
+		lock (this.syncLock)
+		{
+			ReadOnlySpan<PointF> points = CollectionsMarshal.AsSpan(this.pathPointsBuilder);
+			ReadOnlySpan<byte> types = CollectionsMarshal.AsSpan(this.pathTypesBuilder);
+			PathGeometry? source = this.hitTestSource;
+			if (source == null
+				|| this.hitTestPolygon == null
+				|| source.FillRule != (FillRule)this.FillMode
+				|| !MemoryMarshal.AsBytes(source.Points).SequenceEqual(MemoryMarshal.AsBytes(points))
+				|| !source.Types.SequenceEqual(types))
+			{
+				source = new PathGeometry(points, types, (FillRule)this.FillMode);
+				this.hitTestPolygon = PathFlattener.ToPolygon(source, Matrix3x2.Identity);
+				this.hitTestSource = source;
+			}
+
+			polygon = this.hitTestPolygon;
+		}
+
+		return PolygonHitTest.Contains(polygon, GeometryMath.Transform(Matrix3x2.Identity, point));
 	}
 
 	/// <summary>
@@ -1476,6 +1579,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public bool IsOutlineVisible(PointF point, Pen pen)
 	{
 		Arguments.ThrowIfNull(pen);
+		this.ThrowIfDisposed();
 		if (this.pathPointsBuilder.Count == 0)
 		{
 			return false;
@@ -1550,9 +1654,10 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </summary>
 	public void Reset()
 	{
+		this.ThrowIfDisposed();
 		this.pathPointsBuilder.Clear();
 		this.pathTypesBuilder.Clear();
-		this.FillMode = FillMode.Alternate;
+		this.fillMode = FillMode.Alternate;
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
 		this.startNewFigure = true;
@@ -1563,6 +1668,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </summary>
 	public void Reverse()
 	{
+		this.ThrowIfDisposed();
 		int length = this.pathPointsBuilder.Count;
 		if (length <= 1)
 		{
@@ -1591,6 +1697,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </summary>
 	public void SetMarkers()
 	{
+		this.ThrowIfDisposed();
 		this.isPathTypesDirty = true;
 		if (this.pathTypesBuilder.Count > 0)
 		{
@@ -1604,6 +1711,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	/// </summary>
 	public void StartFigure()
 	{
+		this.ThrowIfDisposed();
 		this.isPathPointsDirty = true;
 		this.isPathTypesDirty = true;
 		this.startNewFigure = true;
@@ -1616,6 +1724,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void Transform(Matrix matrix)
 	{
 		Arguments.ThrowIfNull(matrix);
+		this.ThrowIfDisposed();
 
 		if (matrix.IsIdentity)
 		{
@@ -1661,6 +1770,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void Widen(Pen pen, Matrix? matrix, float flatness)
 	{
 		Arguments.ThrowIfNull(pen);
+		this.ThrowIfDisposed();
 
 		if (this.pathPointsBuilder.Count == 0)
 		{
@@ -1716,6 +1826,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	public void Warp(PointF[] destPoints, RectangleF srcRect, Matrix? matrix, WarpMode warpMode, float flatness)
 	{
 		Arguments.ThrowIfNull(destPoints);
+		this.ThrowIfDisposed();
 		if (this.pathPointsBuilder.Count == 0)
 		{
 			return;
@@ -1734,10 +1845,11 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	{
 		lock (this.syncLock)
 		{
+			this.ThrowIfDisposed();
 			return new PathGeometry(
 				CollectionsMarshal.AsSpan(this.pathPointsBuilder),
 				CollectionsMarshal.AsSpan(this.pathTypesBuilder),
-				(FillRule)this.FillMode);
+				(FillRule)this.fillMode);
 		}
 	}
 
@@ -1749,8 +1861,9 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 	{
 		lock (this.syncLock)
 		{
+			this.ThrowIfDisposed();
 			geometry.SetData(CollectionsMarshal.AsSpan(this.pathPointsBuilder), CollectionsMarshal.AsSpan(this.pathTypesBuilder));
-			geometry.FillRule = (FillRule)this.FillMode;
+			geometry.FillRule = (FillRule)this.fillMode;
 		}
 	}
 
@@ -1768,20 +1881,15 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 		this.startNewFigure = true;
 	}
 
-	private void Dispose(bool disposing)
+	/// <summary>
+	/// Throws the <see cref="ArgumentException"/> System.Drawing.Common reports for a disposed path (GDI+ status
+	/// InvalidParameter: the native handle is null).
+	/// </summary>
+	private void ThrowIfDisposed()
 	{
-		if (!this.isDisposed)
+		if (this.isDisposed)
 		{
-			if (disposing)
-			{
-				// TODO: dispose managed state (managed objects)
-			}
-
-			// TODO: free unmanaged resources (unmanaged objects) and override finalizer
-			// TODO: set large fields to null
-			this.isDisposed = true;
-			this.isPathPointsDirty = false;
-			this.isPathTypesDirty = false;
+			throw new ArgumentException("Parameter is not valid.");
 		}
 	}
 

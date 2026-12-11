@@ -1,6 +1,7 @@
 // Copyright (c) Ice Tea Group LLC.
 
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Drawing.Engine.Pixels;
 using System.Drawing.Imaging;
 using System.Runtime.Serialization;
@@ -158,6 +159,7 @@ public sealed class SvgImage : Image
 	/// </para>
 	/// </remarks>
 	[DefaultValue(typeof(Color), "")]
+	[UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode", Justification = "The value is an empty Color: Color's TypeConverterAttribute keeps its converter, and .NET 9 and later suppress this for the same reason.")]
 	public Color TintColor
 	{
 		get => this.tintColor;

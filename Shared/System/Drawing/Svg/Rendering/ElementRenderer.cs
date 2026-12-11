@@ -117,6 +117,11 @@ internal sealed class ElementRenderer
 			return;
 		}
 
+		if (!this.context.CountElement(element))
+		{
+			return;
+		}
+
 		try
 		{
 			Matrix3x2 local = ReferenceEquals(element, state.DocumentRoot) ? Matrix3x2.Identity : this.GetLocalTransform(element, style, state);
@@ -140,7 +145,7 @@ internal sealed class ElementRenderer
 					break;
 			}
 		}
-		catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+		catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException and not OperationCanceledException)
 		{
 			this.context.Warn(SvgWarningKind.Unsupported, "The element could not be rendered: " + ex.GetType().Name + ": " + ex.Message, element);
 		}

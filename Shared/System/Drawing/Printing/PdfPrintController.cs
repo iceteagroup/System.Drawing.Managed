@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
@@ -36,6 +37,8 @@ namespace System.Drawing.Printing;
 /// <see cref="OnDocumentCompleted"/>. A controller prints one document at a time.
 /// </para>
 /// </remarks>
+// IsBanded looks for an override of OnPageCompleted in the (sub)class: keep the non-public methods of the subclasses.
+[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)]
 public class PdfPrintController : PrintController
 {
 	private readonly string? path;
@@ -43,6 +46,7 @@ public class PdfPrintController : PrintController
 	private Stream? stream;
 	private Stream? output;
 	private PdfWriter? writer;
+	private Pdf.Writing.PdfObjectWriter? vectorWriter;
 	private Bitmap? pageBitmap;
 	private Metafile? pageMetafile;
 	private (int Width, int Height, float Dpi) pageRaster;
@@ -173,6 +177,18 @@ public class PdfPrintController : PrintController
 	public bool UseAntiAlias { get; set; }
 
 	/// <summary>
+	/// Gets or sets a value indicating whether the pages are written as vectors: paths, text (selectable, with the
+	/// fonts embedded) and images, as when a metafile is saved as PDF, instead of one image per page.
+	/// </summary>
+	/// <value>The default is <see langword="false"/> (page images at <see cref="Dpi"/>).</value>
+	/// <remarks>
+	/// Each page is recorded while it is printed and written as a vector page when it ends. <see cref="Dpi"/>,
+	/// <see cref="ImageCompression"/>, <see cref="JpegQuality"/> and <see cref="PageSettings.Color"/> do not apply, and
+	/// <see cref="OnPageCompleted"/> is not called (there is no page bitmap).
+	/// </remarks>
+	public bool VectorPages { get; set; }
+
+	/// <summary>
 	/// Gets the number of pages written by the current or last print.
 	/// </summary>
 	public int PageCount { get; private set; }
@@ -214,7 +230,14 @@ public class PdfPrintController : PrintController
 		}
 
 		this.PageCount = 0;
-		this.writer = new PdfWriter(this.output);
+		if (this.VectorPages)
+		{
+			this.vectorWriter = new Pdf.Writing.PdfObjectWriter(this.output);
+		}
+		else
+		{
+			this.writer = new PdfWriter(this.output);
+		}
 	}
 
 	/// <summary>
@@ -231,6 +254,26 @@ public class PdfPrintController : PrintController
 		}
 
 		base.OnStartPage(document, e);
+		if (this.vectorWriter is not null)
+		{
+			// Recorded at the resolution of PDF pages (96 dpi device pixels), played into the page when it ends.
+			Size pixels = PrintPageGraphics.GetPagePixelSize(e.PageSettings, Pdf.Writing.PdfPageRecorder.DeviceDpi);
+			Metafile recording = PageRaster.CreatePage(pixels.Width, pixels.Height, Pdf.Writing.PdfPageRecorder.DeviceDpi);
+			try
+			{
+				this.pageGraphics = PrintPageGraphics.FromImage(recording, document, e, this.UseAntiAlias);
+			}
+			catch
+			{
+				recording.Dispose();
+				throw;
+			}
+
+			this.pageMetafile = recording;
+			this.pageRaster = (pixels.Width, pixels.Height, Pdf.Writing.PdfPageRecorder.DeviceDpi);
+			return this.pageGraphics;
+		}
+
 		if (this.IsBanded)
 		{
 			// Recorded once, rasterized in bands when the page ends: the memory of a page does not grow with the
@@ -288,10 +331,18 @@ public class PdfPrintController : PrintController
 		{
 			try
 			{
-				PdfWriter writer = this.writer ?? throw new InvalidOperationException("OnStartPrint was not called.");
-				(int width, int height, float pageDpi) = this.pageRaster;
-				WriteBandedPage(writer, page, width, height, pageDpi, e.PageBounds, e.PageSettings.Color);
-				this.PageCount = writer.PageCount;
+				if (this.vectorWriter is { } vector)
+				{
+					WriteVectorPage(vector, page, e.PageBounds);
+					this.PageCount = vector.PageCount;
+				}
+				else
+				{
+					PdfWriter writer = this.writer ?? throw new InvalidOperationException("OnStartPrint was not called.");
+					(int width, int height, float pageDpi) = this.pageRaster;
+					WriteBandedPage(writer, page, width, height, pageDpi, e.PageBounds, e.PageSettings.Color);
+					this.PageCount = writer.PageCount;
+				}
 			}
 			finally
 			{
@@ -337,12 +388,15 @@ public class PdfPrintController : PrintController
 		this.pageMetafile = null;
 
 		PdfWriter? current = this.writer;
+		Pdf.Writing.PdfObjectWriter? vectorCurrent = this.vectorWriter;
 		Stream? target = this.output;
 		this.writer = null;
+		this.vectorWriter = null;
 		this.output = null;
 		try
 		{
 			current?.Finish(document.DocumentName);
+			vectorCurrent?.Finish(document.DocumentName);
 		}
 		finally
 		{
@@ -378,6 +432,18 @@ public class PdfPrintController : PrintController
 	/// whether it was canceled.</param>
 	protected virtual void OnDocumentCompleted(PrintDocument document, PrintEventArgs e)
 	{
+	}
+
+	/// <summary>Plays a recorded page into a vector PDF page of the size of the page bounds.</summary>
+	/// <param name="writer">The document writer.</param>
+	/// <param name="page">The recorded page.</param>
+	/// <param name="pageBounds">The page bounds, in hundredths of an inch.</param>
+	private static void WriteVectorPage(Pdf.Writing.PdfObjectWriter writer, Metafile page, Rectangle pageBounds)
+	{
+		Pdf.Writing.PdfPageRecorder recorder = new(writer, pageBounds.Width * 0.72, pageBounds.Height * 0.72);
+		using Bitmap placeholder = new(1, 1);
+		using Graphics graphics = Graphics.FromPdfPage(recorder, placeholder);
+		graphics.DrawImage(page, new RectangleF(PointF.Empty, recorder.DeviceSize));
 	}
 
 	private static byte[] EncodeJpeg(Bitmap bitmap, int quality)

@@ -1,0 +1,354 @@
+// Copyright (c) Ice Tea Group LLC.
+
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using Encoder = System.Drawing.Imaging.Encoder;
+using Xunit;
+
+namespace System.Drawing.Pdf.Tests;
+
+/// <summary>Saving metafiles and SVG images as vector PDF pages (phase 2 of docs/pdf/PLAN.md).</summary>
+public sealed class PdfVectorTests
+{
+	[Fact]
+	public void SvgImageIsAVectorPage()
+	{
+		const string Svg = "<svg xmlns='http://www.w3.org/2000/svg' width='48' height='24'><rect width='48' height='24' fill='#ff0000'/></svg>";
+		using Image svg = Image.FromStream(new MemoryStream(Encoding.UTF8.GetBytes(Svg)));
+		PdfFileReader.Page page = Assert.Single(PdfFileReader.FromImage(svg).Pages);
+		Assert.Equal(36, page.Width);
+		Assert.Equal(18, page.Height);
+		Assert.Empty(page.Images);
+
+		// Device space is the page at 96 dpi, y down.
+		Assert.StartsWith("0.75 0 0 -0.75 0 18 cm\n", page.Content);
+		Assert.Contains("1 0 0 rg\n", page.Content);
+		Assert.True(page.Content.Contains("\nf\n"), page.Content);
+	}
+
+	[Fact]
+	public void MetafileIsAVectorPage()
+	{
+		using Metafile metafile = Record(g =>
+		{
+			g.FillRectangle(Brushes.Red, 0, 0, 10, 10);
+			using Pen pen = new(Color.Blue, 3) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+			g.DrawLine(pen, 2, 20, 40, 20);
+		});
+
+		PdfFileReader.Page page = Assert.Single(PdfFileReader.FromImage(metafile).Pages);
+		Assert.Equal(36, page.Width);
+		Assert.Equal(18, page.Height);
+		Assert.Empty(page.Images);
+		Assert.Contains("1 0 0 rg\n", page.Content);
+		Assert.Contains("0 0 1 RG\n", page.Content);
+		Assert.True(page.Content.Contains("3 w 1 J "), page.Content);
+		Assert.Contains("\nS\n", page.Content);
+	}
+
+	[Fact]
+	public void TextIsSelectablePdfText()
+	{
+		using Metafile metafile = Record(g =>
+		{
+			using Font font = new(FontFamily.GenericSansSerif, 12, FontStyle.Underline);
+			g.DrawString("Ab\u00E9", font, Brushes.Black, 2, 2);
+		});
+
+		PdfFileReader reader = PdfFileReader.FromImage(metafile);
+		PdfFileReader.Page page = Assert.Single(reader.Pages);
+		Assert.Empty(page.Images);
+		Assert.Contains("BT\n", page.Content);
+		Assert.Contains(" Tf\n", page.Content);
+		Assert.Contains("] TJ\n", page.Content);
+
+		// The underline is a filled path.
+		Assert.Contains("ET\n", page.Content);
+		Assert.Contains("\nf\nQ\n", page.Content);
+
+		// A Type 0 font with an embedded TrueType subset and a ToUnicode CMap.
+		Match font = Regex.Match(page.Dictionary, @"/Font << /F\d+ (\d+) 0 R >>");
+		Assert.True(font.Success, page.Dictionary);
+		string type0 = reader.Dictionary(int.Parse(font.Groups[1].Value, CultureInfo.InvariantCulture));
+		Assert.Contains("/Subtype /Type0", type0);
+		Assert.Contains("/Encoding /Identity-H", type0);
+		Assert.Matches(@"/BaseFont /[A-Z]{6}\+", type0);
+
+		string cmap = Encoding.ASCII.GetString(reader.Stream(PdfFileReader.Reference(type0, "ToUnicode"), out _));
+		Assert.Matches(@"<[0-9A-F]{4}> <0041>", cmap);
+		Assert.Matches(@"<[0-9A-F]{4}> <0062>", cmap);
+		Assert.Matches(@"<[0-9A-F]{4}> <00E9>", cmap);
+
+		string cidFont = reader.Dictionary(int.Parse(Regex.Match(type0, @"/DescendantFonts \[(\d+) 0 R\]").Groups[1].Value, CultureInfo.InvariantCulture));
+		Assert.Contains("/Subtype /CIDFontType2", cidFont);
+		Assert.Contains("/CIDToGIDMap /Identity", cidFont);
+		string descriptor = reader.Dictionary(PdfFileReader.Reference(cidFont, "FontDescriptor"));
+		byte[] fontFile = reader.Stream(PdfFileReader.Reference(descriptor, "FontFile2"), out _);
+
+		// The subset is a font that loads.
+		using PrivateFontCollection collection = new();
+		IntPtr memory = Marshal.AllocCoTaskMem(fontFile.Length);
+		try
+		{
+			Marshal.Copy(fontFile, 0, memory, fontFile.Length);
+			collection.AddMemoryFont(memory, fontFile.Length);
+			Assert.Single(collection.Families);
+		}
+		finally
+		{
+			Marshal.FreeCoTaskMem(memory);
+		}
+	}
+
+	[Fact]
+	public void FontsAreSharedByPages()
+	{
+		using Metafile first = Record(g => g.DrawString("One", SystemFonts.DefaultFont, Brushes.Black, 2, 2));
+		using Metafile second = Record(g => g.DrawString("Two", SystemFonts.DefaultFont, Brushes.Black, 2, 2));
+		ImageCodecInfo pdf = ImageCodecInfo.GetEncoder(ImageFormat.Pdf)!;
+		using MemoryStream stream = new();
+		using (EncoderParameters start = new(1))
+		{
+			start.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.MultiFrame);
+			first.Save(stream, pdf, start);
+		}
+
+		using (EncoderParameters add = new(1))
+		{
+			add.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.FrameDimensionPage);
+			first.SaveAdd(second, add);
+		}
+
+		using (EncoderParameters flush = new(1))
+		{
+			flush.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.Flush);
+			first.SaveAdd(flush);
+		}
+
+		PdfFileReader reader = new(stream.ToArray());
+		Assert.Equal(2, reader.Pages.Count);
+		string font0 = Regex.Match(reader.Pages[0].Dictionary, @"/Font <<[^>]*>>").Value;
+		Assert.NotEmpty(font0);
+		Assert.Equal(font0, Regex.Match(reader.Pages[1].Dictionary, @"/Font <<[^>]*>>").Value);
+	}
+
+	[Fact]
+	public void TextWithAGradientBrushIsShadedOutlines()
+	{
+		using Metafile metafile = Record(g =>
+		{
+			using LinearGradientBrush brush = new(new Point(0, 0), new Point(40, 0), Color.Red, Color.Blue);
+			using Font font = new(FontFamily.GenericSansSerif, 12);
+			g.DrawString("Ab", font, brush, 2, 2);
+		});
+
+		PdfFileReader.Page page = Assert.Single(PdfFileReader.FromImage(metafile).Pages);
+		Assert.DoesNotContain("BT\n", page.Content);
+		Assert.Contains(" sh\n", page.Content);
+	}
+
+	[Fact]
+	public void TranslucentBrushesUseExtGState()
+	{
+		using Metafile metafile = Record(g =>
+		{
+			using SolidBrush brush = new(Color.FromArgb(128, 0, 128, 0));
+			g.FillEllipse(brush, 4, 4, 20, 12);
+		});
+
+		PdfFileReader reader = PdfFileReader.FromImage(metafile);
+		PdfFileReader.Page page = Assert.Single(reader.Pages);
+		Assert.Contains("/Fa128 gs\n", page.Content);
+		Assert.Contains("/Fa128 << /ca 0.502 >>", page.Dictionary);
+	}
+
+	[Fact]
+	public void ClipsAreClipPaths()
+	{
+		using Metafile metafile = Record(g =>
+		{
+			g.SetClip(new Rectangle(5, 5, 20, 10));
+			g.FillRectangle(Brushes.Red, 0, 0, 48, 24);
+		});
+
+		PdfFileReader.Page page = Assert.Single(PdfFileReader.FromImage(metafile).Pages);
+		Assert.Contains("5 5 20 10 re W n\n", page.Content);
+	}
+
+	[Fact]
+	public void LinearGradientsAreAxialShadings()
+	{
+		using Metafile metafile = Record(g =>
+		{
+			using LinearGradientBrush brush = new(new Point(0, 0), new Point(40, 0), Color.Red, Color.Blue);
+			brush.SetSigmaBellShape(0.5F);
+			g.FillEllipse(brush, 0, 0, 40, 20);
+		});
+
+		PdfFileReader reader = PdfFileReader.FromImage(metafile);
+		PdfFileReader.Page page = Assert.Single(reader.Pages);
+		Assert.Empty(page.Images);
+		Assert.Contains(" W n\n", page.Content);
+		Assert.Contains(" sh\n", page.Content);
+		Match shading = Regex.Match(page.Dictionary, @"/Shading << /Sh\d+ (\d+) 0 R >>");
+		Assert.True(shading.Success, page.Dictionary);
+		string dictionary = reader.Dictionary(int.Parse(shading.Groups[1].Value, CultureInfo.InvariantCulture));
+		Assert.Contains("/ShadingType 2", dictionary);
+		Assert.Contains("/FunctionType 3", dictionary);
+		Assert.Contains("/Extend [true true]", dictionary);
+	}
+
+	[Fact]
+	public void TiledGradientsAreRasterIslands()
+	{
+		using Metafile metafile = Record(g =>
+		{
+			// The band is 10 pixels wide and tiles across the 40 pixel ellipse.
+			using LinearGradientBrush brush = new(new Point(0, 0), new Point(10, 0), Color.Red, Color.Blue);
+			g.FillEllipse(brush, 0, 0, 40, 20);
+		});
+
+		PdfFileReader.Page page = Assert.Single(PdfFileReader.FromImage(metafile).Pages);
+		PdfFileReader.ImageXObject island = Assert.Single(page.Images).Value;
+
+		// At twice the device resolution and clipped by the ellipse.
+		Assert.InRange(island.Width, 78, 82);
+		Assert.InRange(island.Height, 38, 42);
+		Assert.Contains(" W n\n", page.Content);
+		Assert.Contains(" Do\n", page.Content);
+		Assert.DoesNotContain(" sh\n", page.Content);
+	}
+
+	[Fact]
+	public void HatchesAreVectorTilingPatternsInDeviceSpace()
+	{
+		using Metafile metafile = Record(g =>
+		{
+			g.RenderingOrigin = new Point(3, 5);
+			g.ScaleTransform(2, 2);
+			using HatchBrush brush = new(HatchStyle.Cross, Color.Navy, Color.FromArgb(128, Color.Yellow));
+			g.FillRectangle(brush, 0, 0, 40, 20);
+			g.FillEllipse(brush, 40, 0, 20, 20);
+		});
+
+		PdfFileReader reader = PdfFileReader.FromImage(metafile);
+		PdfFileReader.Page page = Assert.Single(reader.Pages);
+		Assert.Empty(page.Images);
+		Match pattern = Assert.Single(Regex.Matches(page.Dictionary, @"/(P\d+) (\d+) 0 R"));
+		Assert.Contains("/Pattern cs /" + pattern.Groups[1].Value + " scn\n", page.Content);
+		byte[] cell = reader.Stream(int.Parse(pattern.Groups[2].Value, CultureInfo.InvariantCulture), out string dictionary);
+		Assert.Contains("/PatternType 1 /PaintType 1", dictionary);
+		Assert.Contains("/XStep 8 /YStep 8", dictionary);
+
+		// Device pixels to points, moved to the rendering origin; the world transform does not scale the hatch.
+		Match matrix = Regex.Match(dictionary, @"/Matrix \[0.75 0 0 -0.75 2.25 ([\d.]+)\]");
+		Assert.True(matrix.Success, dictionary);
+		Assert.Equal(page.Height - 3.75, double.Parse(matrix.Groups[1].Value, CultureInfo.InvariantCulture), 3);
+		Assert.Contains("/ca 0.502", dictionary);
+		string text = Encoding.ASCII.GetString(cell);
+		Assert.Contains(" re f\n", text);
+		Assert.Contains("0 0 0.502 rg", text);
+	}
+
+	[Fact]
+	public void TexturesAreImageTilingPatterns()
+	{
+		using Bitmap texture = new(6, 4, PixelFormat.Format24bppRgb);
+		using (Graphics b = Graphics.FromImage(texture))
+		{
+			b.Clear(Color.Lime);
+		}
+
+		using Metafile metafile = Record(g =>
+		{
+			using TextureBrush brush = new(texture);
+			brush.ScaleTransform(3, 3);
+			g.FillEllipse(brush, 0, 0, 40, 20);
+			g.FillRectangle(brush, 40, 0, 20, 20);
+
+			using TextureBrush mirrored = new(texture, WrapMode.TileFlipX);
+			g.FillRectangle(mirrored, 0, 20, 20, 10);
+		});
+
+		PdfFileReader reader = PdfFileReader.FromImage(metafile);
+		PdfFileReader.Page page = Assert.Single(reader.Pages);
+		Match pattern = Assert.Single(Regex.Matches(page.Dictionary, @"/(P\d+) (\d+) 0 R"));
+		reader.Stream(int.Parse(pattern.Groups[2].Value, CultureInfo.InvariantCulture), out string dictionary);
+		Assert.Contains("/XStep 6 /YStep 4", dictionary);
+		Assert.Contains("/Matrix [2.25 0 0 -2.25 ", dictionary);
+		int image = PdfFileReader.Reference(dictionary, "T");
+		PdfFileReader.ImageXObject texels = new(reader, image);
+		Assert.Equal(6, texels.Width);
+		Assert.Equal(Color.Lime.ToArgb(), texels.Pixel(2, 1).ToArgb());
+
+		// The flipped wrap mode stays a raster island.
+		Assert.Single(page.Images);
+	}
+
+	[Fact]
+	public void BitmapsInMetafilesAreImageXObjects()
+	{
+		using Bitmap bitmap = new(8, 4, PixelFormat.Format24bppRgb);
+		using (Graphics b = Graphics.FromImage(bitmap))
+		{
+			b.Clear(Color.Lime);
+		}
+
+		using Metafile metafile = Record(g => g.DrawImage(bitmap, new Rectangle(10, 10, 16, 8)));
+		PdfFileReader.Page page = Assert.Single(PdfFileReader.FromImage(metafile).Pages);
+		PdfFileReader.ImageXObject image = Assert.Single(page.Images).Value;
+		Assert.Equal(8, image.Width);
+		Assert.Equal(4, image.Height);
+		Assert.Equal(Color.Lime.ToArgb(), image.Pixel(3, 2).ToArgb());
+	}
+
+	[Fact]
+	public void SaveAddMixesRasterAndVectorPages()
+	{
+		using Bitmap bitmap = new(40, 20, PixelFormat.Format24bppRgb);
+		using Metafile metafile = Record(g => g.FillRectangle(Brushes.Red, 0, 0, 10, 10));
+		ImageCodecInfo pdf = ImageCodecInfo.GetEncoder(ImageFormat.Pdf)!;
+		using MemoryStream stream = new();
+		using (EncoderParameters start = new(1))
+		{
+			start.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.MultiFrame);
+			bitmap.Save(stream, pdf, start);
+		}
+
+		using (EncoderParameters add = new(1))
+		{
+			add.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.FrameDimensionPage);
+			bitmap.SaveAdd(metafile, add);
+		}
+
+		using (EncoderParameters flush = new(1))
+		{
+			flush.Param[0] = new EncoderParameter(Encoder.SaveFlag, (long)EncoderValue.Flush);
+			bitmap.SaveAdd(flush);
+		}
+
+		PdfFileReader reader = new(stream.ToArray());
+		Assert.Equal(2, reader.Pages.Count);
+		Assert.Single(reader.Pages[0].Images);
+		Assert.Empty(reader.Pages[1].Images);
+		Assert.Contains("1 0 0 rg\n", reader.Pages[1].Content);
+	}
+
+	private static Metafile Record(Action<Graphics> draw)
+	{
+		MemoryStream stream = new();
+		using (Metafile recording = new(stream, IntPtr.Zero, new Rectangle(0, 0, 48, 24), MetafileFrameUnit.Pixel, EmfType.EmfPlusDual))
+		using (Graphics g = Graphics.FromImage(recording))
+		{
+			draw(g);
+		}
+
+		stream.Position = 0;
+		return new Metafile(stream);
+	}
+}

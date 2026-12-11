@@ -321,8 +321,8 @@ internal sealed class SvgTextFonts : IDisposable
 	/// <summary>Converts GDI+ path data into path commands, translated by <paramref name="offset"/>.</summary>
 	internal static void AppendPath(GraphicsPath path, Vector2 offset, List<SvgPathCommand> commands, List<Vector2> points)
 	{
-		PointF[] pts = path.PathPoints;
-		byte[] types = path.PathTypes;
+		PointF[] pts = path.PointsView;
+		byte[] types = path.TypesView;
 		int n = Math.Min(pts.Length, types.Length);
 		bool open = false;
 		Vector2 current = Vector2.Zero;
@@ -573,7 +573,7 @@ internal sealed class SvgTextFonts : IDisposable
 	{
 		using var path = new GraphicsPath();
 		path.AddString(text, family, (int)style, ReferenceSize, PointF.Empty, this.format);
-		PointF[] points = path.PathPoints;
+		PointF[] points = path.PointsView;
 		if (points.Length == 0)
 		{
 			return RectangleF.Empty;

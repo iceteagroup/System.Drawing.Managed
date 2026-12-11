@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace System.Drawing.Engine.Pixels;
@@ -41,6 +42,23 @@ internal static class PixelOperations
 	{
 		Arguments.ThrowIfNull(buffer);
 		CheckPoint(buffer, x, y);
+
+		// The common layouts directly (the values PixelConverter.ToArgb gives one pixel).
+		switch (buffer.Layout)
+		{
+			case PixelLayout.Format32bppArgb:
+				return MemoryMarshal.Read<uint>(buffer.Row(y).Slice(x * 4));
+			case PixelLayout.Format32bppPArgb:
+				return ColorMath.Unpremultiply(MemoryMarshal.Read<uint>(buffer.Row(y).Slice(x * 4)));
+			case PixelLayout.Format32bppRgb:
+				return 0xFF000000u | MemoryMarshal.Read<uint>(buffer.Row(y).Slice(x * 4));
+			case PixelLayout.Format24bppRgb:
+			{
+				ReadOnlySpan<byte> p = buffer.Row(y).Slice(x * 3, 3);
+				return 0xFF000000u | ((uint)p[2] << 16) | ((uint)p[1] << 8) | p[0];
+			}
+		}
+
 		Span<uint> c = stackalloc uint[1];
 		PixelConverter.ToArgb(buffer.Layout, buffer.Row(y), x, buffer.PaletteSpan, c);
 		return c[0];
@@ -58,6 +76,28 @@ internal static class PixelOperations
 		}
 
 		CheckPoint(buffer, x, y);
+
+		// The common layouts directly (the values PixelConverter.FromArgb writes for one pixel).
+		switch (buffer.Layout)
+		{
+			case PixelLayout.Format32bppArgb:
+			case PixelLayout.Format32bppRgb:
+				MemoryMarshal.Write(buffer.Row(y).Slice(x * 4), ref argb);
+				return;
+			case PixelLayout.Format32bppPArgb:
+				argb = ColorMath.Premultiply(argb);
+				MemoryMarshal.Write(buffer.Row(y).Slice(x * 4), ref argb);
+				return;
+			case PixelLayout.Format24bppRgb:
+			{
+				Span<byte> p = buffer.Row(y).Slice(x * 3, 3);
+				p[2] = (byte)(argb >> 16);
+				p[1] = (byte)(argb >> 8);
+				p[0] = (byte)argb;
+				return;
+			}
+		}
+
 		ReadOnlySpan<uint> c = stackalloc uint[1] { argb };
 		PixelConverter.FromArgb(c, buffer.Layout, buffer.Row(y), x, null);
 	}
@@ -109,6 +149,12 @@ internal static class PixelOperations
 		}
 
 		int bpp = PixelLayoutInfo.BitsPerPixel(source.Layout);
+		if (ay != 0 && bpp >= 8)
+		{
+			TransposeTiles(source, dest, bx, cx, ay, cy, bpp / 8);
+			return dest;
+		}
+
 		for (int dy = 0; dy < dh; dy++)
 		{
 			Span<byte> drow = dest.Row(dy);
@@ -167,6 +213,96 @@ internal static class PixelOperations
 		}
 
 		return dest;
+	}
+
+	/// <summary>
+	/// The quarter turns of <see cref="RotateFlip"/> for whole-byte pixels: destination pixel (dx, dy) is source pixel
+	/// (<paramref name="bx"/> · dy + <paramref name="cx"/>, <paramref name="ay"/> · dx + <paramref name="cy"/>), so a
+	/// destination row reads a source column. The pixels move tile by tile through a small buffer, which is read
+	/// along the source rows and written along the destination rows: walking whole columns of a large image touches
+	/// a new cache line (and page) for every pixel.
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private static void TransposeTiles(PixelBuffer source, PixelBuffer dest, int bx, int cx, int ay, int cy, int bytes)
+	{
+		const int Tile = 64;
+		int dw = dest.Width, dh = dest.Height;
+		Span<byte> tile = stackalloc byte[Tile * Tile * 8];
+		if (bytes > 8)
+		{
+			tile = new byte[Tile * Tile * bytes];
+		}
+
+		for (int dy0 = 0; dy0 < dh; dy0 += Tile)
+		{
+			int th = Math.Min(Tile, dh - dy0);
+
+			// The source columns of the tile's rows, in increasing order (first: the column of row dy0 or of the last row).
+			int sxFirst = bx > 0 ? (bx * dy0) + cx : (bx * (dy0 + th - 1)) + cx;
+			for (int dx0 = 0; dx0 < dw; dx0 += Tile)
+			{
+				int tw = Math.Min(Tile, dw - dx0);
+
+				// tile[i, j] = destination pixel (dx0 + i, dy0 + j): row i of the tile is a piece of one source row.
+				for (int i = 0; i < tw; i++)
+				{
+					ReadOnlySpan<byte> srow = source.Row((ay * (dx0 + i)) + cy).Slice(sxFirst * bytes, th * bytes);
+					Span<byte> trow = tile.Slice(i * Tile * bytes, th * bytes);
+					if (bx > 0)
+					{
+						srow.CopyTo(trow);
+					}
+					else if (bytes == 4)
+					{
+						ReadOnlySpan<uint> s32 = MemoryMarshal.Cast<byte, uint>(srow);
+						Span<uint> t32 = MemoryMarshal.Cast<byte, uint>(trow);
+						for (int j = 0; j < t32.Length; j++)
+						{
+							t32[j] = s32[s32.Length - 1 - j];
+						}
+					}
+					else
+					{
+						for (int j = 0; j < th; j++)
+						{
+							srow.Slice((th - 1 - j) * bytes, bytes).CopyTo(trow.Slice(j * bytes));
+						}
+					}
+				}
+
+				for (int j = 0; j < th; j++)
+				{
+					Span<byte> drow = dest.Row(dy0 + j).Slice(dx0 * bytes, tw * bytes);
+					if (bytes == 4)
+					{
+						Span<uint> d32 = MemoryMarshal.Cast<byte, uint>(drow);
+						ref uint t = ref MemoryMarshal.GetReference(MemoryMarshal.Cast<byte, uint>(tile.Slice(j * 4)));
+						for (int i = 0; i < d32.Length; i++)
+						{
+							d32[i] = Unsafe.Add(ref t, i * Tile);
+						}
+					}
+					else if (bytes == 3)
+					{
+						ref byte t = ref tile[j * 3];
+						for (int i = 0, o = 0; i < tw; i++, o += 3)
+						{
+							ref byte p = ref Unsafe.Add(ref t, i * Tile * 3);
+							drow[o + 2] = Unsafe.Add(ref p, 2);
+							drow[o + 1] = Unsafe.Add(ref p, 1);
+							drow[o] = p;
+						}
+					}
+					else
+					{
+						for (int i = 0; i < tw; i++)
+						{
+							tile.Slice(((i * Tile) + j) * bytes, bytes).CopyTo(drow.Slice(i * bytes));
+						}
+					}
+				}
+			}
+		}
 	}
 
 	/// <summary>

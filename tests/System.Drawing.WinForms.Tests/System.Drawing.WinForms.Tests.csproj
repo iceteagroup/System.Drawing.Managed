@@ -29,6 +29,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../System.Drawing.Concurrency.Stress/TestFontFiles.cs" Link="Shared/TestFontFiles.cs" />
+    <Compile Include="../System.Drawing.Concurrency.Stress/TestFamilies.cs" Link="Shared/TestFamilies.cs" />
+    <Compile Include="../System.Drawing.Engine.Tests/SystemCodecs.cs" Link="Shared/SystemCodecs.cs" />
     <Compile Include="../System.Drawing.Engine.Tests/Text/OpenType/TestFontBuilder.cs" Link="Shared/TestFontBuilder.cs" />
     <Compile Include="../System.Drawing.Engine.Tests/Text/OpenType/TestVariableFont.cs" Link="Shared/TestVariableFont.cs" />
     <Compile Include="../System.Drawing.Engine.Tests/Text/OpenType/TestBitmapTables.cs" Link="Shared/TestBitmapTables.cs" />

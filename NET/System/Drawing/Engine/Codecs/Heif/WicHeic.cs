@@ -12,8 +12,21 @@ namespace System.Drawing.Engine.Codecs.Heif;
 /// <remarks>COM is called through its vtables (no COM interop types), so it also works trimmed and on .NET Framework.</remarks>
 internal static unsafe class WicHeic
 {
+	// WINCODEC_ERR_UNKNOWNIMAGEFORMAT: no installed decoder recognizes the stream (no HEIF Image Extensions). Not supported
+	// only when creating the decoder (CreateDecoderFromStream); at a later step it is a fault in the image.
+	private const int UnknownImageFormat = unchecked((int)0x88982F07);
+
+	// WINCODEC_ERR_COMPONENTNOTFOUND: there is no decoder for the stream. Not supported only when creating the decoder.
 	private const int ComponentNotFound = unchecked((int)0x88982F50);
-	private const int NoComponentFound = unchecked((int)0x88982F44);
+
+	// WINCODEC_ERR_COMPONENTINITIALIZEFAILURE: the HEIF decoder is there but cannot start (no HEVC Video Extensions). Not
+	// supported only when creating the decoder.
+	private const int ComponentInitializeFailure = unchecked((int)0x88982F8B);
+
+	// MF_E_TOPO_CODEC_NOT_FOUND: "No suitable transform was found to decode the content": the HEIF decoder recognizes the
+	// container and finds no HEVC decoder (no HEVC Video Extensions), at the first step that decodes (open, frame, pixels).
+	private const int CodecNotFound = unchecked((int)0xC00D5212);
+
 	private const int CoInitMultithreaded = 0;
 
 	private static readonly Guid ClsidWicImagingFactory = new("cacaf262-9370-4615-a13b-9f5539da4c0a");
@@ -39,14 +52,7 @@ internal static unsafe class WicHeic
 				Check(((delegate* unmanaged[Stdcall]<IntPtr, byte*, uint, int>)Method(stream, 16))(stream, p, (uint)data.Length), "read");
 
 				// IWICImagingFactory::CreateDecoderFromStream (4): no vendor preference, metadata on demand.
-				int hr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, Guid*, int, IntPtr*, int>)Method(factory, 4))(factory, stream, null, 0, &decoder);
-				if (hr is ComponentNotFound or NoComponentFound)
-				{
-					throw new NotSupportedException(
-						"Windows cannot decode this HEIC image: install the HEIF Image Extensions and the HEVC Video Extensions from the Microsoft Store.");
-				}
-
-				Check(hr, "open");
+				Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, Guid*, int, IntPtr*, int>)Method(factory, 4))(factory, stream, null, 0, &decoder), "open", decoderCreation: true);
 
 				// IWICBitmapDecoder::GetFrame (13).
 				Check(((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)Method(decoder, 13))(decoder, 0, &frame), "decode");
@@ -99,8 +105,21 @@ internal static unsafe class WicHeic
 		}
 	}
 
-	private static void Check(int hr, string action)
+	/// <summary>
+	/// Throws for a failed HRESULT of any WIC step. A decoder that is missing or cannot decode (no HEIF Image Extensions, or
+	/// no HEVC Video Extensions) is not supported by this system, <see cref="NotSupportedException"/>, not invalid data:
+	/// WINCODEC_ERR_UNKNOWNIMAGEFORMAT, WINCODEC_ERR_COMPONENTNOTFOUND and WINCODEC_ERR_COMPONENTINITIALIZEFAILURE only
+	/// when the decoder is created (<paramref name="decoderCreation"/>: at a later step they would describe the image),
+	/// MF_E_TOPO_CODEC_NOT_FOUND at any step.
+	/// </summary>
+	private static void Check(int hr, string action, bool decoderCreation = false)
 	{
+		if ((decoderCreation && hr is (UnknownImageFormat or ComponentNotFound or ComponentInitializeFailure)) || hr == CodecNotFound)
+		{
+			throw new NotSupportedException(
+				$"Windows cannot decode this HEIC image (HRESULT 0x{hr:X8}): install the HEIF Image Extensions and the HEVC Video Extensions from the Microsoft Store.");
+		}
+
 		if (hr < 0)
 		{
 			throw new InvalidDataException($"Windows Imaging Component could not {action} the HEIC image (HRESULT 0x{hr:X8}).");

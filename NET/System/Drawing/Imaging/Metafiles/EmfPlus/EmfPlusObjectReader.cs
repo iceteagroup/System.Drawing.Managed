@@ -698,7 +698,7 @@ internal sealed class EmfPlusObjectReader
 
 			try
 			{
-				return new Metafile(bytes, depth);
+				return new Metafile(bytes, depth) { ParentReport = this.playback.Report };
 			}
 			catch (ArgumentException)
 			{

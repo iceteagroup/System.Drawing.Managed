@@ -29,7 +29,7 @@ namespace System.Drawing.Engine.Text.Layout;
 /// <para>The byte cap is a bound, not an allocation: <see cref="DefaultCapacityBytes"/> leaves room for text drawn in
 /// many sizes at many sub-pixel positions (zooming, animations, dashboards) and costs nothing for an application that
 /// uses less. The <see cref="AppContext"/> data value <c>System.Drawing.Managed.GlyphMaskCacheBytes</c> changes it.
-/// Idle masks are released by the idle timer either way.</para>
+/// Idle masks are released by the idle sweep either way.</para>
 /// </remarks>
 internal sealed class GlyphMaskCache
 {
@@ -83,7 +83,7 @@ internal sealed class GlyphMaskCache
 	public static GlyphMaskCache Shared { get; } = CreateShared();
 
 	/// <summary>
-	/// Gets or sets how long a mask of the shared cache may stay unused before the idle timer drops it
+	/// Gets or sets how long a mask of the shared cache may stay unused before the idle sweep drops it
 	/// (<see cref="IdleTrimmer"/>): an idle process gives the masks back. Tests change it.
 	/// </summary>
 	internal static int IdleMilliseconds { get; set; } = DefaultIdleMilliseconds;
@@ -154,7 +154,7 @@ internal sealed class GlyphMaskCache
 		GlyphMask? mask = strike.Find(glyph);
 		if (mask is not null)
 		{
-			// Second chance for the clock; the coarse clock (updated by each idle sweep) keeps a hit to a plain read.
+			// Second chance for the clock; the stamp is written only when it moves forward.
 			if (!mask.CacheReferenced)
 			{
 				mask.CacheReferenced = true;
@@ -221,7 +221,7 @@ internal sealed class GlyphMaskCache
 
 		if (this.idleTrimmed)
 		{
-			IdleTrimmer.Arm();
+			IdleTrimmer.Touch();
 		}
 
 		return mask;

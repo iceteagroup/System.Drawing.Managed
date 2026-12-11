@@ -32,12 +32,21 @@ internal sealed class BandRasterizer
 	/// <summary>The most mask pixels a stripe holds (rows are processed in stripes of at most this many pixels).</summary>
 	private const int MaxStripePixels = 1 << 20;
 
+	/// <summary>The fewest mask pixels of a stripe (32 KB of masks).</summary>
+	private const int MinStripePixels = 1 << 13;
+
+	/// <summary>The mask pixels of a stripe per band, between <see cref="MinStripePixels"/> and <see cref="MaxStripePixels"/>.</summary>
+	private const int PixelsPerBand = 1 << 11;
+
 	private const int SubColumns = SupersampleRasterizer.SubColumns;
 	private const int SubRows = SupersampleRasterizer.SubRows;
 
 	private int[] rowMin = Array.Empty<int>();
 	private int[] rowMax = Array.Empty<int>();
 	private byte[] line = Array.Empty<byte>();
+
+	/// <summary>Gets the number of elements of the scratch buffers this instance keeps (for pooling decisions).</summary>
+	public int ScratchLength => this.line.Length + this.rowMin.Length + this.rowMax.Length;
 
 	/// <summary>
 	/// Rasterizes the bands of <paramref name="bands"/> (figures of four points) into <paramref name="sink"/>, with the
@@ -57,6 +66,7 @@ internal sealed class BandRasterizer
 		Arguments.ThrowIfNull(bands);
 		Arguments.ThrowIfNull(fallback);
 		float minY = float.PositiveInfinity, maxY = float.NegativeInfinity;
+		float minX = float.PositiveInfinity, maxX = float.NegativeInfinity;
 		for (int f = 0; f < bands.FigureCount; f++)
 		{
 			ReadOnlySpan<PointF> quad = bands.GetFigure(f);
@@ -74,6 +84,8 @@ internal sealed class BandRasterizer
 			{
 				minY = Math.Min(minY, quad[i].Y);
 				maxY = Math.Max(maxY, quad[i].Y);
+				minX = Math.Min(minX, quad[i].X);
+				maxX = Math.Max(maxX, quad[i].X);
 			}
 		}
 
@@ -91,11 +103,27 @@ internal sealed class BandRasterizer
 			return true;
 		}
 
+		// The masks hold only the columns the bands can touch (a pixel of margin on each side), so a short or steep
+		// line does not clear and scan the whole width of the target for each of its rows. The sample columns are
+		// computed from pixel boundaries (exact differences), so they do not depend on the first column.
+		int fullLeft = (int)l, fullWidth = (int)(r - l);
+		l = Math.Max(l, (long)Math.Floor(minX - pixelCenter + 0.5) - 1);
+		r = Math.Min(r, (long)Math.Ceiling(maxX - pixelCenter + 0.5) + 2);
+		if (l >= r)
+		{
+			return true;
+		}
+
+		// A few bands (a line, a rectangle) are drawn in stripes of a few rows, whose masks stay in the processor
+		// cache; many bands in tall stripes, since every stripe visits every band.
 		int left = (int)l, width = (int)(r - l);
-		int stripe = (int)MathCompat.Clamp(MaxStripePixels / width, 1, lastRow - firstRow + 1);
-		uint[] masks = LargeArrayPool<uint>.Rent(width * stripe);
+		int stripePixels = (int)MathCompat.Clamp((long)bands.FigureCount * PixelsPerBand, MinStripePixels, MaxStripePixels);
+		int stripe = (int)MathCompat.Clamp(stripePixels / width, 1, lastRow - firstRow + 1);
+		uint[] masks = ArrayBuffers<uint>.Rent(width * stripe);
 		try
 		{
+			// The masks are cleared once: each stripe clears the pixels it touched (Area.Emit, Area.Reset).
+			masks.AsSpan(0, width * stripe).Clear();
 			if (this.rowMin.Length < stripe)
 			{
 				this.rowMin = new int[stripe];
@@ -111,21 +139,22 @@ internal sealed class BandRasterizer
 			{
 				int rows = (int)Math.Min(stripe, lastRow - top + 1);
 				var area = new Area(masks, this.rowMin, this.rowMax, left, (int)top, width, rows, pixelCenter);
-				area.Clear();
+				area.ClearRows();
 				if (area.Draw(bands))
 				{
 					area.Emit(this.line, ref sink);
 				}
 				else
 				{
+					area.Reset();
 					fallback.EventSegments = false;
-					fallback.Rasterize(bands, FillRule.NonZero, new Rectangle(left, (int)top, width, rows), pixelCenter, ref sink);
+					fallback.Rasterize(bands, FillRule.NonZero, new Rectangle(fullLeft, (int)top, fullWidth, rows), pixelCenter, ref sink);
 				}
 			}
 		}
 		finally
 		{
-			LargeArrayPool<uint>.Return(masks);
+			ArrayBuffers<uint>.Return(masks);
 		}
 
 		return true;
@@ -174,11 +203,24 @@ internal sealed class BandRasterizer
 			this.sign = 0;
 		}
 
-		public void Clear()
+		/// <summary>Marks every row untouched (the masks are clear: <see cref="Emit"/> and <see cref="Reset"/> leave them so).</summary>
+		public void ClearRows()
 		{
-			this.masks.Clear();
 			this.rowMin.Fill(int.MaxValue);
 			this.rowMax.Fill(-1);
+		}
+
+		/// <summary>Clears the masks of the touched pixels, without emitting them.</summary>
+		public void Reset()
+		{
+			for (int row = 0; row < this.rows; row++)
+			{
+				int lo = this.rowMin[row], hi = this.rowMax[row];
+				if (hi >= lo)
+				{
+					this.masks.Slice((row * this.width) + lo, hi - lo + 1).Clear();
+				}
+			}
 		}
 
 		/// <summary>Sets the samples of every band; false when a band gives a sample a winding other than the common one.</summary>
@@ -372,7 +414,7 @@ internal sealed class BandRasterizer
 			return true;
 		}
 
-		/// <summary>Emits the rows: spans of the pixels with samples set (coverage of the count), and clears nothing.</summary>
+		/// <summary>Emits the rows: spans of the pixels with samples set (coverage of the count), and clears their masks.</summary>
 		public void Emit<TSink>(byte[] line, ref TSink sink)
 			where TSink : ICoverageSink
 		{
@@ -385,7 +427,7 @@ internal sealed class BandRasterizer
 				}
 
 				int y = this.top + row;
-				ReadOnlySpan<uint> rowMasks = this.masks.Slice(row * this.width, this.width);
+				Span<uint> rowMasks = this.masks.Slice(row * this.width, this.width);
 				int start = -1, length = 0;
 				for (int p = lo; p <= hi; p++)
 				{
@@ -406,6 +448,7 @@ internal sealed class BandRasterizer
 						start = p;
 					}
 
+					rowMasks[p] = 0;
 					line[length++] = Coverage(BitOperations.PopCount(m));
 				}
 

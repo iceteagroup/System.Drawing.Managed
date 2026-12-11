@@ -4,7 +4,7 @@
     global. SDM also has the alias sdm here, only for the compile-time assertions (Exactly.Is).
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="global,sdm" />

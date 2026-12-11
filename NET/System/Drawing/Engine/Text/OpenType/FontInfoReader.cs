@@ -114,7 +114,8 @@ internal static class FontInfoReader
 					throw new InvalidDataException("The cmap table is outside the file.");
 				}
 
-				return CmapTable.Parse(reader.Read(o, (int)l));
+				// The array read is the table's own: parsed in place, not copied again.
+				return CmapTable.Parse(new FontBytes(reader.Read(o, (int)l)));
 			}
 		}
 
@@ -127,6 +128,18 @@ internal static class FontInfoReader
 	public static IReadOnlyList<FontFaceInfo> ReadMemory(ReadOnlySpan<byte> data)
 	{
 		var handle = new FontFileHandle(data.ToArray());
+		return FromFontFile(handle, handle.Load());
+	}
+
+	/// <summary>
+	/// Reads the faces of sfnt or collection data that stays valid and unchanged for the life of the process (a font
+	/// embedded in this assembly, see <see cref="FontData.FromPointer"/>). The data is not copied.
+	/// </summary>
+	/// <exception cref="InvalidDataException">The data is not a valid font.</exception>
+	/// <exception cref="NotSupportedException">The font flavour is not supported.</exception>
+	public static IReadOnlyList<FontFaceInfo> ReadData(FontData data)
+	{
+		var handle = new FontFileHandle(data);
 		return FromFontFile(handle, handle.Load());
 	}
 
@@ -292,7 +305,7 @@ internal static class FontInfoReader
 			SubfamilyName = names.GetName(NameIds.SubfamilyName) ?? string.Empty,
 			TypographicSubfamilyName = names.GetName(NameIds.TypographicSubfamilyName) ?? names.GetName(NameIds.SubfamilyName) ?? string.Empty,
 			PostScriptName = names.GetName(NameIds.PostScriptName),
-			Names = names,
+			Names = names.NamingOnly(),
 			Weight = weight,
 			WidthClass = os2?.WidthClass is > 0 and <= 9 ? os2.WidthClass : 5,
 			IsBold = os2 is not null ? os2.IsBold || os2.WeightClass >= 600 : (head.MacStyle & 1) != 0,
@@ -411,7 +424,7 @@ internal static class FontInfoReader
 				SubfamilyName = style,
 				TypographicSubfamilyName = subfamily.Length == 0 ? style : subfamily,
 				PostScriptName = instance.PostScriptNameId != 0xFFFF ? names.GetName(instance.PostScriptNameId) : null,
-				Names = names,
+				Names = face.Names,
 				Weight = weight,
 				WidthClass = width,
 				IsBold = bold,

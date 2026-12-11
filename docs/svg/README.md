@@ -50,7 +50,7 @@ where `Image.FromFile` reads through `FromStream`, `ArgumentException` as for a 
 **Security**: an image is loaded with the defaults of `SvgLoadOptions`: no resolver (no external file, URL, image,
 style sheet or `use` is fetched), DTD entities expanded only internally (no external entities or DTDs, entity
 expansion limited) and the `SvgLimits` defaults (32 MB input, also after gzip decompression; elements, depth, `use`
-instances, pixels, blur). Scripts never run. Use `SvgDocument.Load` with a resolver to render documents with external
+instances, pixels, blur; see [Limits and cancellation](#limits-and-cancellation)). Scripts never run. Use `SvgDocument.Load` with a resolver to render documents with external
 resources.
 
 **Semantics**, like a `Metafile`:
@@ -97,3 +97,40 @@ Documents:
 - [CLEAN-ROOM-NOTES.md](CLEAN-ROOM-NOTES.md): provenance, the projects studied and their licences, the
   specifications used, and the licence of the W3C test suite (downloaded at test time, never committed).
 - [../../samples/README.md](../../samples/README.md): the sample SVGs and the comparison with Chrome.
+
+## Limits and cancellation
+
+`SvgLimits` (`SvgLoadOptions.Limits`) bounds what a hostile or runaway document can cost. When a limit is reached,
+the offending part (the element, instance, layer, resource or image) is skipped, everything already drawn stays, and
+the render ends normally with a `LimitExceeded` warning in `SvgRenderResult.Warnings` (one per limit and render): a normal
+document is never affected and a hostile one ends in bounded work. (A document loaded as an `Image` that exceeds a limit
+of the loader fails to load, see above.)
+
+| Limit | Default | What it bounds |
+|---|---|---|
+| `MaxInputBytes` | 32 MB | the document, also after gzip decompression |
+| `MaxEntityExpansion` | 1,000,000 | characters produced by internal entity expansion |
+| `MaxElements`, `MaxDepth` | 200,000, 256 | elements and nesting depth |
+| `MaxUseInstances` | 100,000 | element instances created by `<use>` |
+| `MaxExternalResources` | 256 | resources fetched per document |
+| `MaxPixels` | 64 megapixels | the output, any offscreen layer and any raster `<image>` (its header is checked before it is decoded) |
+| `MaxBlurDeviation` | 512 | the blur standard deviation of a filter, in device pixels |
+| `MaxTextLength` | 100,000 | characters laid out in one text element |
+| `MaxReferenceInstances` | 100,000 | per render: every marker placed, pattern tile rendered, clip path or mask built and nested SVG image drawn counts one, however deeply nested; a pattern tile that is shared by several shapes counts once |
+| `MaxRenderedElements` | 2,000,000 | per render: every visit of an element, those of marker, pattern, mask, clip path and `<use>` instances included |
+| `MaxLayerPixels` | 4 gigapixels | per render, cumulative: the pixels of all the offscreen layers created (opacity groups, masks, patterns, filters, clip layers) added up, so many large layers cannot multiply the work even when each one is within `MaxPixels` |
+
+`MaxReferenceInstances`, `MaxRenderedElements` and `MaxLayerPixels` count over the whole render, not per element: chained
+references (a marker whose content has markers, a pattern filled with another pattern) share one budget. When one is
+exceeded, the instance (or element, or layer) that would pass it is skipped, everything already drawn stays, and the
+render ends normally with the warning.
+
+`SvgRenderOptions.CancellationToken` abandons a render from the outside. The token is checked at every element boundary
+and at every marker, pattern, mask and clip path instance; a cancelled render throws `OperationCanceledException` and
+the target keeps what was drawn so far. The limits bound the amount of work and the token bounds the time, so a
+service that renders untrusted documents passes a token from a `CancellationTokenSource` with a timeout:
+
+```csharp
+using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+using Bitmap bitmap = doc.ToBitmap(800, 600, new SvgRenderOptions { CancellationToken = cts.Token });
+```

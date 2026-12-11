@@ -20,7 +20,7 @@ namespace System.Drawing.Imaging;
 /// </para>
 /// <para>
 /// Ownership: the images that hold this file (the loaded image and the clones made before its full decode) are its
-/// owners. The file bytes of a large file come from <see cref="LargeArrayPool{T}"/> (<see cref="ImageCodecs"/> reads
+/// owners. The file bytes of a large file come from <see cref="ArrayBuffers{T}"/> (<see cref="ImageCodecs"/> reads
 /// them into a pooled array) and go back to it when the last owner lets go (<see cref="Release"/>: the image was
 /// decoded at full size or disposed). An owner is added (<see cref="TryAddOwner"/>) and released under the lock of the
 /// image that hands it on, so the bytes can never be returned while an image may still decode from them. A finalized
@@ -46,7 +46,7 @@ internal sealed class DeferredJpeg
 	/// <param name="data">The file bytes (the first <paramref name="length"/> bytes), owned by this instance from now on.</param>
 	/// <param name="length">The length of the file.</param>
 	/// <param name="header">The header read from them (<see cref="JpegHeader.CanDecodeLater"/> must be true).</param>
-	/// <param name="pooled">Whether <paramref name="data"/> was rented from <see cref="LargeArrayPool{T}.Rent"/>.</param>
+	/// <param name="pooled">Whether <paramref name="data"/> was rented from <see cref="ArrayBuffers{T}.Rent"/>.</param>
 	public DeferredJpeg(byte[] data, int length, JpegHeader header, bool pooled)
 	{
 		Arguments.ThrowIfGreaterThan((uint)length, (uint)data.Length, nameof(length));
@@ -83,11 +83,19 @@ internal sealed class DeferredJpeg
 			this.ColorTransform?.Apply(pixels);
 			return pixels;
 		}
-		catch (Exception e) when (e is InvalidDataException or NotSupportedException or EndOfStreamException or OverflowException)
+		catch (Exception e) when (ImageCodecs.IsMalformedData(e) && e is not ArgumentException)
 		{
 			// Not expected: the header pass checked everything the decode checks.
 			throw new ArgumentException(ImageCodecs.InvalidParameter, e);
 		}
+	}
+
+	/// <summary>Copies the file bytes (a PDF page embeds an undecoded JPEG file as it is).</summary>
+	/// <returns>A copy of the file.</returns>
+	public byte[] CopyFile()
+	{
+		byte[] bytes = Volatile.Read(ref this.data) ?? throw new ObjectDisposedException(nameof(DeferredJpeg));
+		return bytes.AsSpan(0, this.length).ToArray();
 	}
 
 	/// <summary>Adds an owner (an image that shares this file); false when the file was already released.</summary>
@@ -117,7 +125,7 @@ internal sealed class DeferredJpeg
 	{
 		if (Interlocked.Decrement(ref this.owners) == 0 && Interlocked.Exchange(ref this.data, null) is byte[] bytes && this.pooled)
 		{
-			LargeArrayPool<byte>.Return(bytes);
+			ArrayBuffers<byte>.Return(bytes);
 		}
 	}
 }

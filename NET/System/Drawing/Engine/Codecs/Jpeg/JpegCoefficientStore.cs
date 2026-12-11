@@ -13,7 +13,7 @@ namespace System.Drawing.Engine.Codecs.Jpeg;
 /// </summary>
 /// <remarks>
 /// The store is made of pinned chunks of <see cref="ChunkElements"/> coefficients (2 MB) from
-/// <see cref="LargeArrayPool{T}"/>, each holding whole block rows. Every image uses chunks of the same size, so the
+/// <see cref="ArrayBuffers{T}"/>, each holding whole block rows. Every image uses chunks of the same size, so the
 /// chunks of one decode are reused by the next one whatever its dimensions, instead of one exact-size array per image
 /// that no other image can reuse. The chunks are cleared when rented (coefficients start at zero) and given back by
 /// <see cref="Dispose"/>.
@@ -48,7 +48,7 @@ internal sealed unsafe class JpegCoefficientStore : IDisposable
 			{
 				// A store smaller than one chunk gets an array of its size; larger ones use whole chunks only.
 				int length = count == 1 ? blockRows * this.rowElements : chunkLength;
-				short[] chunk = LargeArrayPool<short>.RentPinned(length, clear: true, pins);
+				short[] chunk = ArrayBuffers<short>.RentPinned(length, clear: true, pins);
 				this.chunks[i] = chunk;
 				short* first = (short*)Unsafe.AsPointer(ref ArrayCompat.GetDataReference(chunk));
 				for (int r = 0; r < rowsPerChunk && (i * rowsPerChunk) + r < blockRows; r++)
@@ -86,7 +86,7 @@ internal sealed unsafe class JpegCoefficientStore : IDisposable
 			if (this.chunks[i] is short[] chunk)
 			{
 				this.chunks[i] = null!;
-				LargeArrayPool<short>.ReturnPinned(chunk);
+				ArrayBuffers<short>.ReturnPinned(chunk);
 			}
 		}
 	}

@@ -57,12 +57,13 @@ internal static class TiffDecoder
 		TiffFile file = TiffFile.Open(data, length, limits);
 		var image = new DecodedImage { RawFormat = RawFormats.Tiff };
 		var properties = new List<IReadOnlyList<PropertyEntry>>();
+		long totalBytes = 0;
 		for (int i = 0; i < file.PageCount; i++)
 		{
 			DecodedFrame frame;
 			try
 			{
-				frame = new DecodedFrame(file.DecodePage(i));
+				frame = new DecodedFrame(file.DecodePage(i, ref totalBytes));
 			}
 			catch (Exception e) when (i > 0 && e is InvalidDataException or NotSupportedException)
 			{

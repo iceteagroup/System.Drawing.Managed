@@ -17,7 +17,10 @@ namespace System.Drawing
 
 		// The last localized name of Name, for its language: a reference read and written whole (Graphics on other threads).
 		private LocalizedName? localizedName;
-		private static (FontFamily[] Families, int Version)? installedFamilies;
+
+		// The installed families of the font index version, one reference read and written whole: a multi-word struct
+		// would tear under concurrent readers and writers.
+		private static InstalledFamilies? installedFamilies;
 		private readonly LayoutFace?[] layoutFaces = new LayoutFace?[4];
 		private GdiFontMetrics?[]? metrics;
 
@@ -135,11 +138,11 @@ namespace System.Drawing
 			get
 			{
 				int version = InstalledFonts.Index.Version;
-				(FontFamily[] Families, int Version)? cached = installedFamilies;
-				if (cached is not { } entry || entry.Version != version)
+				InstalledFamilies? entry = Volatile.Read(ref installedFamilies);
+				if (entry is null || entry.Version != version)
 				{
-					entry = (new InstalledFontCollection().Families, version);
-					installedFamilies = entry;
+					entry = new InstalledFamilies(new InstalledFontCollection().Families, version);
+					Volatile.Write(ref installedFamilies, entry);
 				}
 
 				return (FontFamily[])entry.Families.Clone();
@@ -190,6 +193,9 @@ namespace System.Drawing
 		internal string CanonicalName { get; }
 
 		private sealed record LocalizedName(int Language, string Name);
+
+		/// <summary>The families of <see cref="Families"/> for one version of the font index (the array is never changed).</summary>
+		private sealed record InstalledFamilies(FontFamily[] Families, int Version);
 
 		/// <summary>
 		/// Gets the collection the family belongs to.

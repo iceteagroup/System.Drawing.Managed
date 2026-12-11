@@ -52,5 +52,5 @@ public sealed partial class Graphics
 	/// <summary>Creates the compositor of the image, drawing the band rows of the device.</summary>
 	/// <param name="buffer">The pixels of the image.</param>
 	/// <returns>The compositor.</returns>
-	private Compositor CreateCompositor(Engine.Pixels.PixelBuffer buffer) => new(buffer, this.bandTop);
+	private Compositor CreateCompositor(Engine.Pixels.PixelBuffer buffer) => Compositor.Rent(buffer, this.bandTop);
 }

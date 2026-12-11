@@ -2,6 +2,7 @@
 
 using System.Drawing.Concurrency;
 using System.Drawing.Drawing2D;
+using System.Drawing.Engine.Text.OpenType;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Text.Json;
@@ -194,6 +195,26 @@ public class CssTextLayoutTests
 
 		// The ink of the last line ends above its line box bottom.
 		Assert.InRange(lastInk, m.Height - m.Lines[^1].Height, m.Height);
+	}
+
+	[Fact]
+	public void CharacterRangesOfACssLayoutAreTheLineHeightAfterASimpleGdiMeasurement()
+	{
+		// The layout object of a thread is reused: a simple line measured in the GDI layout (ascent + descent) must not
+		// give the character ranges of the next CSS layout, which has the line height of the CSS line box.
+		using Font font = Data.Value.Font("Cmp Sans", 16F);
+		using Font other = Data.Value.Font("Cmp Sans", 11F);
+		using Bitmap bitmap = new(300, 100, PixelFormat.Format32bppArgb);
+		using Graphics g = Graphics.FromImage(bitmap);
+		using StringFormat format = new();
+		format.SetMeasurableCharacterRanges([new CharacterRange(0, 3)]);
+
+		g.TextLayoutMode = TextLayoutMode.Gdi;
+		Assert.True(g.MeasureString("Hello", other).Height > 0);
+		g.TextLayoutMode = TextLayoutMode.Css;
+		CssTextMetrics m = CssTextMeasurer.Measure(Text, font, 100, new CssTextOptions { WhiteSpace = CssWhiteSpace.PreWrap, OverflowWrap = CssOverflowWrap.BreakWord });
+		Region[] regions = g.MeasureCharacterRanges(Text, font, new RectangleF(0, 0, 100, 100), format);
+		Assert.Equal(m.Lines[0].Height, regions[0].GetBounds(g).Height, 3);
 	}
 
 	[Fact]
@@ -961,13 +982,43 @@ public class CssTextLayoutTests
 			Assert.Equal(Measure("a\uFFFDb", options).Width, Measure("a\uDC00b", options).Width);
 		}
 
-		// Windows: each control character (U+0085 included) is a box as wide as the font's .notdef.
+		// Windows: each control character (U+0085 included) is a box as wide as the font's .notdef; with Gulim or PMingLiU
+		// installed, Chromium draws a control character with the first of them that has it (the fonts of its kind in
+		// FontScriptMap.GetChromiumWindowsCommonList, TextLayout.IsCssControlFont): the glyph of that font, with its advance
+		// (which can be none). That advance is measured with the font as the primary font, which takes the glyph directly.
 		float plain = Measure("ab", windows).Width;
 		float box = Measure("a\0b", windows).Width - plain;
 		Assert.True(box > 1F);
-		Assert.Equal(plain + box, Measure("a\u000Bb", windows).Width, 3);
-		Assert.Equal(plain + box, Measure("a\u0085b", windows).Width, 3);
-		Assert.Equal(plain + (3 * box), Measure("a\u0001\u0002\u001Fb", windows).Width, 3);
+		static bool HasGlyph(string family, char c)
+			=> InstalledFonts.Index.Match(FontRegistry.ApplyAlias(family), FontStyleFlags.Regular) is { } match
+			&& match.Face.FamilyName == family
+			&& InstalledFonts.GetLayoutFace(match)?.GetGlyph(c) is > 0;
+		float ControlAdvance(char c)
+		{
+			string? family = FontScriptMap.GetChromiumWindowsCommonList(c)?.FirstOrDefault(n => n is "Gulim" or "PMingLiU" && HasGlyph(n, c));
+			if (family is null)
+			{
+				return box;
+			}
+
+			using var controlFont = new Font(family, 16F, FontStyle.Regular, GraphicsUnit.Pixel);
+			return CssTextMeasurer.Measure("a" + c + "b", controlFont, 0, windows).Width - CssTextMeasurer.Measure("ab", controlFont, 0, windows).Width;
+		}
+
+		void AssertControlBoxes(string controls)
+		{
+			float expected = plain;
+			foreach (char c in controls)
+			{
+				expected += ControlAdvance(c);
+			}
+
+			Assert.Equal(expected, Measure("a" + controls + "b", windows).Width, 3);
+		}
+
+		AssertControlBoxes("\u000B");
+		AssertControlBoxes("\u0085");
+		AssertControlBoxes("\u0001\u0002\u001F");
 		Assert.Single(Measure("a\u0085b", windows).Lines);
 
 		// Linux: control characters keep no width, U+0085 measures as a space.

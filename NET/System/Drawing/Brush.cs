@@ -27,6 +27,11 @@ public abstract class Brush : MarshalByRefObject, ICloneable, IDisposable
 	{
 		this.BrushType = brushType;
 		this.Immutable = immutable;
+
+		// A brush holds no resource a finalizer would have to release (the finalizer only exists for compatibility
+		// with the System.Drawing.Common API). A brush that is never disposed must not wait in the finalizer queue
+		// and survive a garbage collection for it.
+		GC.SuppressFinalize(this);
 	}
 
 	/// <summary>
@@ -115,7 +120,7 @@ public abstract class Brush : MarshalByRefObject, ICloneable, IDisposable
 			return;
 		}
 
-		throw new ArgumentException("Cannot change the properties of an immutable brush.");
+		throw GdiPlusStatus.ImmutableObject("Brush");
 	}
 
 	/// <summary>
@@ -141,9 +146,15 @@ public abstract class Brush : MarshalByRefObject, ICloneable, IDisposable
 			return;
 		}
 
-		if (disposing)
+		if (!disposing)
 		{
+			// The finalizer of a stock brush must not throw.
 			this.Immutable = false;
+		}
+		else if (this.Immutable)
+		{
+			// GDI+ (System.Drawing.Common) refuses to dispose a stock brush.
+			throw GdiPlusStatus.ImmutableObject("Brush");
 		}
 
 		this.IsDisposed = true;

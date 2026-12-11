@@ -17,9 +17,9 @@ internal abstract class LayoutTable
 
 	/// <summary>Initializes a new instance of the <see cref="LayoutTable"/> class.</summary>
 	/// <remarks>Initializes the table and validates its header.</remarks>
-	protected LayoutTable(ReadOnlySpan<byte> table, int extensionType)
+	protected LayoutTable(FontBytes table, int extensionType)
 	{
-		this.Data = table.ToArray();
+		this.Data = table;
 		ReadOnlySpan<byte> d = this.Data;
 		int major = BigEndian.U16(d, 0);
 		if (major != 1)
@@ -36,8 +36,8 @@ internal abstract class LayoutTable
 		this.glyphSets = new ulong[]?[this.lookups.Length];
 	}
 
-	/// <summary>Gets the raw table.</summary>
-	internal byte[] Data { get; }
+	/// <summary>Gets the raw table (the bytes of the font, not a copy).</summary>
+	internal FontBytes Data { get; }
 
 	/// <summary>Gets the number of lookups.</summary>
 	public int LookupCount => this.lookups.Length;

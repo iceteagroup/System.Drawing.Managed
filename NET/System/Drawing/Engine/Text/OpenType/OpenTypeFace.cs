@@ -33,6 +33,7 @@ internal sealed class OpenTypeFace
 	private GsubTable? gsub;
 	private GdefTable? gdef;
 	private FvarTable? fvar;
+	private NameTable? names;
 	private GdiFontMetrics? metrics;
 
 	// The xxxLoaded flags are written with release and read with acquire semantics, so a thread that sees a flag set
@@ -97,10 +98,10 @@ internal sealed class OpenTypeFace
 		this.Directory.TryGet(Tags.Hmtx, out this.hmtx);
 		this.numberOfHMetrics = Math.Min(this.Hhea.NumberOfLongMetrics, this.hmtx.Length / 4);
 
-		this.Cmap = this.Directory.Contains(Tags.Cmap) ? CmapTable.Parse(this.GetTable(Tags.Cmap)) : CmapTable.Parse([0, 0, 0, 0]);
+		// The tables a face keeps are read where they are, in the mapped file or the array of the font: not copied.
+		this.Cmap = this.Directory.Contains(Tags.Cmap) ? CmapTable.Parse(this.GetTableBytes(Tags.Cmap)) : CmapTable.Parse([0, 0, 0, 0]);
 		this.Os2 = this.TryParse(Tags.Os2, Os2Table.Parse);
-		this.Post = this.TryParse(Tags.Post, PostTable.Parse);
-		this.Names = this.TryParse(Tags.Name, NameTable.Parse) ?? NameTable.Parse([0, 0, 0, 0, 0, 6]);
+		this.Post = this.TryParseBytes(Tags.Post, PostTable.Parse);
 		this.Gasp = this.TryParse(Tags.Gasp, GaspTable.Parse);
 		this.Vhea = this.TryParse(Tags.Vhea, HorizontalHeaderTable.Parse);
 		if (this.Vhea is not null && this.Directory.TryGet(Tags.Vmtx, out this.vmtx))
@@ -203,8 +204,24 @@ internal sealed class OpenTypeFace
 	/// <summary>Gets the <c>post</c> table, if any.</summary>
 	public PostTable? Post { get; }
 
-	/// <summary>Gets the <c>name</c> table (empty when missing).</summary>
-	public NameTable Names { get; }
+	/// <summary>
+	/// Gets the <c>name</c> table (empty when missing or malformed), decoded when it is first asked for: drawing text
+	/// needs none of its strings (copyright, license and description texts in every language of the font).
+	/// </summary>
+	public NameTable Names
+	{
+		get
+		{
+			NameTable? table = Volatile.Read(ref this.names);
+			if (table is null)
+			{
+				table = this.TryParse(Tags.Name, NameTable.Parse) ?? NameTable.Parse([0, 0, 0, 0, 0, 6]);
+				table = Interlocked.CompareExchange(ref this.names, table, null) ?? table;
+			}
+
+			return table;
+		}
+	}
 
 	/// <summary>Gets the <c>cmap</c> table (empty when missing).</summary>
 	public CmapTable Cmap { get; }
@@ -312,7 +329,7 @@ internal sealed class OpenTypeFace
 		{
 			if (!Volatile.Read(ref this.gposLoaded))
 			{
-				this.gpos = this.TryParseOptional(Tags.Gpos, d => new GposTable(d));
+				this.gpos = this.TryParseBytes(Tags.Gpos, static d => new GposTable(d));
 				Volatile.Write(ref this.gposLoaded, true);
 			}
 
@@ -327,7 +344,7 @@ internal sealed class OpenTypeFace
 		{
 			if (!Volatile.Read(ref this.gsubLoaded))
 			{
-				this.gsub = this.TryParseOptional(Tags.Gsub, d => new GsubTable(d));
+				this.gsub = this.TryParseBytes(Tags.Gsub, static d => new GsubTable(d));
 				Volatile.Write(ref this.gsubLoaded, true);
 			}
 
@@ -342,7 +359,7 @@ internal sealed class OpenTypeFace
 		{
 			if (!Volatile.Read(ref this.gdefLoaded))
 			{
-				this.gdef = this.TryParseOptional(Tags.Gdef, d => new GdefTable(d));
+				this.gdef = this.TryParseBytes(Tags.Gdef, static d => new GdefTable(d));
 				Volatile.Write(ref this.gdefLoaded, true);
 			}
 
@@ -470,6 +487,10 @@ internal sealed class OpenTypeFace
 	public ReadOnlyMemory<byte> GetTableMemory(uint tag)
 		=> this.Directory.TryGet(tag, out TableRecord r) ? this.file.Memory.Slice(r.Offset, r.Length) : default;
 
+	/// <summary>Gets the bytes of a table for a parser that keeps them (not copied), or no bytes.</summary>
+	public FontBytes GetTableBytes(uint tag)
+		=> this.Directory.TryGet(tag, out TableRecord r) ? this.file.Bytes.Slice(r.Offset, r.Length) : default;
+
 	/// <summary>Gets the raw bytes of a table, or an empty span.</summary>
 	public ReadOnlySpan<byte> GetTable(uint tag)
 		=> this.Directory.TryGet(tag, out TableRecord r) ? this.file.Slice(r.Offset, r.Length) : default;
@@ -538,12 +559,29 @@ internal sealed class OpenTypeFace
 	/// <returns>The layered glyphs, or null.</returns>
 	public ColorLayerTable? GetColorLayers(FontPaletteSelection? palette)
 	{
-		if (palette?.Resolve(this) is not { } colors || this.ColorLayers is null)
+		// This runs for every glyph drawn: the lookup of a palette is in its own method, so that the common case (no
+		// palette) does not allocate the closure of the lambda below.
+		if (palette is null || this.ColorLayers is null)
+		{
+			return this.ColorLayers;
+		}
+
+		return this.GetPaletteColorLayers(palette);
+	}
+
+	private ColorLayerTable? GetPaletteColorLayers(FontPaletteSelection palette)
+	{
+		if (palette.Resolve(this) is not { } colors)
 		{
 			return this.ColorLayers;
 		}
 
 		var tables = this.paletteLayers ??= new System.Collections.Concurrent.ConcurrentDictionary<FontPaletteSelection, ColorLayerTable?>();
+		if (tables.TryGetValue(palette, out ColorLayerTable? cached))
+		{
+			return cached;
+		}
+
 		return tables.GetOrAdd(palette, _ => this.Directory.TryGet(Tags.Colr, out TableRecord c) ? ColorLayerTable.CreateWithPalette(this.file.Slice(c.Offset, c.Length), colors, this.GlyphCount) : null);
 	}
 
@@ -636,7 +674,35 @@ internal sealed class OpenTypeFace
 			return RectangleF.Empty;
 		}
 
-		return this.OutlineFormat == OutlineFormat.TrueType && this.Variation is null ? RectangleF.Empty : this.GetGlyphOutline(glyph).Bounds;
+		if (this.OutlineFormat == OutlineFormat.TrueType && this.Variation is null)
+		{
+			return RectangleF.Empty;
+		}
+
+		// The box of an outline that is not stored (CFF, a variable instance) takes the whole outline to find: text
+		// measuring asks for the same glyphs again and again, so the last answers are kept (a slot per glyph index
+		// modulo the table size; an entry is immutable and replaced as a whole, faces being shared by threads).
+		GlyphBoundsEntry?[] cache = this.outlineBounds ?? Interlocked.CompareExchange(ref this.outlineBounds, new GlyphBoundsEntry?[OutlineBoundsSlots], null) ?? this.outlineBounds!;
+		int slot = glyph & (OutlineBoundsSlots - 1);
+		GlyphBoundsEntry? entry = Volatile.Read(ref cache[slot]);
+		if (entry == null || entry.Glyph != glyph)
+		{
+			entry = new GlyphBoundsEntry(glyph, this.GetGlyphOutline(glyph).Bounds);
+			Volatile.Write(ref cache[slot], entry);
+		}
+
+		return entry.Bounds;
+	}
+
+	private const int OutlineBoundsSlots = 1024;
+
+	private GlyphBoundsEntry?[]? outlineBounds;
+
+	private sealed class GlyphBoundsEntry(int glyph, RectangleF bounds)
+	{
+		public int Glyph { get; } = glyph;
+
+		public RectangleF Bounds { get; } = bounds;
 	}
 
 	/// <summary>Returns the glyph name (post table, or CFF charset), or <see langword="null"/>.</summary>
@@ -732,6 +798,25 @@ internal sealed class OpenTypeFace
 		try
 		{
 			return parse(this.file.Slice(r.Offset, r.Length));
+		}
+		catch (InvalidDataException)
+		{
+			return null;
+		}
+	}
+
+	// As TryParseOptional, for the parsers that keep the bytes of the table.
+	private T? TryParseBytes<T>(uint tag, Func<FontBytes, T> parse)
+		where T : class
+	{
+		if (!this.Directory.TryGet(tag, out TableRecord r))
+		{
+			return null;
+		}
+
+		try
+		{
+			return parse(this.file.Bytes.Slice(r.Offset, r.Length));
 		}
 		catch (InvalidDataException)
 		{

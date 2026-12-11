@@ -46,37 +46,73 @@ internal sealed class TiffPageDecoder
 	/// <summary>Decodes a page.</summary>
 	/// <param name="page">The page.</param>
 	/// <param name="limits">The limits.</param>
-	/// <param name="totalBytes">The decoded bytes allocated so far for this image; updated.</param>
+	/// <param name="totalBytes">The decoded bytes allocated so far by the caller's decode (all pages of one
+	/// <see cref="TiffDecoder"/> call, or <c>0</c> for a lazily decoded page); updated with the page's pixels.</param>
 	/// <returns>The pixels.</returns>
 	/// <exception cref="InvalidDataException">The page exceeds the limits or its data is unusable.</exception>
 	/// <exception cref="NotSupportedException">The data uses an unsupported feature.</exception>
 	public static PixelBuffer Decode(TiffPage page, CodecLimits limits, ref long totalBytes)
 	{
 		PixelBuffer output = CodecGuard.Allocate(page.Width, page.Height, page.Layout, limits, ref totalBytes);
-		if (page.DpiX > 0)
+		try
 		{
-			output.DpiX = page.DpiX;
-			output.DpiY = page.DpiY;
+			// The intermediate buffers of the decode are alive together with the pixels, so they count against the limit.
+			if (totalBytes + TransientBytes(page, limits) > limits.MaxTotalBytes)
+			{
+				throw new InvalidDataException("The image is larger than the decoder limits.");
+			}
+
+			if (page.DpiX > 0)
+			{
+				output.DpiX = page.DpiX;
+				output.DpiY = page.DpiY;
+			}
+
+			if (PixelLayoutInfo.IsIndexed(page.Layout))
+			{
+				uint[] palette = page.Palette ?? GreyPalette(page.Bits);
+				output.Palette = (uint[])palette.Clone();
+				output.PaletteFlags = Palettes.DescribeFlags(palette);
+			}
+
+			var decoder = new TiffPageDecoder(page, limits);
+			if (page.Compression == TiffCompression.Jpeg)
+			{
+				decoder.DecodeJpeg(output);
+			}
+			else
+			{
+				decoder.DecodeChunks(output);
+			}
+
+			return output;
+		}
+		catch
+		{
+			output.Release();
+			throw;
+		}
+	}
+
+	/// <summary>Returns the size of the buffers a page decode allocates besides its pixels, which are all alive at once.</summary>
+	/// <param name="p">The page.</param>
+	/// <param name="limits">The limits.</param>
+	/// <returns>The bytes.</returns>
+	private static long TransientBytes(TiffPage p, CodecLimits limits)
+	{
+		if (p.Compression == TiffCompression.Jpeg)
+		{
+			// The decoder of a chunk is bounded by the limits DecodeJpeg gives it.
+			return Math.Min((long)(p.ChunkWidth + 32) * (p.ChunkHeight + 32) * 4, limits.MaxTotalBytes);
 		}
 
-		if (PixelLayoutInfo.IsIndexed(page.Layout))
+		long bytes = Math.Max(1, p.ChunkBytes(p.ChunkWidth, p.ChunkHeight)) * p.Planes;
+		if (p.Planar)
 		{
-			uint[] palette = page.Palette ?? GreyPalette(page.Bits);
-			output.Palette = (uint[])palette.Clone();
-			output.PaletteFlags = Palettes.DescribeFlags(palette);
+			bytes += ((((long)p.ChunkWidth * p.Samples * p.Bits) + 7) / 8);
 		}
 
-		var decoder = new TiffPageDecoder(page, limits);
-		if (page.Compression == TiffCompression.Jpeg)
-		{
-			decoder.DecodeJpeg(output);
-		}
-		else
-		{
-			decoder.DecodeChunks(output);
-		}
-
-		return output;
+		return bytes;
 	}
 
 	/// <summary>Creates the grey palette of a bit depth (2, 4, 16 or 256 entries, black first).</summary>
@@ -286,11 +322,11 @@ internal sealed class TiffPageDecoder
 		byte[][] buffers = new byte[planes][];
 		for (int i = 0; i < planes; i++)
 		{
-			buffers[i] = LargeArrayPool<byte>.Rent(Math.Max(1, maxExpected));
+			buffers[i] = ArrayBuffers<byte>.Rent(Math.Max(1, maxExpected));
 		}
 
 		int chunkyRowBytes = checked((int)((((long)p.ChunkWidth * p.Samples * p.Bits) + 7) / 8));
-		byte[]? interleaved = p.Planar ? LargeArrayPool<byte>.Rent(chunkyRowBytes) : null;
+		byte[]? interleaved = p.Planar ? ArrayBuffers<byte>.Rent(chunkyRowBytes) : null;
 		try
 		{
 			for (int cy = 0; cy < p.ChunksDown; cy++)
@@ -345,12 +381,12 @@ internal sealed class TiffPageDecoder
 		{
 			foreach (byte[] buffer in buffers)
 			{
-				LargeArrayPool<byte>.Return(buffer);
+				ArrayBuffers<byte>.Return(buffer);
 			}
 
 			if (interleaved != null)
 			{
-				LargeArrayPool<byte>.Return(interleaved);
+				ArrayBuffers<byte>.Return(interleaved);
 			}
 		}
 	}

@@ -57,9 +57,9 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 			byte current;
 			const byte start = (byte)PathPointType.Start;
 
-			for (int i = 0; i < this.path.PathPoints.Length; i++)
+			for (int i = 0; i < this.path.PointsView.Length; i++)
 			{
-				current = this.path.PathTypes[i];
+				current = this.path.TypesView[i];
 
 				// Count only the starts
 				if ((current & (byte)PathPointType.PathTypeMask) == start)
@@ -102,8 +102,8 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 		int resultCount = 0;
 		for (int s = startIndex, i = 0; s <= endIndex; s++, i++)
 		{
-			points[i] = this.path.PathPoints[s];
-			types[i] = this.path.PathTypes[s];
+			points[i] = this.path.PointsView[s];
+			types[i] = this.path.TypesView[s];
 			resultCount++;
 		}
 
@@ -159,14 +159,14 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 
 		// There are no paths or markers or we are done with all the markers
 		if (path == null ||
-			this.path.PathPoints.Length == 0 ||
-			this.markerPosition == this.path.PathPoints.Length)
+			this.path.PointsView.Length == 0 ||
+			this.markerPosition == this.path.PointsView.Length)
 		{
 			return resultCount;
 		}
 
 		// Clear the existing values from path
-		if (path.PathPoints.Length > 0)
+		if (path.PointsView.Length > 0)
 		{
 			FillMode mode = path.FillMode;
 			path.Reset();
@@ -174,10 +174,10 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 		}
 
 		int index;
-		for (index = this.markerPosition; index < this.path.PathPoints.Length; index++)
+		for (index = this.markerPosition; index < this.path.PointsView.Length; index++)
 		{
-			byte type = this.path.PathTypes[index];
-			PointF point = this.path.PathPoints[index];
+			byte type = this.path.TypesView[index];
+			PointF point = this.path.PointsView[index];
 			path.Append(point.X, point.Y, (PathPointType)type, false);
 
 			// Copy the marker and stop copying the points when we reach a marker type
@@ -213,16 +213,16 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 		endIndex = 0;
 
 		// There are no markers or we are done with all the markers
-		if (this.path.PathPoints.Length == 0 ||
-			this.markerPosition == this.path.PathPoints.Length)
+		if (this.path.PointsView.Length == 0 ||
+			this.markerPosition == this.path.PointsView.Length)
 		{
 			return resultCount;
 		}
 
 		int index;
-		for (index = this.markerPosition; index < this.path.PathTypes.Length; index++)
+		for (index = this.markerPosition; index < this.path.TypesView.Length; index++)
 		{
-			byte type = this.path.PathTypes[index];
+			byte type = this.path.TypesView[index];
 			if ((type & (byte)PathPointType.PathMarker) != 0)
 			{
 				index++;
@@ -263,14 +263,14 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 		byte lastTypeSeen;
 
 		// There are no sub paths or we are done with all the sub paths
-		if ((this.path.PathPoints.Length == 0) || (this.subPathPosition == 0))
+		if ((this.path.PointsView.Length == 0) || (this.subPathPosition == 0))
 		{
 			return resultCount;
 		}
 		else if (this.pathTypePosition < this.subPathPosition)
 		{
 			// Path type position lags behind sub path position
-			lastTypeSeen = this.path.PathTypes[this.pathTypePosition + 1];
+			lastTypeSeen = this.path.TypesView[this.pathTypePosition + 1];
 
 			// Mask the flags
 			lastTypeSeen &= (byte)PathPointType.PathTypeMask;
@@ -278,7 +278,7 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 			// Check for the change in type
 			for (index = this.pathTypePosition + 2; index < this.subPathPosition; index++)
 			{
-				currentType = this.path.PathTypes[index];
+				currentType = this.path.TypesView[index];
 				currentType &= (byte)PathPointType.PathTypeMask;
 
 				if (currentType != lastTypeSeen)
@@ -335,15 +335,15 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 
 		// There are no sub paths or we are done with all the sub paths
 		if (path == null ||
-			this.path.PathPoints.Length == 0 ||
-			this.subPathPosition == this.path.PathPoints.Length)
+			this.path.PointsView.Length == 0 ||
+			this.subPathPosition == this.path.PointsView.Length)
 		{
 			isClosed = false;
 			return resultCount;
 		}
 
 		// Clear the existing values from path
-		if (this.path.PathPoints.Length > 0)
+		if (this.path.PointsView.Length > 0)
 		{
 			FillMode mode = path.FillMode;
 			path.Reset();
@@ -351,15 +351,15 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 		}
 
 		// Copy the starting point
-		byte currentType = this.path.PathTypes[this.subPathPosition];
-		PointF point = this.path.PathPoints[this.subPathPosition];
+		byte currentType = this.path.TypesView[this.subPathPosition];
+		PointF point = this.path.PointsView[this.subPathPosition];
 		path.Append(point.X, point.Y, (PathPointType)currentType, false);
 
 		// Check for next start point
 		int index;
-		for (index = this.subPathPosition + 1; index < this.path.PathPoints.Length; index++)
+		for (index = this.subPathPosition + 1; index < this.path.PointsView.Length; index++)
 		{
-			currentType = this.path.PathTypes[index];
+			currentType = this.path.TypesView[index];
 
 			// Copy the start point till next start point
 			if ((currentType & (byte)PathPointType.PathTypeMask) == (byte)PathPointType.Start)
@@ -367,7 +367,7 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 				break;
 			}
 
-			point = this.path.PathPoints[index];
+			point = this.path.PointsView[index];
 			path.Append(point.X, point.Y, (PathPointType)currentType, false);
 		}
 
@@ -378,7 +378,7 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 		this.subPathPosition = index;
 
 		// Check if last sub path was closed
-		currentType = this.path.PathTypes[index - 1];
+		currentType = this.path.TypesView[index - 1];
 		isClosed = (currentType & (byte)PathPointType.CloseSubpath) != 0;
 
 		return resultCount;
@@ -404,8 +404,8 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 		endIndex = 0;
 
 		// There are no sub paths or we are done with all the sub paths
-		if ((this.path.PathTypes.Length == 0) ||
-			(this.subPathPosition == this.path.PathTypes.Length))
+		if ((this.path.TypesView.Length == 0) ||
+			(this.subPathPosition == this.path.TypesView.Length))
 		{
 			// we don't touch startIndex and endIndex in this case
 			isClosed = false;
@@ -415,9 +415,9 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 		// Check for next start point
 		int index;
 		byte currentType;
-		for (index = this.subPathPosition + 1; index < this.path.PathTypes.Length; index++)
+		for (index = this.subPathPosition + 1; index < this.path.TypesView.Length; index++)
 		{
-			currentType = this.path.PathTypes[index];
+			currentType = this.path.TypesView[index];
 			if ((currentType & (byte)PathPointType.PathTypeMask) == (byte)PathPointType.Start)
 			{
 				break;
@@ -433,7 +433,7 @@ public sealed partial class GraphicsPathIterator : MarshalByRefObject, IDisposab
 		this.subPathPosition = index;
 
 		// Check if last sub path was closed
-		currentType = this.path.PathTypes[index - 1];
+		currentType = this.path.TypesView[index - 1];
 		isClosed = (currentType & (byte)PathPointType.CloseSubpath) != 0;
 
 		return resultCount;

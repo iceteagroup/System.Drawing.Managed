@@ -55,9 +55,6 @@ internal sealed class Stroker
 	/// <summary>The largest buffer (in elements) the per-thread scratch cache keeps (64 KB per array of doubles).</summary>
 	private const int MaxCachedPoints = 1 << 13;
 
-	/// <summary>The largest buffer (in elements) the shared pool of large work buffers keeps (1 MB per array of doubles).</summary>
-	private const int MaxSharedPoints = 1 << 17;
-
 	private static readonly CustomCapDescription?[] Anchors =
 	{
 		null,
@@ -67,30 +64,29 @@ internal sealed class Stroker
 		CustomCapDescription.Anchor(CapStyle.ArrowAnchor),
 	};
 
-	/// <summary>Large work buffers given back by strokes of long paths, shared by all threads.</summary>
-	private static readonly Scratch?[] SharedScratch = new Scratch?[2];
-
-	private static int sharedTrimRegistered;
-
 	[ThreadStatic]
 	private static Scratch? cachedScratch;
 
-	private readonly PenDescription pen;
-	private readonly Polygon output;
-	private readonly Polylines? hairlines;
-	private readonly bool mapIdentity;
-	private readonly double m11;
-	private readonly double m12;
-	private readonly double m21;
-	private readonly double m22;
-	private readonly double tol;
-	private readonly double r;
-	private readonly double[]? dashes;
-	private readonly double dashPhase;
-	private readonly float[]? compound;
-	private readonly double[] jx;
-	private readonly double[] jy;
-	private readonly Scratch scratch;
+	[ThreadStatic]
+	private static Stroker? cachedStroker;
+
+	private PenDescription pen = null!;
+	private Polygon? output;
+	private Polylines? outlineSink;
+	private Polylines? hairlines;
+	private bool mapIdentity;
+	private double m11;
+	private double m12;
+	private double m21;
+	private double m22;
+	private double tol;
+	private double r;
+	private double[]? dashes;
+	private double dashPhase;
+	private float[]? compound;
+	private double[] jx = null!;
+	private double[] jy = null!;
+	private Scratch scratch = null!;
 	private int dashBudget = MaxDashes;
 	private int pointBudget = MaxPoints;
 	private bool hasClip;
@@ -110,31 +106,60 @@ internal sealed class Stroker
 	private double extentMinus;
 
 	// Buffers.
-	private double[] fx;
-	private double[] fy;
+	private double[] fx = null!;
+	private double[] fy = null!;
 	private int fn;
-	private double[] px;
-	private double[] py;
+	private double[] px = null!;
+	private double[] py = null!;
 	private int pn;
-	private double[] qx;
-	private double[] qy;
+	private double[] qx = null!;
+	private double[] qy = null!;
 	private int qn;
-	private double[] rx;
-	private double[] ry;
-	private double[] dx;
-	private double[] dy;
-	private double[] len;
-	private PointF[] contour;
+	private double[] rx = null!;
+	private double[] ry = null!;
+	private double[] dx = null!;
+	private double[] dy = null!;
+	private double[] len = null!;
+	private PointF[] contour = null!;
 	private int cn;
 
-	private Stroker(PenDescription pen, double halfWidth, in Matrix3x2 map, double tolerance, double dashUnit, Polylines? hairlines)
+	private Stroker()
+	{
+	}
+
+	/// <summary>
+	/// Returns a stroker set up for one stroke: the one <see cref="Release"/> kept on this thread, or a new one (a
+	/// stroke is made for every line and border, so the instance itself is reused).
+	/// </summary>
+	/// <param name="outlineSink">When not null, the contours of the outline are added to it (closed figures) and no
+	/// <see cref="Polygon"/> is made.</param>
+	private static Stroker Rent(PenDescription pen, double halfWidth, in Matrix3x2 map, double tolerance, double dashUnit, Polylines? hairlines, Polylines? outlineSink = null)
+	{
+		Stroker stroker = cachedStroker ?? new Stroker();
+		cachedStroker = null;
+		stroker.Init(pen, halfWidth, map, tolerance, dashUnit, hairlines, outlineSink);
+		return stroker;
+	}
+
+	private void Init(PenDescription pen, double halfWidth, in Matrix3x2 map, double tolerance, double dashUnit, Polylines? hairlines, Polylines? outlineSink)
 	{
 		this.pen = pen;
-		this.output = new Polygon(FillRule.NonZero);
+		this.outlineSink = outlineSink;
+		this.output = outlineSink == null ? new Polygon(FillRule.NonZero) : null;
+		this.dashBudget = MaxDashes;
+		this.pointBudget = MaxPoints;
+		this.hasClip = false;
+		this.dashes = null;
+		this.dashPhase = 0;
+		this.compound = null;
+		this.fn = 0;
+		this.pn = 0;
+		this.qn = 0;
+		this.cn = 0;
 
 		// Reuse this thread's work buffers (returned by Release), else large ones another thread gave back; a nested
 		// call gets fresh ones.
-		this.scratch = cachedScratch ?? TakeShared() ?? new Scratch();
+		this.scratch = cachedScratch ?? new Scratch();
 		cachedScratch = null;
 		this.fx = this.scratch.Fx;
 		this.fy = this.scratch.Fy;
@@ -227,7 +252,9 @@ internal sealed class Stroker
 	/// <param name="tolerance">Flattening tolerance in device pixels.</param>
 	/// <param name="deviceClip">Optional device area of interest (e.g. the target bounds): dashes far outside it are
 	/// skipped. The output is only guaranteed inside this area.</param>
-	public static StrokeResult Stroke(PathGeometry path, PenDescription pen, in Matrix3x2 worldToDevice, float tolerance = PathFlattener.DefaultTolerance, RectangleF? deviceClip = null)
+	/// <param name="hairlineBuffer">Optional polylines to hold the hairlines of the result (cleared first), so a caller
+	/// that consumes the result before its next stroke does not allocate them on every call.</param>
+	public static StrokeResult Stroke(PathGeometry path, PenDescription pen, in Matrix3x2 worldToDevice, float tolerance = PathFlattener.DefaultTolerance, RectangleF? deviceClip = null, Polylines? hairlineBuffer = null)
 	{
 		float w = Math.Abs(pen.Width);
 		if (!MathCompat.IsFinite(w) || !GeometryMath.IsFinite(worldToDevice) || !GeometryMath.IsFinite(pen.Transform))
@@ -252,10 +279,50 @@ internal sealed class Stroker
 		bool singularPen = !(Math.Abs(det) > 1e-12 * scale * scale);
 		if (w == 0 || deviceWidth <= 1 || singularPen)
 		{
-			return StrokeHairline(path, pen, worldToDevice, tol, deviceWidth, deviceClip);
+			return StrokeHairline(path, pen, worldToDevice, tol, deviceWidth, deviceClip, hairlineBuffer);
 		}
 
 		return new StrokeResult(Outline(path, pen, worldToDevice, (float)tol, 0, deviceClip), null);
+	}
+
+	/// <summary>
+	/// Strokes <paramref name="path"/> for drawing like <see cref="Stroke(PathGeometry, PenDescription, in Matrix3x2, float, RectangleF?, Polylines?)"/>,
+	/// without allocating in the steady state: the outline is written to <paramref name="outline"/> as closed figures
+	/// (to fill with the non-zero rule) and the hairlines of a thin pen to <paramref name="hairlines"/>. Both are
+	/// cleared first.
+	/// </summary>
+	/// <returns><see langword="true"/> when the pen was drawn as a hairline.</returns>
+	public static bool Stroke(PathGeometry path, PenDescription pen, in Matrix3x2 worldToDevice, float tolerance, RectangleF? deviceClip, Polylines outline, Polylines hairlines)
+	{
+		outline.Clear();
+		hairlines.Clear();
+		float w = Math.Abs(pen.Width);
+		if (!MathCompat.IsFinite(w) || !GeometryMath.IsFinite(worldToDevice) || !GeometryMath.IsFinite(pen.Transform))
+		{
+			return false;
+		}
+
+		Matrix3x2 world = GeometryMath.Linear(worldToDevice);
+		Matrix3x2 m = GeometryMath.Linear(pen.Transform) * world;
+		double worldScale = GeometryMath.MaxScale(world);
+		if (!(Math.Abs(GeometryMath.Determinant(world)) > 1e-12 * worldScale * worldScale))
+		{
+			return false;
+		}
+
+		double scale = GeometryMath.MaxScale(m);
+		double det = GeometryMath.Determinant(m);
+		double deviceWidth = w * scale;
+		double tol = BezierFlattener.ClampTolerance(tolerance);
+		bool singularPen = !(Math.Abs(det) > 1e-12 * scale * scale);
+		if (w == 0 || deviceWidth <= 1 || singularPen)
+		{
+			StrokeHairlineCore(path, pen, worldToDevice, tol, deviceWidth, deviceClip, hairlines, outline);
+			return true;
+		}
+
+		OutlineCore(path, pen, worldToDevice, (float)tol, 0, deviceClip, outline);
+		return false;
 	}
 
 	/// <summary>An empty result, made only when one is returned (not on every call: strokes are hot).</summary>
@@ -268,11 +335,16 @@ internal sealed class Stroker
 	/// </summary>
 	// GDI+ parity: unverified (Widen/IsOutlineVisible with width-0 or sub-pixel pens).
 	public static Polygon Outline(PathGeometry path, PenDescription pen, in Matrix3x2 matrix, float tolerance, double minimumWidth, RectangleF? deviceClip = null)
+		=> OutlineCore(path, pen, matrix, tolerance, minimumWidth, deviceClip, null) ?? new Polygon(FillRule.NonZero);
+
+	/// <summary>The outline as a polygon, or added to <paramref name="outlineSink"/> (then null is returned). Null too
+	/// when nothing is drawn.</summary>
+	private static Polygon? OutlineCore(PathGeometry path, PenDescription pen, in Matrix3x2 matrix, float tolerance, double minimumWidth, RectangleF? deviceClip, Polylines? outlineSink)
 	{
 		float w = Math.Abs(pen.Width);
 		if (!MathCompat.IsFinite(w) || !GeometryMath.IsFinite(matrix) || !GeometryMath.IsFinite(pen.Transform))
 		{
-			return new Polygon(FillRule.NonZero);
+			return null;
 		}
 
 		Matrix3x2 m = GeometryMath.Linear(pen.Transform) * GeometryMath.Linear(matrix);
@@ -280,7 +352,7 @@ internal sealed class Stroker
 		double det = GeometryMath.Determinant(m);
 		if (!(Math.Abs(det) > 1e-12 * scale * scale) || !(scale > 0))
 		{
-			return new Polygon(FillRule.NonZero);
+			return null;
 		}
 
 		double width = w;
@@ -295,7 +367,7 @@ internal sealed class Stroker
 		}
 
 		double tol = BezierFlattener.ClampTolerance(tolerance);
-		var stroker = new Stroker(pen, width / 2, m, tol / scale, width, null);
+		Stroker stroker = Rent(pen, width / 2, m, tol / scale, width, null, outlineSink);
 		Polylines lines = stroker.scratch.Lines;
 		lines.Clear();
 		PathFlattener.ToPolylines(path, matrix, (float)tol, lines, width * scale / 2);
@@ -312,13 +384,19 @@ internal sealed class Stroker
 		return stroker.Release();
 	}
 
-	private static StrokeResult StrokeHairline(PathGeometry path, PenDescription pen, in Matrix3x2 worldToDevice, double tol, double deviceWidth, RectangleF? deviceClip)
+	private static StrokeResult StrokeHairline(PathGeometry path, PenDescription pen, in Matrix3x2 worldToDevice, double tol, double deviceWidth, RectangleF? deviceClip, Polylines? hairlineBuffer)
 	{
-		var hairlines = new Polylines();
+		Polylines hairlines = hairlineBuffer ?? new Polylines();
+		return new StrokeResult(StrokeHairlineCore(path, pen, worldToDevice, tol, deviceWidth, deviceClip, hairlines, null)!, hairlines);
+	}
+
+	private static Polygon? StrokeHairlineCore(PathGeometry path, PenDescription pen, in Matrix3x2 worldToDevice, double tol, double deviceWidth, RectangleF? deviceClip, Polylines hairlines, Polylines? outlineSink)
+	{
+		hairlines.Clear();
 		double capWidth = Math.Max(1, MathCompat.IsFinite(deviceWidth) ? deviceWidth : 1);
 
 		// GDI+ parity: unverified (dash unit of hairlines: one device pixel).
-		var stroker = new Stroker(pen, capWidth / 2, Matrix3x2.Identity, tol, 1, hairlines);
+		Stroker stroker = Rent(pen, capWidth / 2, Matrix3x2.Identity, tol, 1, hairlines, outlineSink);
 		stroker.SetClip(deviceClip, capWidth);
 		Polylines lines = stroker.scratch.Lines;
 		lines.Clear();
@@ -329,7 +407,7 @@ internal sealed class Stroker
 			stroker.StrokeFigure(lines.IsClosed(i));
 		}
 
-		return new StrokeResult(stroker.Release(), hairlines);
+		return stroker.Release();
 	}
 
 	private static CapStyle BasicCap(CapStyle style, out CustomCapDescription? custom, CustomCapDescription? customCap)
@@ -1307,7 +1385,7 @@ internal sealed class Stroker
 	}
 
 	/// <summary>Returns the work buffers (possibly grown) to this thread's cache and returns the output.</summary>
-	private Polygon Release()
+	private Polygon? Release()
 	{
 		Scratch s = this.scratch;
 		s.Fx = this.fx;
@@ -1323,8 +1401,8 @@ internal sealed class Stroker
 		s.Len = this.len;
 		s.Contour = this.contour;
 
-		// The per-thread cache keeps small buffers only (a server can run hundreds of threads); large ones go to a
-		// small process-wide pool (dropped after Gen2 collections), so long paths do not allocate them on every stroke.
+		// The per-thread cache keeps small buffers only (a server can run hundreds of threads); large ones are left to
+		// the GC.
 		int lists = Math.Max(s.Lines.Capacity, s.CapLines.Capacity);
 		int arrays = Math.Max(Math.Max(this.fx.Length, this.rx.Length), Math.Max(Math.Max(this.dx.Length, this.len.Length), Math.Max(this.px.Length, this.contour.Length)));
 		int size = Math.Max(lists, arrays);
@@ -1334,77 +1412,23 @@ internal sealed class Stroker
 		{
 			cachedScratch = s;
 		}
-		else if (size <= MaxSharedPoints)
-		{
-			GiveShared(s);
-		}
 
-		return this.output;
-	}
-
-	/// <summary>Takes large work buffers another stroke gave back, or returns null.</summary>
-	private static Scratch? TakeShared()
-	{
-		for (int i = 0; i < SharedScratch.Length; i++)
-		{
-			if (Volatile.Read(ref SharedScratch[i]) is not null && Interlocked.Exchange(ref SharedScratch[i], null) is { } taken)
-			{
-				return taken;
-			}
-		}
-
-		return null;
-	}
-
-	/// <summary>
-	/// Offers large work buffers to the process-wide pool (dropped when the pool is full). The pool is emptied after
-	/// Gen2 collections, and buffers not reused for <see cref="LargeArrayPool.MinIdleMilliseconds"/> are dropped by the
-	/// idle timer (<see cref="IdleTrimmer"/>).
-	/// </summary>
-	private static void GiveShared(Scratch scratch)
-	{
-		if (Interlocked.Exchange(ref sharedTrimRegistered, 1) == 0)
-		{
-			Gen2GcCallback.Register(static () =>
-			{
-				Array.Clear(SharedScratch, 0, SharedScratch.Length);
-				return true;
-			});
-			IdleTrimmer.Register(SweepShared);
-		}
-
-		scratch.Returned = IdleTrimmer.Now;
-		for (int i = 0; i < SharedScratch.Length; i++)
-		{
-			if (Interlocked.CompareExchange(ref SharedScratch[i], scratch, null) is null)
-			{
-				IdleTrimmer.Arm();
-				return;
-			}
-		}
-	}
-
-	/// <summary>The idle sweep of the shared work buffers; returns whether some are still kept.</summary>
-	private static bool SweepShared(long now)
-	{
-		bool held = false;
-		for (int i = 0; i < SharedScratch.Length; i++)
-		{
-			if (Volatile.Read(ref SharedScratch[i]) is { } scratch)
-			{
-				if (now - scratch.Returned >= LargeArrayPool.MinIdleMilliseconds)
-				{
-					// A stroke may have taken it meanwhile (then the slot holds something else or nothing).
-					Interlocked.CompareExchange(ref SharedScratch[i], null, scratch);
-				}
-				else
-				{
-					held = true;
-				}
-			}
-		}
-
-		return held || Array.Exists(SharedScratch, s => s is not null);
+		// The instance serves the next stroke of this thread; it keeps no reference to this one. That includes the
+		// work buffers: buffers too large for this thread's cache must not stay alive through the cached instance
+		// (the shared pool drops its own, and larger ones belong to nobody), and Init takes them from the scratch.
+		Polygon? result = this.output;
+		this.output = null;
+		this.outlineSink = null;
+		this.hairlines = null;
+		this.pen = null!;
+		this.scratch = null!;
+		this.dashes = null;
+		this.compound = null;
+		this.fx = this.fy = this.px = this.py = this.qx = this.qy = null!;
+		this.rx = this.ry = this.dx = this.dy = this.len = this.jx = this.jy = null!;
+		this.contour = null!;
+		cachedStroker = this;
+		return result;
 	}
 
 	private void BeginContour() => this.cn = 0;
@@ -1437,7 +1461,17 @@ internal sealed class Stroker
 
 		if (n >= 3 && this.pointBudget > 0)
 		{
-			this.output.Contours.Add(this.contour.AsSpan(0, n).ToArray());
+			if (this.outlineSink is { } sink)
+			{
+				sink.BeginFigure();
+				this.contour.AsSpan(0, n).CopyTo(sink.Append(n));
+				sink.EndFigure(true);
+			}
+			else
+			{
+				this.output!.Contours.Add(this.contour.AsSpan(0, n).ToArray());
+			}
+
 			this.pointBudget -= n;
 		}
 
@@ -1527,8 +1561,5 @@ internal sealed class Stroker
 		public Polylines Lines { get; } = new();
 
 		public Polylines CapLines { get; } = new();
-
-		/// <summary>Gets or sets the time (<see cref="IdleTrimmer.Clock"/>) the buffers were given to the shared pool.</summary>
-		public long Returned { get; set; }
 	}
 }

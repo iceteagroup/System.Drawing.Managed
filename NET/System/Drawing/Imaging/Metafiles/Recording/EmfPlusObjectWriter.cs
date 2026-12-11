@@ -166,7 +166,7 @@ internal static class EmfPlusObjectWriter
 		}
 
 		b.PatchU32(flagsAt, flags);
-		WriteBrush(b, pen.Brush);
+		WriteBrush(b, pen.StrokeBrush);
 	}
 
 	/// <summary>Writes an EmfPlusCustomLineCap object ([MS-EMFPLUS] 2.2.1.2).</summary>

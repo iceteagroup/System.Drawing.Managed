@@ -216,6 +216,26 @@ public static class SystemBrushes
 	/// <param name="c">The <see cref="Color" /> structure from which to create the <see cref="Brush" />.</param>
 	public static Brush FromSystemColor(Color c)
 	{
-		return new SolidBrush(c);
+		if (!c.IsSystemColor)
+		{
+			return new SolidBrush(c);
+		}
+
+		// One immutable brush per system color, as in System.Drawing; it is replaced when the color has changed (a new
+		// theme), so a property read allocates nothing.
+		int index = (int)c.ToKnownColor();
+		Brush? cached = index < Stock.Length ? Stock[index] : null;
+		if (cached == null || ((SolidBrush)cached).Color.ToArgb() != c.ToArgb())
+		{
+			cached = new SolidBrush(c, true);
+			if (index < Stock.Length)
+			{
+				Stock[index] = cached;
+			}
+		}
+
+		return cached;
 	}
+
+	private static readonly Brush?[] Stock = new Brush?[256];
 }

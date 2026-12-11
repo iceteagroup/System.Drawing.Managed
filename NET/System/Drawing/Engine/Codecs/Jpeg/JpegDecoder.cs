@@ -313,7 +313,7 @@ internal sealed class JpegDecoder
 					if (c.Plane is { } plane)
 					{
 						c.Plane = null;
-						LargeArrayPool<byte>.ReturnPinned(plane);
+						ArrayBuffers<byte>.ReturnPinned(plane);
 					}
 
 					c.Coefficients?.Dispose();
@@ -825,7 +825,7 @@ internal sealed class JpegDecoder
 			{
 				// Blocks never decoded (truncated or corrupt data) stay mid-grey.
 				c.PlaneRows = c.BlockRows * c.BlockHeight;
-				c.Plane = LargeArrayPool<byte>.RentPinned(checked(c.PlaneStride * c.PlaneRows), clear: false, this.pins);
+				c.Plane = ArrayBuffers<byte>.RentPinned(checked(c.PlaneStride * c.PlaneRows), clear: false, this.pins);
 				c.Plane.AsSpan().Fill(128);
 			}
 		}
@@ -835,7 +835,7 @@ internal sealed class JpegDecoder
 	private void AllocateRing(JpegComponent c, bool single)
 	{
 		c.PlaneRows = 3 * LineWriter.LineRows(c, single);
-		c.Plane = LargeArrayPool<byte>.RentPinned(checked(c.PlaneStride * c.PlaneRows), clear: false, this.pins);
+		c.Plane = ArrayBuffers<byte>.RentPinned(checked(c.PlaneStride * c.PlaneRows), clear: false, this.pins);
 		c.Plane.AsSpan().Fill(128);
 	}
 

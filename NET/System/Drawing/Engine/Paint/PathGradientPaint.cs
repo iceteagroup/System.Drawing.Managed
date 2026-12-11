@@ -218,22 +218,15 @@ internal sealed class PathGradientPaint : IPaintSource
 				double dy = dy0 + (stepY * i);
 				if (!this.InSector(sector, dx, dy, out a, out b))
 				{
-					located = false;
-					for (int k = 0; k < this.sectorCount; k++)
+					int found = this.FindSector(dx, dy, out a, out b);
+					if (found < 0)
 					{
-						if (this.InSector(k, dx, dy, out a, out b))
-						{
-							sector = k;
-							located = true;
-							break;
-						}
-					}
-
-					if (!located)
-					{
+						located = false;
 						sectors[j] = -1;
 						continue;
 					}
+
+					sector = found;
 				}
 
 				located = true;
@@ -459,6 +452,82 @@ internal sealed class PathGradientPaint : IPaintSource
 		return a >= -Epsilon && b >= -Epsilon && this.invDet[i] != 0;
 	}
 
+	/// <summary>
+	/// Returns the first triangle of the fan (lowest index) whose sector contains the offset from the centre, with its
+	/// coordinates, or -1: <see cref="InSector"/> of every triangle in order, several triangles per step in vectors
+	/// (the same operations on every element, so the same triangle and coordinates as one at a time). A span that
+	/// crosses a flattened ellipse changes triangle every few pixels.
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private int FindSector(double dx, double dy, out double a, out double b)
+	{
+		int n = this.sectorCount;
+		int i = 0;
+#if NET
+		if (SimdMath.UseVector256 && n >= Vector256<double>.Count)
+		{
+			ref double e1x = ref MemoryMarshal.GetArrayDataReference(this.e1x);
+			ref double e1y = ref MemoryMarshal.GetArrayDataReference(this.e1y);
+			ref double e2x = ref MemoryMarshal.GetArrayDataReference(this.e2x);
+			ref double e2y = ref MemoryMarshal.GetArrayDataReference(this.e2y);
+			ref double inv = ref MemoryMarshal.GetArrayDataReference(this.invDet);
+			Vector256<double> vdx = Vector256.Create(dx), vdy = Vector256.Create(dy), limit = Vector256.Create(-Epsilon);
+			for (; i <= n - Vector256<double>.Count; i += Vector256<double>.Count)
+			{
+				Vector256<double> vi = Vector256.LoadUnsafe(ref inv, (nuint)i);
+				Vector256<double> va = ((vdx * Vector256.LoadUnsafe(ref e2y, (nuint)i)) - (vdy * Vector256.LoadUnsafe(ref e2x, (nuint)i))) * vi;
+				Vector256<double> vb = ((Vector256.LoadUnsafe(ref e1x, (nuint)i) * vdy) - (Vector256.LoadUnsafe(ref e1y, (nuint)i) * vdx)) * vi;
+				Vector256<double> inside = Vector256.GreaterThanOrEqual(va, limit) & Vector256.GreaterThanOrEqual(vb, limit)
+					& ~Vector256.Equals(vi, Vector256<double>.Zero);
+				uint bits = inside.ExtractMostSignificantBits();
+				if (bits != 0)
+				{
+					int k = BitOperations.TrailingZeroCount(bits);
+					a = va.GetElement(k);
+					b = vb.GetElement(k);
+					return i + k;
+				}
+			}
+		}
+		else if (SimdMath.UseVector128 && n >= Vector128<double>.Count)
+		{
+			ref double e1x = ref MemoryMarshal.GetArrayDataReference(this.e1x);
+			ref double e1y = ref MemoryMarshal.GetArrayDataReference(this.e1y);
+			ref double e2x = ref MemoryMarshal.GetArrayDataReference(this.e2x);
+			ref double e2y = ref MemoryMarshal.GetArrayDataReference(this.e2y);
+			ref double inv = ref MemoryMarshal.GetArrayDataReference(this.invDet);
+			Vector128<double> vdx = Vector128.Create(dx), vdy = Vector128.Create(dy), limit = Vector128.Create(-Epsilon);
+			for (; i <= n - Vector128<double>.Count; i += Vector128<double>.Count)
+			{
+				Vector128<double> vi = Vector128.LoadUnsafe(ref inv, (nuint)i);
+				Vector128<double> va = ((vdx * Vector128.LoadUnsafe(ref e2y, (nuint)i)) - (vdy * Vector128.LoadUnsafe(ref e2x, (nuint)i))) * vi;
+				Vector128<double> vb = ((Vector128.LoadUnsafe(ref e1x, (nuint)i) * vdy) - (Vector128.LoadUnsafe(ref e1y, (nuint)i) * vdx)) * vi;
+				Vector128<double> inside = Vector128.GreaterThanOrEqual(va, limit) & Vector128.GreaterThanOrEqual(vb, limit)
+					& ~Vector128.Equals(vi, Vector128<double>.Zero);
+				uint bits = inside.ExtractMostSignificantBits();
+				if (bits != 0)
+				{
+					int k = BitOperations.TrailingZeroCount(bits);
+					a = va.GetElement(k);
+					b = vb.GetElement(k);
+					return i + k;
+				}
+			}
+		}
+#endif
+
+		for (; i < n; i++)
+		{
+			if (this.InSector(i, dx, dy, out a, out b))
+			{
+				return i;
+			}
+		}
+
+		a = b = 0;
+		return -1;
+	}
+
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
 	private uint Shade(double dx, double dy, ref int sector)
 	{
@@ -467,16 +536,7 @@ internal sealed class PathGradientPaint : IPaintSource
 		{
 			if (!this.InSector(sector, dx, dy, out a, out b))
 			{
-				int found = -1;
-				for (int i = 0; i < this.sectorCount; i++)
-				{
-					if (this.InSector(i, dx, dy, out a, out b))
-					{
-						found = i;
-						break;
-					}
-				}
-
+				int found = this.FindSector(dx, dy, out a, out b);
 				if (found < 0)
 				{
 					return 0;

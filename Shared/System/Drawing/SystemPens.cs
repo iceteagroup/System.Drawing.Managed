@@ -216,6 +216,26 @@ public static class SystemPens
 	/// <param name="c">The <see cref="Color" /> for the new <see cref="Pen" />.</param>
 	public static Pen FromSystemColor(Color c)
 	{
-		return new Pen(c);
+		if (!c.IsSystemColor)
+		{
+			return new Pen(c);
+		}
+
+		// One immutable pen per system color, as in System.Drawing; it is replaced when the color has changed (a new
+		// theme), so a property read allocates nothing.
+		int index = (int)c.ToKnownColor();
+		Pen? cached = index < Stock.Length ? Stock[index] : null;
+		if (cached == null || cached.Color.ToArgb() != c.ToArgb())
+		{
+			cached = new Pen(c, true);
+			if (index < Stock.Length)
+			{
+				Stock[index] = cached;
+			}
+		}
+
+		return cached;
 	}
+
+	private static readonly Pen?[] Stock = new Pen?[256];
 }

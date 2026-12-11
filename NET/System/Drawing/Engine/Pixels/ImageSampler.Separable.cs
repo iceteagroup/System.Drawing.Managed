@@ -423,9 +423,9 @@ internal sealed partial class ImageSampler
 		int width = this.prepW * 4;
 		if (this.ringKeys.Length == 0)
 		{
-			this.ringKeys = LargeArrayPool<int>.Rent(this.ringCap);
+			this.ringKeys = ArrayBuffers<int>.Rent(this.ringCap);
 			this.ringKeys.AsSpan().Fill(-1);
-			this.ring = LargeArrayPool<float>.Rent(checked(this.ringCap * this.RingStride));
+			this.ring = ArrayBuffers<float>.Rent(checked(this.ringCap * this.RingStride));
 		}
 
 		int slot = pj % this.ringCap;

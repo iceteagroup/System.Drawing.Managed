@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Concurrency;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Interop;
@@ -116,7 +117,7 @@ public class HandleTests
 	[Fact]
 	public void LogFontHasTheEmHeightInPixels()
 	{
-		using Font font = new("Liberation Sans", 12F, FontStyle.Bold | FontStyle.Italic);
+		using Font font = new(TestFamilies.Sans, 12F, FontStyle.Bold | FontStyle.Italic);
 		font.ToLogFont(out LOGFONT lf);
 		if (!OperatingSystem.IsWindows())
 		{
@@ -126,7 +127,7 @@ public class HandleTests
 		Assert.Equal(700, lf.lfWeight);
 		Assert.Equal(1, lf.lfItalic);
 		Assert.Equal(0, lf.lfUnderline);
-		Assert.Equal("Liberation Sans", new string(lf.lfFaceName).TrimEnd('\0'));
+		Assert.Equal(TestFamilies.Sans, new string(lf.lfFaceName).TrimEnd('\0'));
 
 		using Bitmap bitmap = new(1, 1);
 		bitmap.SetResolution(192, 192);
@@ -142,12 +143,12 @@ public class HandleTests
 		lf.lfHeight = -20;
 		lf.lfWeight = 700;
 		lf.lfUnderline = 1;
-		"Liberation Sans".AsSpan().CopyTo(lf.lfFaceName);
+		TestFamilies.Sans.AsSpan().CopyTo(lf.lfFaceName);
 		using Font font = Font.FromLogFont(in lf);
 		Assert.Equal(GraphicsUnit.World, font.Unit);
 		Assert.Equal(20F, font.Size);
 		Assert.Equal(FontStyle.Bold | FontStyle.Underline, font.Style);
-		Assert.Equal("Liberation Sans", font.Name);
+		Assert.Equal(TestFamilies.Sans, font.Name);
 
 		// A positive height is the cell height (ascent + descent): the em is smaller.
 		lf.lfHeight = 20;
@@ -155,20 +156,20 @@ public class HandleTests
 		Assert.InRange(cell.Size, 16F, 19.9F);
 
 		// A vertical font is named with '@'.
-		"@Liberation Sans".AsSpan().CopyTo(lf.lfFaceName);
+		("@" + TestFamilies.Sans).AsSpan().CopyTo(lf.lfFaceName);
 		using Font vertical = Font.FromLogFont((object)lf);
 		Assert.True(vertical.GdiVerticalFont);
-		Assert.Equal("Liberation Sans", vertical.Name);
+		Assert.Equal(TestFamilies.Sans, vertical.Name);
 	}
 
 	[Fact]
 	public void LogFontObjectsOfTheSameLayoutAreAccepted()
 	{
-		using Font font = new("Liberation Sans", 9F);
+		using Font font = new(TestFamilies.Sans, 9F);
 		LogFontClass copy = new();
 		font.ToLogFont(copy);
 		Assert.Equal(-12, copy.Height);
-		Assert.Equal("Liberation Sans", copy.FaceName);
+		Assert.Equal(TestFamilies.Sans, copy.FaceName);
 		using Font back = Font.FromLogFont(copy);
 		Assert.Equal(12F, back.Size);
 		Assert.Throws<ArgumentException>(() => font.ToLogFont(new object()));
@@ -177,11 +178,11 @@ public class HandleTests
 	[Fact]
 	public void HfontRoundTrip()
 	{
-		using Font font = new("Liberation Sans", 15F, FontStyle.Italic, GraphicsUnit.Pixel);
+		using Font font = new(TestFamilies.Sans, 15F, FontStyle.Italic, GraphicsUnit.Pixel);
 		IntPtr hfont = font.ToHfont();
 		Assert.NotEqual(IntPtr.Zero, hfont);
 		using Font back = Font.FromHfont(hfont);
-		Assert.Equal("Liberation Sans", back.Name);
+		Assert.Equal(TestFamilies.Sans, back.Name);
 		Assert.Equal(FontStyle.Italic, back.Style);
 		Assert.Equal(15F, back.Size);
 	}

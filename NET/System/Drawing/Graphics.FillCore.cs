@@ -31,15 +31,30 @@ public sealed partial class Graphics
 	// the golden glyph positions show.
 	private const float TextPixelCenter = 0.5F;
 
-	private readonly Polylines deviceFigures = new();
-	private readonly Polylines hairlineBands = new();
-	private readonly PenDescription penDescription = new();
-	private readonly PathGeometry scratchGeometry = new();
-	private GraphicsPath? scratchPath;
+	private GeometryScratch? geometryScratch;
+	private TexturePaint? texturePaint;
+	private PenDescription? penDescriptionField;
 	private CopyPaint? copyPaint;
 	private Compositor? compositor;
 	private RasterClip? rasterClip;
 	private ScanRegion? rasterClipScans;
+
+	// The flattening and stroking buffers: taken on first use (a graphics that only fills rectangles and draws text or
+	// images needs none) from those a disposed graphics of this thread left behind.
+	private GeometryScratch Scratch => this.geometryScratch ??= GeometryScratch.Rent();
+
+	/// <summary>Gets the paint object the texture fills of this graphics reuse (see <see cref="TexturePaint.Set"/>).</summary>
+	internal TexturePaint ScratchTexturePaint => this.texturePaint ??= new TexturePaint();
+
+	private Polylines DeviceFigures => this.Scratch.DeviceFigures;
+
+	private Polylines HairlineBands => this.Scratch.HairlineBands;
+
+	private Polylines StrokeHairlines => this.Scratch.StrokeHairlines;
+
+	private PathGeometry ScratchGeometry => this.Scratch.Geometry;
+
+	private PenDescription PenDescription => this.penDescriptionField ??= new PenDescription();
 
 	/// <summary>
 	/// Gets the pixel centre offset of fills (0: pixel centres at integers, 0.5: at +0.5).
@@ -103,7 +118,7 @@ public sealed partial class Graphics
 			return;
 		}
 
-		Polylines device = this.deviceFigures;
+		Polylines device = this.DeviceFigures;
 		device.Clear();
 		bool identity = worldToDevice.IsIdentity;
 		for (int f = 0; f < figures.FigureCount; f++)
@@ -170,8 +185,8 @@ public sealed partial class Graphics
 	{
 		Arguments.ThrowIfNull(brush);
 		Arguments.ThrowIfNull(path);
-		path.CopyTo(this.scratchGeometry);
-		this.FillGeometry(brush, this.scratchGeometry);
+		path.CopyTo(this.ScratchGeometry);
+		this.FillGeometry(brush, this.ScratchGeometry);
 	}
 
 	/// <summary>Strokes <paramref name="path"/> (world coordinates) with <paramref name="pen"/>.</summary>
@@ -181,8 +196,8 @@ public sealed partial class Graphics
 	{
 		Arguments.ThrowIfNull(pen);
 		Arguments.ThrowIfNull(path);
-		path.CopyTo(this.scratchGeometry);
-		this.StrokeGeometry(pen, this.scratchGeometry);
+		path.CopyTo(this.ScratchGeometry);
+		this.StrokeGeometry(pen, this.ScratchGeometry);
 	}
 
 	/// <summary>
@@ -192,7 +207,7 @@ public sealed partial class Graphics
 	/// <returns>The empty scratch path.</returns>
 	internal GraphicsPath RentPath()
 	{
-		GraphicsPath path = this.scratchPath ??= new GraphicsPath();
+		GraphicsPath path = this.Scratch.Path;
 		path.Reset();
 		return path;
 	}
@@ -215,7 +230,7 @@ public sealed partial class Graphics
 		}
 
 		Matrix3x2 worldToDevice = this.GetWorldToDevice();
-		Polylines device = this.deviceFigures;
+		Polylines device = this.DeviceFigures;
 		device.Clear();
 		PathFlattener.ToPolylines(geometry, worldToDevice, FlatteningTolerance, device);
 		this.FillDevice(brush, device, geometry.FillRule, this.Antialias, this.FillPixelCenter, worldToDevice);
@@ -238,8 +253,8 @@ public sealed partial class Graphics
 			return;
 		}
 
-		pen.FillDescription(this.penDescription);
-		this.StrokeGeometryCore(this.penDescription, pen.Brush, geometry);
+		pen.FillDescription(this.PenDescription);
+		this.StrokeGeometryCore(this.PenDescription, pen.StrokeBrush, geometry);
 	}
 
 	/// <summary>
@@ -282,33 +297,35 @@ public sealed partial class Graphics
 		// The target bounds limit the work on long dashed lines that are mostly outside.
 		RectangleF deviceClip = new(-1, -1, this.surfaceBounds.Width + 2, this.surfaceBounds.Height + 2);
 		bool antialias = this.Antialias;
-		StrokeResult stroke = Stroker.Stroke(geometry, description, worldToDevice, FlatteningTolerance, deviceClip);
-		if (stroke.IsHairline && antialias && compositor.BoxFilter)
+		Polylines outline = this.Scratch.StrokeOutline;
+		Polylines hairlines = this.StrokeHairlines;
+		bool hairline = Stroker.Stroke(geometry, description, worldToDevice, FlatteningTolerance, deviceClip, outline, hairlines);
+		if (hairline && antialias && compositor.BoxFilter)
 		{
 			// GDI+ draws antialiased hairlines as bands one device pixel wide (goldens: the coverage spreads over
 			// the pixels a one pixel wide band touches, not one pixel per row or column).
-			if (stroke.Polygon.Contours.Count > 0)
+			if (outline.FigureCount > 0)
 			{
-				compositor.FillPolygon(stroke.Polygon, true, center);
+				compositor.FillFigures(outline, FillRule.NonZero, true, center);
 			}
 
-			if (stroke.Hairlines is { FigureCount: > 0 })
+			if (hairlines.FigureCount > 0)
 			{
-				HairlineRasterizer.ToBands(stroke.Hairlines, this.hairlineBands, 0.5);
-				compositor.FillBands(this.hairlineBands, center);
+				HairlineRasterizer.ToBands(hairlines, this.HairlineBands, 0.5);
+				compositor.FillBands(this.HairlineBands, center);
 			}
 
 			return;
 		}
 
-		if (stroke.Polygon.Contours.Count > 0)
+		if (outline.FigureCount > 0)
 		{
-			compositor.FillPolygon(stroke.Polygon, antialias, center);
+			compositor.FillFigures(outline, FillRule.NonZero, antialias, center);
 		}
 
-		if (stroke.Hairlines is { FigureCount: > 0 })
+		if (hairline && hairlines.FigureCount > 0)
 		{
-			compositor.DrawHairlines(stroke.Hairlines, antialias, center);
+			compositor.DrawHairlines(hairlines, antialias, center);
 		}
 	}
 
@@ -408,6 +425,7 @@ public sealed partial class Graphics
 				throw new ArgumentException("Parameter is not valid.");
 			}
 
+			compositor?.Return();
 			compositor = this.compositor = this.CreateCompositor(buffer);
 			this.rasterClip = null;
 			this.rasterClipScans = null;
@@ -418,6 +436,70 @@ public sealed partial class Graphics
 		compositor.BoxFilter = this.UseBoxFilter;
 		compositor.Clip = this.GetRasterClip(pixelCenter, buffer);
 		return compositor;
+	}
+
+	/// <summary>Gives the compositor back to the pool of this thread when this graphics is disposed.</summary>
+	private void ReturnScratch()
+	{
+		Compositor? compositor = this.compositor;
+		this.compositor = null;
+		this.rasterClip = null;
+		this.rasterClipScans = null;
+		compositor?.Return();
+
+		GeometryScratch? scratch = this.geometryScratch;
+		this.geometryScratch = null;
+		scratch?.Return();
+	}
+
+	/// <summary>The flattening and stroking buffers of a graphics, reused by the graphics of a thread.</summary>
+	private sealed class GeometryScratch
+	{
+		private const int MaxPooledPoints = 1 << 14;
+
+		[ThreadStatic]
+		private static GeometryScratch? pooled;
+
+		private GraphicsPath? path;
+		private Polylines? hairlineBands;
+		private Polylines? strokeHairlines;
+		private Polylines? strokeOutline;
+
+		public Polylines DeviceFigures { get; } = new();
+
+		public PathGeometry Geometry { get; } = new();
+
+		public Polylines HairlineBands => this.hairlineBands ??= new Polylines();
+
+		public Polylines StrokeHairlines => this.strokeHairlines ??= new Polylines();
+
+		public Polylines StrokeOutline => this.strokeOutline ??= new Polylines();
+
+		public GraphicsPath Path => this.path ??= new GraphicsPath();
+
+		public static GeometryScratch Rent()
+		{
+			GeometryScratch? scratch = pooled;
+			pooled = null;
+			return scratch ?? new GeometryScratch();
+		}
+
+		public void Return()
+		{
+			// Buffers that held a very large path are left to the garbage collector.
+			if (this.DeviceFigures.Capacity + this.Geometry.Capacity + (this.hairlineBands?.Capacity ?? 0) + (this.strokeHairlines?.Capacity ?? 0) + (this.strokeOutline?.Capacity ?? 0) > MaxPooledPoints)
+			{
+				return;
+			}
+
+			this.DeviceFigures.Clear();
+			this.Geometry.Reset();
+			this.hairlineBands?.Clear();
+			this.strokeHairlines?.Clear();
+			this.strokeOutline?.Clear();
+			this.path?.Reset();
+			pooled = this;
+		}
 	}
 
 	/// <summary>Returns the clip as device scans, or null when it does not clip the target.</summary>

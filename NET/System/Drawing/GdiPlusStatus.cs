@@ -31,4 +31,13 @@ internal static class GdiPlusStatus
 #else
 		=> message is null ? new OutOfMemoryException() : new OutOfMemoryException(message);
 #endif
+
+	/// <summary>
+	/// Returns the exception System.Drawing.Common throws when a stock pen or brush is changed or disposed
+	/// (its resource <c>CantChangeImmutableObjects</c>).
+	/// </summary>
+	/// <param name="objectName">The name of the type in the message: <c>Pen</c> for a pen, <c>Brush</c> for a brush.</param>
+	/// <returns>The exception to throw.</returns>
+	public static ArgumentException ImmutableObject(string objectName)
+		=> new(string.Format(System.Globalization.CultureInfo.CurrentCulture, "Changes cannot be made to {0} because permissions are not valid.", objectName));
 }

@@ -31,28 +31,47 @@ namespace System.Drawing.Engine.Paint;
 /// </remarks>
 internal sealed class TexturePaint : IPaintSource
 {
-	private readonly uint[] texels;
-	private readonly int width;
-	private readonly int height;
-	private readonly bool flipX;
-	private readonly bool flipY;
-	private readonly bool clamp;
-	private readonly bool bilinear;
-	private readonly PaintAffine toBrush;
-	private readonly double offset;
-	private readonly bool valid;
+	private uint[] texels = Array.Empty<uint>();
+
+	// A palette texture: one byte per texel and 256 premultiplied colours (texels is then empty).
+	private byte[]? indices;
+	private uint[] palette = Array.Empty<uint>();
+	private int width;
+	private int height;
+	private bool flipX;
+	private bool flipY;
+	private bool clamp;
+	private bool bilinear;
+	private PaintAffine toBrush;
+	private double offset;
+	private bool valid;
 
 	// Integer translation fast path: texel = pixel + (shiftX, shiftY).
-	private readonly bool copy;
-	private readonly long shiftX;
-	private readonly long shiftY;
+	private bool copy;
+	private long shiftX;
+	private long shiftY;
 
 	/// <summary>Initializes a new instance of the <see cref="TexturePaint"/> class.</summary>
 	public TexturePaint(TextureDescription description, Matrix3x2 worldToDevice, float pixelOffset, PaintInterpolationMode interpolation)
+		=> this.Set(description, worldToDevice, pixelOffset, interpolation);
+
+	/// <summary>Initializes a new instance of the <see cref="TexturePaint"/> class to be given a texture with
+	/// <see cref="Set"/>.</summary>
+	public TexturePaint()
+	{
+	}
+
+	/// <summary>
+	/// Makes this instance the paint of one fill, as the constructor does: a graphics keeps one instance for all its
+	/// texture fills (thousands per frame for tiled or strip drawing) instead of making one per fill.
+	/// </summary>
+	public void Set(TextureDescription description, Matrix3x2 worldToDevice, float pixelOffset, PaintInterpolationMode interpolation)
 	{
 		Arguments.ThrowIfNull(description);
 		PaintMath.ValidatePixelOffset(pixelOffset);
-		this.texels = description.Texels;
+		this.texels = description.DirectTexels ?? Array.Empty<uint>();
+		this.indices = description.Indices;
+		this.palette = description.Palette ?? Array.Empty<uint>();
 		this.width = description.Width;
 		this.height = description.Height;
 		this.flipX = description.WrapMode is PaintWrapMode.TileFlipX or PaintWrapMode.TileFlipXY;
@@ -64,6 +83,9 @@ internal sealed class TexturePaint : IPaintSource
 
 		PaintAffine toDevice = PaintAffine.From(description.Transform).Then(PaintAffine.From(worldToDevice));
 		this.valid = toDevice.TryInvert(out this.toBrush);
+		this.copy = false;
+		this.shiftX = 0;
+		this.shiftY = 0;
 		if (this.valid && this.toBrush.M11 == 1 && this.toBrush.M12 == 0 && this.toBrush.M21 == 0 && this.toBrush.M22 == 1)
 		{
 			// Device pixel centre x + offset maps to x + offset + Dx; a whole-pixel translation leaves every pixel on
@@ -81,7 +103,7 @@ internal sealed class TexturePaint : IPaintSource
 	}
 
 	/// <inheritdoc/>
-	public bool IsOpaque { get; }
+	public bool IsOpaque { get; private set; }
 
 	/// <inheritdoc/>
 	public void GetSpan(int x, int y, Span<uint> destination)
@@ -89,6 +111,10 @@ internal sealed class TexturePaint : IPaintSource
 		if (!this.valid)
 		{
 			destination.Clear();
+		}
+		else if (this.indices is not null)
+		{
+			this.IndexedSpan(x, y, destination);
 		}
 		else if (this.copy)
 		{
@@ -136,6 +162,160 @@ internal sealed class TexturePaint : IPaintSource
 		{
 			int ix = PaintMath.WrapIndex(tx + i, this.width, this.flipX, this.clamp);
 			destination[i] = ix < 0 ? 0 : row[ix];
+		}
+	}
+
+	// A palette texture: the same texels as CopySpan, NearestSpan and BilinearSpan take, each looked up in the palette.
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private void IndexedSpan(int x, int y, Span<uint> destination)
+	{
+		byte[] tex = this.indices!;
+		ref uint colors = ref ArrayCompat.GetDataReference(this.palette);
+		int w = this.width, h = this.height;
+		if (this.copy)
+		{
+			int ty = PaintMath.WrapIndex(y + this.shiftY, h, this.flipY, this.clamp);
+			if (ty < 0)
+			{
+				destination.Clear();
+				return;
+			}
+
+			ReadOnlySpan<byte> row = tex.AsSpan(ty * w, w);
+			long tx = x + this.shiftX;
+			if (!this.flipX && !this.clamp)
+			{
+				int at = PaintMath.WrapIndex(tx, w, false, false);
+				for (int i = 0; i < destination.Length; i++)
+				{
+					destination[i] = Unsafe.Add(ref colors, row[at]);
+					if (++at == w)
+					{
+						at = 0;
+					}
+				}
+
+				return;
+			}
+
+			for (int i = 0; i < destination.Length; i++)
+			{
+				int ix = PaintMath.WrapIndex(tx + i, w, this.flipX, this.clamp);
+				destination[i] = ix < 0 ? 0 : Unsafe.Add(ref colors, row[ix]);
+			}
+
+			return;
+		}
+
+		PaintAffine m = this.toBrush;
+		double px = x + this.offset;
+		double py = y + this.offset;
+		if (!this.bilinear)
+		{
+			double bx = m.X(px, py) + 0.5 - this.offset;
+			double by = m.Y(px, py) + 0.5 - this.offset;
+			if (this.clamp)
+			{
+				for (int i = 0; i < destination.Length; i++)
+				{
+					destination[i] = this.Texel(Floor(bx + (m.M11 * i)), Floor(by + (m.M12 * i)));
+				}
+
+				return;
+			}
+
+			double periodX = this.flipX ? 2.0 * w : w;
+			double periodY = this.flipY ? 2.0 * h : h;
+			double stepX = Mod(m.M11, periodX);
+			double stepY = Mod(m.M12, periodY);
+			double u = 0, v = 0;
+			for (int i = 0; i < destination.Length; i++)
+			{
+				if ((i & 255) == 0)
+				{
+					u = Mod(bx + (m.M11 * i), periodX);
+					v = Mod(by + (m.M12 * i), periodY);
+				}
+
+				int ix = Math.Min((int)u, (int)periodX - 1);
+				int iy = Math.Min((int)v, (int)periodY - 1);
+				ix = ix >= w ? (2 * w) - 1 - ix : ix;
+				iy = iy >= h ? (2 * h) - 1 - iy : iy;
+				destination[i] = Unsafe.Add(ref colors, tex[(iy * w) + ix]);
+				u += stepX;
+				if (u >= periodX)
+				{
+					u -= periodX;
+				}
+
+				v += stepY;
+				if (v >= periodY)
+				{
+					v -= periodY;
+				}
+			}
+
+			return;
+		}
+
+		{
+			double bx = m.X(px, py) - this.offset;
+			double by = m.Y(px, py) - this.offset;
+			if (this.clamp)
+			{
+				for (int i = 0; i < destination.Length; i++)
+				{
+					double sx = bx + (m.M11 * i);
+					double sy = by + (m.M12 * i);
+					long x0 = Floor(sx);
+					long y0 = Floor(sy);
+					uint fx = Weight(sx - x0);
+					uint fy = Weight(sy - y0);
+					destination[i] = Lerp(Lerp(this.Texel(x0, y0), this.Texel(x0 + 1, y0), fx), Lerp(this.Texel(x0, y0 + 1), this.Texel(x0 + 1, y0 + 1), fx), fy);
+				}
+
+				return;
+			}
+
+			int periodX = this.flipX ? 2 * w : w;
+			int periodY = this.flipY ? 2 * h : h;
+			double stepX = Mod(m.M11, periodX);
+			double stepY = Mod(m.M12, periodY);
+			double u = 0, v = 0;
+			for (int i = 0; i < destination.Length; i++)
+			{
+				if ((i & 255) == 0)
+				{
+					u = Mod(bx + (m.M11 * i), periodX);
+					v = Mod(by + (m.M12 * i), periodY);
+				}
+
+				int x0 = Math.Min((int)u, periodX - 1);
+				int y0 = Math.Min((int)v, periodY - 1);
+				uint fx = Weight(u - x0);
+				uint fy = Weight(v - y0);
+				int x1 = x0 + 1 == periodX ? 0 : x0 + 1;
+				int y1 = y0 + 1 == periodY ? 0 : y0 + 1;
+				x0 = x0 >= w ? (2 * w) - 1 - x0 : x0;
+				x1 = x1 >= w ? (2 * w) - 1 - x1 : x1;
+				int r0 = (y0 >= h ? (2 * h) - 1 - y0 : y0) * w;
+				int r1 = (y1 >= h ? (2 * h) - 1 - y1 : y1) * w;
+				destination[i] = Lerp(
+					Lerp(Unsafe.Add(ref colors, tex[r0 + x0]), Unsafe.Add(ref colors, tex[r0 + x1]), fx),
+					Lerp(Unsafe.Add(ref colors, tex[r1 + x0]), Unsafe.Add(ref colors, tex[r1 + x1]), fx),
+					fy);
+				u += stepX;
+				if (u >= periodX)
+				{
+					u -= periodX;
+				}
+
+				v += stepY;
+				if (v >= periodY)
+				{
+					v -= periodY;
+				}
+			}
 		}
 	}
 
@@ -281,7 +461,12 @@ internal sealed class TexturePaint : IPaintSource
 	{
 		int ix = PaintMath.WrapIndex(tx, this.width, this.flipX, this.clamp);
 		int iy = PaintMath.WrapIndex(ty, this.height, this.flipY, this.clamp);
-		return ix < 0 || iy < 0 ? 0 : this.texels[(iy * this.width) + ix];
+		if (ix < 0 || iy < 0)
+		{
+			return 0;
+		}
+
+		return this.indices is { } palettized ? this.palette[palettized[(iy * this.width) + ix]] : this.texels[(iy * this.width) + ix];
 	}
 
 	// Floors to a long, saturating far outside the representable range (the wrap then gives some texel or Clamp's

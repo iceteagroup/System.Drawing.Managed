@@ -285,7 +285,7 @@ public class PixelSimdPathTests
 
 		foreach ((string angle, Matrix3x2 deviceToSource) in transforms)
 		{
-			foreach (InterpolationKind kind in new[] { InterpolationKind.Bilinear, InterpolationKind.Default, InterpolationKind.HighQuality })
+			foreach (InterpolationKind kind in new[] { InterpolationKind.Default, InterpolationKind.LowQuality, InterpolationKind.HighQuality, InterpolationKind.Bilinear, InterpolationKind.Bicubic, InterpolationKind.NearestNeighbor, InterpolationKind.HighQualityBilinear, InterpolationKind.HighQualityBicubic })
 			{
 				SimdPaths.AssertSame(
 					() =>

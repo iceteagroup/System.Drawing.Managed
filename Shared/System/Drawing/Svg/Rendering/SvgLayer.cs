@@ -335,7 +335,7 @@ internal sealed class SvgLayer : IDisposable
 
 	/// <summary>Returns the alpha of every pixel in 0..1 (coverage of white content), row major.</summary>
 	/// <returns>
-	/// The alpha values, exactly <see cref="Width"/> × <see cref="Height"/> of them, in pooled storage: give the array
+	/// The alpha values, exactly <see cref="Width"/> × <see cref="Height"/> of them, in rented storage: give the array
 	/// back with <see cref="SvgArrays.ReturnExact"/> once it is no longer used.
 	/// </returns>
 	public unsafe float[] ReadAlpha()

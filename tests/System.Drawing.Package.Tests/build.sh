@@ -34,7 +34,7 @@ build WinForms.Net48 "(b) net48 WinForms: plain names bind to SDM"
 build Wpf.Net10 "(c) net10.0-windows WPF: plain names bind to SDM"
 build Console.Net10 "(d) net10.0 console: compiles"
 if [ -n "$(find artifacts/build/bin/Console.Net10 -name 'System.Drawing.Common.dll' 2>/dev/null)" ]; then fail "(d) System.Drawing.Common is in the console's output"; else pass "(d) no System.Drawing.Common in the console's output"; fi
-if out=$(dotnet artifacts/build/bin/Console.Net10/debug/Console.Net10.dll 2>&1); then pass "(d) runs: $out"; else fail "(d) run: $out"; fi
+if out=$(dotnet artifacts/build/bin/Console.Net10/debug/Console.Net10.dll 2>&1); then pass "(d) runs, dynamic included: $out"; else fail "(d) run: $out"; fi
 build_fails OptOut CS0433 "(e) opt-out: today's behaviour, System.Drawing.Common and SDM both global"
 build LegacyWinForms "(f) legacy WinForms: opt-out, System.Drawing.Common global, SDM through extern alias sdm"
 build FrameworkTarget "(g) next to a framework target that removes global System.Drawing.Common references"

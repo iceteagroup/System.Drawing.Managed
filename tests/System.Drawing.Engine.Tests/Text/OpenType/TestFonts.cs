@@ -4,13 +4,16 @@ using System.Drawing.Engine.Text.OpenType;
 
 namespace System.Drawing.Engine.Tests.Text.OpenType;
 
-/// <summary>Locates the fonts installed on the test machine.</summary>
+/// <summary>
+/// Locates the fonts installed on the test machine: those of the font folders of the operating system (the Linux font
+/// directories, the Windows fonts folder).
+/// </summary>
 internal static class TestFonts
 {
 	private static readonly Lazy<string[]> All = new(() =>
 	{
 		var result = new List<string>();
-		foreach (string root in new[] { "/usr/share/fonts", "/usr/local/share/fonts" })
+		foreach (string root in Roots())
 		{
 			if (!Directory.Exists(root))
 			{
@@ -44,4 +47,8 @@ internal static class TestFonts
 		string? path = Find(fileName);
 		return path is null ? null : FontFile.Load(path).GetFace(face);
 	}
+
+	/// <summary>Returns the folders that hold the installed fonts of the operating system.</summary>
+	private static string[] Roots()
+		=> OperatingSystem.IsWindows() ? [Environment.GetFolderPath(Environment.SpecialFolder.Fonts)] : ["/usr/share/fonts", "/usr/local/share/fonts"];
 }

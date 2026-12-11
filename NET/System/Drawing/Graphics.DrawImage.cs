@@ -579,7 +579,7 @@ public partial class Graphics
 	private void DrawImageCore(Image image, PointF upperLeft, PointF upperRight, PointF lowerLeft, RectangleF srcRect, ImageAttributes? imageAttr)
 	{
 		this.ThrowIfDisposed();
-		if (this.recorder is { } recorder)
+		if (this.recorder is { } recorder && !(imageAttr == null && (image is Pdf.PdfImage || (recorder.PlaysVectorImages && image is Metafile or Svg.SvgImage))))
 		{
 			// Every image is recorded as an image object: bitmaps (and SVG images, by their raster) as PNG, metafiles as
 			// they are.
@@ -592,6 +592,11 @@ public partial class Graphics
 		}
 
 		if (image is Svg.SvgImage svg && this.DrawSvgImage(svg, upperLeft, upperRight, lowerLeft, srcRect, imageAttr))
+		{
+			return;
+		}
+
+		if (image is Pdf.PdfImage pdf && this.DrawPdfImage(pdf, upperLeft, upperRight, lowerLeft, srcRect, imageAttr))
 		{
 			return;
 		}

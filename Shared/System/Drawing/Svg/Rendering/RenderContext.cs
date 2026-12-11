@@ -17,6 +17,10 @@ internal sealed class RenderContext
 	private readonly Stack<SvgPath> scratchPaths = new();
 	private readonly bool defaultShapeBuilder;
 	private bool useLimitWarned;
+	private bool instanceLimitWarned;
+	private bool elementLimitWarned;
+	private bool layerLimitWarned;
+	private long layerPixels;
 
 	public RenderContext(SvgDocumentModel document, SvgRenderOptions options, SvgRenderServices services)
 	{
@@ -133,12 +137,14 @@ internal sealed class RenderContext
 	{
 		if (this.Depth >= this.MaxDepth)
 		{
+			this.NoteStackRejection();
 			this.Warn(SvgWarningKind.LimitExceeded, "References are nested too deeply; the content was skipped.", element);
 			return false;
 		}
 
 		if (!this.activeReferences.Add(element))
 		{
+			this.NoteStackRejection();
 			this.Warn(SvgWarningKind.Cycle, "A reference cycle was detected and broken.", element);
 			return false;
 		}
@@ -146,6 +152,22 @@ internal sealed class RenderContext
 		this.Depth++;
 		return true;
 	}
+
+	/// <summary>
+	/// Gets the number of references rejected so far because of the active reference stack (a cycle, or nesting that is too
+	/// deep). Such a rejection depends on which references are being instantiated, not only on the content that is rendered:
+	/// a result produced while it changed is only valid for the stack it was rendered in, so it must not be reused.
+	/// </summary>
+	public int StackRejections { get; private set; }
+
+	/// <summary>Records a rejection that depends on the active reference stack (see <see cref="StackRejections"/>).</summary>
+	public void NoteStackRejection() => this.StackRejections++;
+
+	/// <summary>
+	/// Gets the number of times a work limit (<see cref="SvgLimits"/>) refused content so far. Everything rendered after the
+	/// first is degraded, so a result produced while it changed must not be reused.
+	/// </summary>
+	public int LimitRejections { get; private set; }
 
 	/// <summary>Ends an <see cref="Enter"/>.</summary>
 	public void Exit(SvgElement element)
@@ -168,6 +190,8 @@ internal sealed class RenderContext
 			return true;
 		}
 
+		this.LimitRejections++;
+
 		if (!this.useLimitWarned)
 		{
 			this.useLimitWarned = true;
@@ -177,8 +201,95 @@ internal sealed class RenderContext
 		return false;
 	}
 
+	/// <summary>Throws <see cref="OperationCanceledException"/> when <see cref="SvgRenderOptions.CancellationToken"/> is cancelled.</summary>
+	public void ThrowIfCancelled() => this.Options.CancellationToken.ThrowIfCancellationRequested();
+
 	/// <summary>Gets the number of elements instantiated by &lt;use&gt; so far.</summary>
 	public int UseInstances { get; private set; }
+
+	/// <summary>Gets the number of marker, pattern tile, clip path, mask and nested image instances so far.</summary>
+	public int ReferenceInstances { get; private set; }
+
+	/// <summary>Gets the number of element visits so far.</summary>
+	public int RenderedElements { get; private set; }
+
+	/// <summary>
+	/// Counts one marker, pattern tile, clip path, mask or nested image instance, whatever the nesting (the global
+	/// budget that bounds chained references). Returns false once <see cref="SvgLimits.MaxReferenceInstances"/> is exceeded.
+	/// </summary>
+	public bool CountReferenceInstance(SvgElement element)
+	{
+		this.ThrowIfCancelled();
+		if (this.ReferenceInstances < int.MaxValue)
+		{
+			this.ReferenceInstances++;
+		}
+
+		if (this.ReferenceInstances <= this.Limits.MaxReferenceInstances)
+		{
+			return true;
+		}
+
+		this.LimitRejections++;
+
+		if (!this.instanceLimitWarned)
+		{
+			this.instanceLimitWarned = true;
+			this.Warn(SvgWarningKind.LimitExceeded, "The maximum number of reference instances (markers, patterns, masks, clip paths, images) was reached; further instances were skipped.", element);
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Counts the pixels of one offscreen layer about to be created. Returns false once <see cref="SvgLimits.MaxLayerPixels"/>
+	/// is exceeded.
+	/// </summary>
+	public bool CountLayerPixels(long pixels, SvgElement? element)
+	{
+		this.layerPixels += pixels;
+		if (this.layerPixels <= this.Limits.MaxLayerPixels)
+		{
+			return true;
+		}
+
+		this.LimitRejections++;
+
+		if (!this.layerLimitWarned)
+		{
+			this.layerLimitWarned = true;
+			this.Warn(SvgWarningKind.LimitExceeded, "The maximum total size of offscreen layers (MaxLayerPixels) was reached; further layers were skipped.", element);
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Counts one element visit. Returns false once <see cref="SvgLimits.MaxRenderedElements"/> is exceeded.
+	/// </summary>
+	public bool CountElement(SvgElement element)
+	{
+		this.ThrowIfCancelled();
+		if (this.RenderedElements < int.MaxValue)
+		{
+			this.RenderedElements++;
+		}
+
+		if (this.RenderedElements <= this.Limits.MaxRenderedElements)
+		{
+			return true;
+		}
+
+		this.LimitRejections++;
+
+		if (!this.elementLimitWarned)
+		{
+			this.elementLimitWarned = true;
+			this.Warn(SvgWarningKind.LimitExceeded, "The maximum number of rendered elements was reached; further elements were skipped.", element);
+		}
+
+		return false;
+	}
 
 	/// <summary>The length context of an element in the current viewport.</summary>
 	public SvgLengthContext Lengths(in RenderState state, ComputedStyle style)

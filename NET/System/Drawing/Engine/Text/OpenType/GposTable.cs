@@ -13,8 +13,15 @@ internal sealed class GposTable : LayoutTable
 	private int[]? kernLookups;
 
 	/// <summary>Initializes a new instance of the <see cref="GposTable"/> class.</summary>
-	/// <remarks>Parses the table.</remarks>
+	/// <remarks>Parses a copy of the table.</remarks>
 	public GposTable(ReadOnlySpan<byte> table)
+		: this(FontBytes.Copy(table))
+	{
+	}
+
+	/// <summary>Initializes a new instance of the <see cref="GposTable"/> class.</summary>
+	/// <remarks>Parses the table, whose bytes are kept (not copied).</remarks>
+	public GposTable(FontBytes table)
 		: base(table, 9)
 	{
 	}

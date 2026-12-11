@@ -66,7 +66,7 @@ internal sealed class PooledOutputStream : Stream
 			int used = (int)(this.length % ChunkSize);
 			if (used == 0 && this.length == (long)this.chunks.Count * ChunkSize)
 			{
-				this.chunks.Add(LargeArrayPool<byte>.Rent(ChunkSize));
+				this.chunks.Add(ArrayBuffers<byte>.Rent(ChunkSize));
 			}
 
 			int n = Math.Min(data.Length, ChunkSize - used);
@@ -109,7 +109,7 @@ internal sealed class PooledOutputStream : Stream
 		{
 			foreach (byte[] chunk in this.chunks)
 			{
-				LargeArrayPool<byte>.Return(chunk);
+				ArrayBuffers<byte>.Return(chunk);
 			}
 
 			this.chunks.Clear();

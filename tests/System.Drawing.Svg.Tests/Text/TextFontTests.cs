@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Concurrency;
 using System.Drawing.Svg.Styling;
 using System.Drawing.Svg.Text;
 using Xunit;
@@ -29,9 +30,11 @@ public class TextFontTests
 	[Fact]
 	public void CoverageRecognisesMissingGlyphs()
 	{
-		using var fonts = new SvgTextFonts("DejaVu Sans");
-		SvgFontFace face = fonts.GetFace(Style("DejaVu Sans"))!;
-		Assert.Equal("DejaVu Sans", face.Family.Name);
+		// A family installed on this system: DejaVu Sans on Linux, Segoe UI on Windows (both cover Latin and Cyrillic).
+		string family = TestFamilies.WideSans;
+		using var fonts = new SvgTextFonts(family);
+		SvgFontFace face = fonts.GetFace(Style(family))!;
+		Assert.Equal(family, face.Family.Name);
 
 		Assert.True(fonts.Covers(face, 'A'));
 		Assert.True(fonts.Covers(face, 0x0416)); // Cyrillic Zhe

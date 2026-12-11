@@ -23,11 +23,29 @@ public sealed class SvgLimits
 	/// <summary>Gets or sets the maximum number of element instances created by <c>&lt;use&gt;</c>. Default 100,000.</summary>
 	public int MaxUseInstances { get; set; } = 100_000;
 
+	/// <summary>
+	/// Gets or sets the maximum number of reference instances of one render: every marker placed, pattern tile rendered,
+	/// clip path or mask built and nested SVG image drawn counts one, however deeply they are nested. Default 100,000.
+	/// </summary>
+	public int MaxReferenceInstances { get; set; } = 100_000;
+
+	/// <summary>
+	/// Gets or sets the maximum number of elements rendered (or measured) by one render, counting every visit of an
+	/// element: those of marker, pattern, mask, clip path and <c>&lt;use&gt;</c> instances included. Default 2,000,000.
+	/// </summary>
+	public int MaxRenderedElements { get; set; } = 2_000_000;
+
 	/// <summary>Gets or sets the maximum number of external resources fetched per document. Default 256.</summary>
 	public int MaxExternalResources { get; set; } = 256;
 
 	/// <summary>Gets or sets the maximum pixels of the output and of any offscreen layer. Default 64 megapixels.</summary>
 	public long MaxPixels { get; set; } = 64L * 1024 * 1024;
+
+	/// <summary>
+	/// Gets or sets the maximum total pixels of all the offscreen layers (opacity groups, masks, patterns, filters, clip
+	/// layers) that one render creates, bounding the work of many large layers. Default 4 gigapixels.
+	/// </summary>
+	public long MaxLayerPixels { get; set; } = 4L * 1024 * 1024 * 1024;
 
 	/// <summary>Gets or sets the maximum filter blur standard deviation in device pixels. Default 512.</summary>
 	public float MaxBlurDeviation { get; set; } = 512f;

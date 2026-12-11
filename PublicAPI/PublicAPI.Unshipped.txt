@@ -1,0 +1,11 @@
+#nullable enable
+System.Drawing.TextureBrush.InterpolationMode.get -> System.Drawing.Drawing2D.InterpolationMode
+System.Drawing.TextureBrush.InterpolationMode.set -> void
+System.Drawing.Svg.SvgLimits.MaxLayerPixels.get -> long
+System.Drawing.Svg.SvgLimits.MaxLayerPixels.set -> void
+System.Drawing.Svg.SvgLimits.MaxReferenceInstances.get -> int
+System.Drawing.Svg.SvgLimits.MaxReferenceInstances.set -> void
+System.Drawing.Svg.SvgLimits.MaxRenderedElements.get -> int
+System.Drawing.Svg.SvgLimits.MaxRenderedElements.set -> void
+System.Drawing.Svg.SvgRenderOptions.CancellationToken.get -> System.Threading.CancellationToken
+System.Drawing.Svg.SvgRenderOptions.CancellationToken.set -> void

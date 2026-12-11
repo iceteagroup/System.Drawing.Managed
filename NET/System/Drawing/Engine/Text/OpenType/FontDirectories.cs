@@ -311,7 +311,7 @@ internal static class FontDirectories
 			return path;
 		}
 
-		string simulated = Path.Combine(root, path.TrimStart('/'));
+		string simulated = Path.Combine(root, path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
 		return Directory.Exists(simulated) ? simulated : path;
 	}
 

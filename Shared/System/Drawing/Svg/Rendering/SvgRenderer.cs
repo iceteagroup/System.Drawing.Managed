@@ -102,7 +102,7 @@ internal static class SvgRenderer
 				}
 			}
 		}
-		catch (Exception ex) when (ex is not OutOfMemoryException)
+		catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
 		{
 			context.Warn(SvgWarningKind.Unsupported, "Rendering stopped: " + ex.GetType().Name + ": " + ex.Message);
 		}
@@ -183,7 +183,7 @@ internal static class SvgRenderer
 				}
 			}
 		}
-		catch (Exception ex) when (ex is not OutOfMemoryException)
+		catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
 		{
 			context.Warn(SvgWarningKind.Unsupported, "Rendering stopped: " + ex.GetType().Name + ": " + ex.Message);
 		}

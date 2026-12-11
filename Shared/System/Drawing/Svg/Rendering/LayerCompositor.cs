@@ -223,7 +223,7 @@ internal sealed partial class LayerCompositor
 			return false;
 		}
 
-		return true;
+		return this.context.CountLayerPixels(pixels, element);
 	}
 
 	/// <summary>Draws a premultiplied buffer onto a surface at a pixel position (source-over, honouring the surface clip).</summary>

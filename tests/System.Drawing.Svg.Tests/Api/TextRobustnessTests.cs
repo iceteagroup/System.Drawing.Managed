@@ -1,6 +1,7 @@
 // Copyright (c) Ice Tea Group LLC.
 
 using System.Diagnostics;
+using System.Drawing.Concurrency;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using Xunit;
@@ -32,10 +33,21 @@ public class TextRobustnessTests
 
 		// An empty line: one line high, no advance; the default format adds only its padding (1/6 em on each side). Like
 		// the other invisible characters (a zero width space here), GDI+ measures it as a line of the line spacing, taller
-		// than the ascent + descent of a simple line ("a"): Wisej QA #3106, GDI+'s heights of joiners, BOM and ZWSP.
+		// than the ascent + descent of a simple line ("a"): Wisej QA #3106, GDI+'s heights of joiners, BOM and ZWSP. A
+		// family without external leading (Microsoft Sans Serif, the default sans-serif family on Windows) has the same
+		// line spacing as ascent + descent, so both lines are as high.
 		Assert.Equal(0, typographic.Width);
 		Assert.Equal(g.MeasureString("\u200B", font).Height, size.Height);
-		Assert.True(size.Height > letter.Height);
+		FontFamily sans = font.FontFamily;
+		if (sans.GetLineSpacing(FontStyle.Regular) > sans.GetCellAscent(FontStyle.Regular) + sans.GetCellDescent(FontStyle.Regular))
+		{
+			Assert.True(size.Height > letter.Height);
+		}
+		else
+		{
+			Assert.Equal(letter.Height, size.Height, 3);
+		}
+
 		Assert.Equal(font.SizeInPoints * g.DpiX / 72 / 3, size.Width, 3);
 		g.DrawString(text, font, Brushes.Black, 2, 2);
 
@@ -53,7 +65,8 @@ public class TextRobustnessTests
 	public void LoneRephaDoesNotThrow(string text)
 	{
 		// What GDI+ draws (a dotted circle or not) is unknown: only robustness is checked.
-		foreach (string family in new[] { "FreeSerif", "DejaVu Sans" })
+		// A font with the Indic scripts (FreeSerif, Nirmala UI) and one without (DejaVu Sans, Segoe UI).
+		foreach (string family in new[] { TestFamilies.Indic, TestFamilies.WideSans })
 		{
 			RunAll(text, family, FontStyle.Regular);
 		}

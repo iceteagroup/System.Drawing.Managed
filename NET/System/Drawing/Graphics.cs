@@ -692,7 +692,7 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	{
 		get
 		{
-			if (this.recorder is not null)
+			if (this.recorder is Imaging.Metafiles.Recording.MetafileRecorder)
 			{
 				return this.GetRecordingVisibleClipBounds();
 			}
@@ -913,6 +913,7 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	/// created for recording: GDI+ cannot draw on it. The same holds for an <see cref="Svg.SvgImage"/>, which is
 	/// vector-backed like a metafile.
 	/// </exception>
+	/// <exception cref="InvalidOperationException">The pixels of the image are locked by <c>LockBits</c>.</exception>
 	/// <remarks>
 	/// On a <see cref="Metafile"/> created for recording, the new graphics records into it (see <see cref="Metafile"/>).
 	/// </remarks>
@@ -943,6 +944,8 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 			throw GdiPlusStatus.OutOfMemory();
 		}
 
+		// GDI+ (WrongState): no graphics for pixels that LockBits holds.
+		Image.ThrowIfLocked(image.RasterForMetadata);
 		return new Graphics(image);
 	}
 
@@ -1226,8 +1229,8 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	public void SetClip(RectangleF rect, CombineMode combineMode)
 	{
 		this.recorder?.SetClipRect(rect, combineMode);
-		using Region region = new(rect);
-		this.CombineWorldClip(region, combineMode);
+		this.clip.CombineTransformed(rect, this.GetWorldToDevice(), combineMode);
+		this.InvalidateEffectiveClip();
 	}
 
 	/// <summary>
@@ -1307,9 +1310,8 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	private void CombineWorldClip(Region region, CombineMode combineMode)
 	{
 		// the region is in world coordinates: GDI+ transforms it to device coordinates when it is set.
-		using Region deviceRegion = region.Clone();
-		deviceRegion.Transform(this.GetWorldToDevice());
-		this.CombineClip(deviceRegion, combineMode);
+		this.clip.CombineTransformed(region, this.GetWorldToDevice(), combineMode);
+		this.InvalidateEffectiveClip();
 	}
 
 	/// <summary>
@@ -1449,33 +1451,8 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	/// </summary>
 	private void CombineClip(Region deviceRegion, CombineMode combineMode)
 	{
-		// Create a local clip to manipulate first before assigning.
-		Region clip = this.clip.Clone();
-		switch (combineMode)
-		{
-			case CombineMode.Intersect:
-				clip.Intersect(deviceRegion);
-				break;
-			case CombineMode.Union:
-				clip.Union(deviceRegion);
-				break;
-			case CombineMode.Exclude:
-				clip.Exclude(deviceRegion);
-				break;
-			case CombineMode.Xor:
-				clip.Xor(deviceRegion);
-				break;
-			case CombineMode.Complement:
-				clip.Complement(deviceRegion);
-				break;
-			case CombineMode.Replace:
-			default:
-				clip.Dispose();
-				clip = deviceRegion.Clone();
-				break;
-		}
-
-		this.ReplaceClip(clip);
+		this.clip.CombineTransformed(deviceRegion, Matrix3x2.Identity, combineMode);
+		this.InvalidateEffectiveClip();
 	}
 
 	/// <summary>
@@ -1527,7 +1504,17 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	/// </summary>
 	private void RestoreState(MarshalByRefObject token)
 	{
-		if (!this.stateStack.Any(e => ReferenceEquals(e.Token, token)))
+		bool saved = false;
+		foreach ((MarshalByRefObject Token, GraphicsContainer Snapshot) entry in this.stateStack)
+		{
+			if (ReferenceEquals(entry.Token, token))
+			{
+				saved = true;
+				break;
+			}
+		}
+
+		if (!saved)
 		{
 			return;
 		}
@@ -1590,6 +1577,12 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 
 				this.stateStack.Clear();
 				this.isDisposed = true;
+				if (disposing)
+				{
+					// The scratch buffers serve the next graphics created on this thread.
+					this.ReturnScratch();
+				}
+
 				this.image.DetachGraphics();
 				if (disposing)
 				{

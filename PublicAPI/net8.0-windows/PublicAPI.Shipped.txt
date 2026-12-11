@@ -1,0 +1,154 @@
+#nullable enable
+System.Drawing.Bitmap.Bitmap(int width, int height, int stride, System.Drawing.Imaging.PixelFormat format, nint scan0) -> void
+System.Drawing.Bitmap.GetHbitmap() -> nint
+System.Drawing.Bitmap.GetHbitmap(System.Drawing.Color background) -> nint
+System.Drawing.Bitmap.GetHicon() -> nint
+System.Drawing.Brush.SetNativeBrush(nint brush) -> void
+System.Drawing.BufferedGraphics.Render(nint targetDC) -> void
+System.Drawing.BufferedGraphicsContext.Allocate(nint targetDC, System.Drawing.Rectangle targetRectangle) -> System.Drawing.BufferedGraphics!
+System.Drawing.Font.ToHfont() -> nint
+System.Drawing.Font.ToLogFont(out System.Drawing.Interop.LOGFONT logFont) -> void
+System.Drawing.Font.ToLogFont(out System.Drawing.Interop.LOGFONT logFont, System.Drawing.Graphics! graphics) -> void
+System.Drawing.Graphics.DrawCachedBitmap(System.Drawing.Imaging.CachedBitmap! cachedBitmap, int x, int y) -> void
+System.Drawing.Graphics.DrawImage(System.Drawing.Image! image, System.Drawing.Rectangle destRect, float srcX, float srcY, float srcWidth, float srcHeight, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Imaging.ImageAttributes? imageAttrs, System.Drawing.Graphics.DrawImageAbort? callback, nint callbackData) -> void
+System.Drawing.Graphics.DrawImage(System.Drawing.Image! image, System.Drawing.Rectangle destRect, int srcX, int srcY, int srcWidth, int srcHeight, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Imaging.ImageAttributes? imageAttrs, System.Drawing.Graphics.DrawImageAbort? callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Point destPoint, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Point destPoint, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Point destPoint, System.Drawing.Rectangle srcRect, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Point destPoint, System.Drawing.Rectangle srcRect, System.Drawing.GraphicsUnit unit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.PointF destPoint, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.PointF destPoint, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.PointF destPoint, System.Drawing.RectangleF srcRect, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.PointF destPoint, System.Drawing.RectangleF srcRect, System.Drawing.GraphicsUnit unit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.PointF[]! destPoints, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.PointF[]! destPoints, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.PointF[]! destPoints, System.Drawing.RectangleF srcRect, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.PointF[]! destPoints, System.Drawing.RectangleF srcRect, System.Drawing.GraphicsUnit unit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Point[]! destPoints, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Point[]! destPoints, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Point[]! destPoints, System.Drawing.Rectangle srcRect, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Point[]! destPoints, System.Drawing.Rectangle srcRect, System.Drawing.GraphicsUnit unit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Rectangle destRect, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Rectangle destRect, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Rectangle destRect, System.Drawing.Rectangle srcRect, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.Rectangle destRect, System.Drawing.Rectangle srcRect, System.Drawing.GraphicsUnit unit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.RectangleF destRect, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.RectangleF destRect, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.RectangleF destRect, System.Drawing.RectangleF srcRect, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData) -> void
+System.Drawing.Graphics.EnumerateMetafile(System.Drawing.Imaging.Metafile! metafile, System.Drawing.RectangleF destRect, System.Drawing.RectangleF srcRect, System.Drawing.GraphicsUnit unit, System.Drawing.Graphics.EnumerateMetafileProc! callback, nint callbackData, System.Drawing.Imaging.ImageAttributes? imageAttr) -> void
+System.Drawing.Graphics.GetHdc() -> nint
+System.Drawing.Graphics.ReleaseHdc(nint hdc) -> void
+System.Drawing.Graphics.ReleaseHdcInternal(nint hdc) -> void
+System.Drawing.IDeviceContext.GetHdc() -> nint
+System.Drawing.Icon.Handle.get -> nint
+System.Drawing.Image.GetThumbnailImage(int thumbWidth, int thumbHeight, System.Drawing.Image.GetThumbnailImageAbort? callback, nint callbackData) -> System.Drawing.Image!
+System.Drawing.Imaging.BitmapData.Scan0.get -> nint
+System.Drawing.Imaging.CachedBitmap
+System.Drawing.Imaging.CachedBitmap.CachedBitmap(System.Drawing.Bitmap! bitmap, System.Drawing.Graphics! graphics) -> void
+System.Drawing.Imaging.CachedBitmap.Dispose() -> void
+System.Drawing.Imaging.EncoderParameter.EncoderParameter(System.Drawing.Imaging.Encoder! encoder, int numberValues, System.Drawing.Imaging.EncoderParameterValueType type, nint value) -> void
+System.Drawing.Imaging.Metafile.GetHenhmetafile() -> nint
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc) -> void
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc, System.Drawing.Imaging.EmfType type) -> void
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc, System.Drawing.Imaging.EmfType type, string? description) -> void
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc, System.Drawing.Rectangle frameRect) -> void
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc, System.Drawing.Rectangle frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit) -> void
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc, System.Drawing.Rectangle frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type) -> void
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc, System.Drawing.Rectangle frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type, string? description) -> void
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc, System.Drawing.RectangleF frameRect) -> void
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc, System.Drawing.RectangleF frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit) -> void
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc, System.Drawing.RectangleF frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type) -> void
+System.Drawing.Imaging.Metafile.Metafile(System.IO.Stream! stream, nint referenceHdc, System.Drawing.RectangleF frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type, string? description) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint henhmetafile, bool deleteEmf) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint hmetafile, System.Drawing.Imaging.WmfPlaceableFileHeader! wmfHeader) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint hmetafile, System.Drawing.Imaging.WmfPlaceableFileHeader! wmfHeader, bool deleteWmf) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint referenceHdc, System.Drawing.Imaging.EmfType emfType) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint referenceHdc, System.Drawing.Imaging.EmfType emfType, string? description) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint referenceHdc, System.Drawing.Rectangle frameRect) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint referenceHdc, System.Drawing.Rectangle frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint referenceHdc, System.Drawing.Rectangle frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint referenceHdc, System.Drawing.Rectangle frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type, string? desc) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint referenceHdc, System.Drawing.RectangleF frameRect) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint referenceHdc, System.Drawing.RectangleF frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint referenceHdc, System.Drawing.RectangleF frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type) -> void
+System.Drawing.Imaging.Metafile.Metafile(nint referenceHdc, System.Drawing.RectangleF frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type, string? description) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.Imaging.EmfType type) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.Imaging.EmfType type, string? description) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.Rectangle frameRect) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.Rectangle frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.Rectangle frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.Rectangle frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type, string? description) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.Rectangle frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, string? description) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.RectangleF frameRect) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.RectangleF frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.RectangleF frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.RectangleF frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, System.Drawing.Imaging.EmfType type, string? description) -> void
+System.Drawing.Imaging.Metafile.Metafile(string! fileName, nint referenceHdc, System.Drawing.RectangleF frameRect, System.Drawing.Imaging.MetafileFrameUnit frameUnit, string? desc) -> void
+System.Drawing.Interop.LOGFONT
+System.Drawing.Interop.LOGFONT.LOGFONT() -> void
+System.Drawing.Interop.LOGFONT.lfCharSet -> byte
+System.Drawing.Interop.LOGFONT.lfClipPrecision -> byte
+System.Drawing.Interop.LOGFONT.lfEscapement -> int
+System.Drawing.Interop.LOGFONT.lfFaceName.get -> System.Span<char>
+System.Drawing.Interop.LOGFONT.lfHeight -> int
+System.Drawing.Interop.LOGFONT.lfItalic -> byte
+System.Drawing.Interop.LOGFONT.lfOrientation -> int
+System.Drawing.Interop.LOGFONT.lfOutPrecision -> byte
+System.Drawing.Interop.LOGFONT.lfPitchAndFamily -> byte
+System.Drawing.Interop.LOGFONT.lfQuality -> byte
+System.Drawing.Interop.LOGFONT.lfStrikeOut -> byte
+System.Drawing.Interop.LOGFONT.lfUnderline -> byte
+System.Drawing.Interop.LOGFONT.lfWeight -> int
+System.Drawing.Interop.LOGFONT.lfWidth -> int
+System.Drawing.Printing.PageSettings.CopyToHdevmode(nint hdevmode) -> void
+System.Drawing.Printing.PageSettings.SetHdevmode(nint hdevmode) -> void
+System.Drawing.Printing.PrinterSettings.GetHdevmode() -> nint
+System.Drawing.Printing.PrinterSettings.GetHdevmode(System.Drawing.Printing.PageSettings! pageSettings) -> nint
+System.Drawing.Printing.PrinterSettings.GetHdevnames() -> nint
+System.Drawing.Printing.PrinterSettings.SetHdevmode(nint hdevmode) -> void
+System.Drawing.Printing.PrinterSettings.SetHdevnames(nint hdevnames) -> void
+System.Drawing.Region.GetHrgn(System.Drawing.Graphics! g) -> nint
+System.Drawing.Region.ReleaseHrgn(nint regionHandle) -> void
+System.Drawing.Text.PrivateFontCollection.AddMemoryFont(nint memory, int length) -> void
+System.Drawing.ToolboxBitmapAttribute.GetImage(System.Type! type) -> System.Drawing.Image?
+System.Drawing.ToolboxBitmapAttribute.GetImage(System.Type! type, bool large) -> System.Drawing.Image?
+System.Drawing.ToolboxBitmapAttribute.GetImage(System.Type! type, string? imgName, bool large) -> System.Drawing.Image?
+System.Drawing.ToolboxBitmapAttribute.GetImage(object? component) -> System.Drawing.Image?
+System.Drawing.ToolboxBitmapAttribute.GetImage(object? component, bool large) -> System.Drawing.Image?
+override System.Drawing.ToolboxBitmapAttribute.Equals(object? value) -> bool
+override System.Drawing.ToolboxBitmapAttribute.GetHashCode() -> int
+static System.Drawing.Bitmap.FromHicon(nint hicon) -> System.Drawing.Bitmap!
+static System.Drawing.Bitmap.FromResource(nint hinstance, string! bitmapName) -> System.Drawing.Bitmap!
+static System.Drawing.Font.FromHdc(nint hdc) -> System.Drawing.Font!
+static System.Drawing.Font.FromHfont(nint hfont) -> System.Drawing.Font!
+static System.Drawing.Font.FromLogFont(in System.Drawing.Interop.LOGFONT logFont) -> System.Drawing.Font!
+static System.Drawing.Font.FromLogFont(in System.Drawing.Interop.LOGFONT logFont, nint hdc) -> System.Drawing.Font!
+static System.Drawing.Font.FromLogFont(object! lf, nint hdc) -> System.Drawing.Font!
+static System.Drawing.Font.implicit operator System.Drawing.Font!(System.Drawing.Font! font) -> System.Drawing.Font!
+static System.Drawing.Font.implicit operator System.Drawing.Font?(System.Drawing.Font! font) -> System.Drawing.Font?
+static System.Drawing.Graphics.FromHdc(nint hdc) -> System.Drawing.Graphics!
+static System.Drawing.Graphics.FromHdc(nint hdc, nint hdevice) -> System.Drawing.Graphics!
+static System.Drawing.Graphics.FromHdcInternal(nint hdc) -> System.Drawing.Graphics!
+static System.Drawing.Graphics.FromHwnd(nint hwnd) -> System.Drawing.Graphics!
+static System.Drawing.Graphics.FromHwndInternal(nint hwnd) -> System.Drawing.Graphics!
+static System.Drawing.Graphics.GetHalftonePalette() -> nint
+static System.Drawing.Icon.FromHandle(nint handle) -> System.Drawing.Icon!
+static System.Drawing.Icon.implicit operator System.Drawing.Icon!(System.Drawing.Icon! icon) -> System.Drawing.Icon!
+static System.Drawing.Image.FromHbitmap(nint hbitmap) -> System.Drawing.Bitmap!
+static System.Drawing.Image.FromHbitmap(nint hbitmap, nint hpalette) -> System.Drawing.Bitmap!
+static System.Drawing.Image.implicit operator System.Drawing.Image!(System.Drawing.Image! image) -> System.Drawing.Image!
+static System.Drawing.Imaging.Metafile.GetMetafileHeader(nint henhmetafile) -> System.Drawing.Imaging.MetafileHeader!
+static System.Drawing.Imaging.Metafile.GetMetafileHeader(nint hmetafile, System.Drawing.Imaging.WmfPlaceableFileHeader! wmfHeader) -> System.Drawing.Imaging.MetafileHeader!
+static System.Drawing.Region.FromHrgn(nint hrgn) -> System.Drawing.Region!
+static System.Drawing.ToolboxBitmapAttribute.GetImageFromResource(System.Type! t, string? imageName, bool large) -> System.Drawing.Image?
+static readonly System.Drawing.ToolboxBitmapAttribute.Default -> System.Drawing.ToolboxBitmapAttribute!
+virtual System.Drawing.Graphics.DrawImageAbort.Invoke(nint callbackdata) -> bool
+virtual System.Drawing.Graphics.EnumerateMetafileProc.Invoke(System.Drawing.Imaging.EmfPlusRecordType recordType, int flags, int dataSize, nint data, System.Drawing.Imaging.PlayRecordCallback? callbackData) -> bool
+virtual System.Drawing.Imaging.PlayRecordCallback.Invoke(System.Drawing.Imaging.EmfPlusRecordType recordType, int flags, int dataSize, nint recordData) -> void
+virtual System.Drawing.Printing.PrintingBackend.CopyToHdevmode(System.Drawing.Printing.PageSettings! pageSettings, nint hdevmode) -> void
+virtual System.Drawing.Printing.PrintingBackend.GetHdevmode(System.Drawing.Printing.PrinterSettings! printerSettings, System.Drawing.Printing.PageSettings? pageSettings) -> nint
+virtual System.Drawing.Printing.PrintingBackend.GetHdevnames(System.Drawing.Printing.PrinterSettings! printerSettings) -> nint
+virtual System.Drawing.Printing.PrintingBackend.SetHdevmode(System.Drawing.Printing.PageSettings! pageSettings, nint hdevmode) -> void
+virtual System.Drawing.Printing.PrintingBackend.SetHdevmode(System.Drawing.Printing.PrinterSettings! printerSettings, nint hdevmode) -> void
+virtual System.Drawing.Printing.PrintingBackend.SetHdevnames(System.Drawing.Printing.PrinterSettings! printerSettings, nint hdevnames) -> void

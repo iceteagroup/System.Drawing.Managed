@@ -573,16 +573,39 @@ public class TextLayoutTests
 	{
 		var f = new TextFixture();
 		f.Paths["p"] = TextFixture.Line(0, 300, 150, 300);
+
+		// The advance of the "I" of the font (DejaVu Sans 29.5, Arial 27.8 at 100 px): the glyphs are the pen positions
+		// apart, and one is rendered when its midpoint is on the path (0 to its length).
+		List<RectangleF> pair = Geo.Contours(f.Layout("II", null, ("x", "0")));
+		float advance = pair[1].Left - pair[0].Left;
+		Assert.True(advance > 10F);
+		int Rendered(float startOffset, int letters)
+		{
+			int count = 0;
+			for (int i = 0; i < letters; i++)
+			{
+				float mid = startOffset + (i * advance) + (advance / 2F);
+				if (mid >= 0F && mid <= 150F)
+				{
+					count++;
+				}
+			}
+
+			return count;
+		}
+
 		SvgElement text = f.Text();
 		TextFixture.Append(f.Element("textPath", text, null, ("href", "#p")), "IIIIIIIIII");
 		List<RectangleF> glyphs = Geo.Contours(f.Layout(text));
+		Assert.Equal(Rendered(0F, 10), glyphs.Count);
 		Assert.InRange(glyphs.Count, 1, 9);
 		Assert.All(glyphs, g => Assert.True(g.Left < 150));
 
 		// Negative start offset: the first glyphs are before the start and are dropped too.
 		SvgElement before = f.Text();
-		TextFixture.Append(f.Element("textPath", before, null, ("href", "#p"), ("startOffset", "-100")), "IIII");
-		Assert.InRange(Geo.Contours(f.Layout(before)).Count, 1, 3);
+		TextFixture.Append(f.Element("textPath", before, null, ("href", "#p"), ("startOffset", "-100")), "IIIII");
+		Assert.Equal(Rendered(-100F, 5), Geo.Contours(f.Layout(before)).Count);
+		Assert.InRange(Rendered(-100F, 5), 1, 3);
 	}
 
 	[Fact]

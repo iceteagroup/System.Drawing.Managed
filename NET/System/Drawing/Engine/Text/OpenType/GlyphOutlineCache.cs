@@ -62,7 +62,7 @@ internal sealed class GlyphOutlineCache
 	public static GlyphOutlineCache Shared { get; } = CreateShared();
 
 	/// <summary>
-	/// Gets or sets how long an entry of the shared cache may stay unused before the idle timer drops it
+	/// Gets or sets how long an entry of the shared cache may stay unused before the idle sweep drops it
 	/// (<see cref="IdleTrimmer"/>): an idle process gives the outlines back. Tests change it.
 	/// </summary>
 	internal static int IdleMilliseconds { get; set; } = DefaultIdleMilliseconds;
@@ -217,7 +217,7 @@ internal sealed class GlyphOutlineCache
 					shard.Lru.AddFirst(node);
 				}
 
-				// The coarse clock (updated by each idle sweep) keeps a hit to a volatile read; never move a stamp back.
+				// Never move a stamp back.
 				Entry used = node.Value;
 				used.Stamp = Math.Max(used.Stamp, IdleTrimmer.CoarseNow);
 				node.Value = used;
@@ -262,7 +262,7 @@ internal sealed class GlyphOutlineCache
 
 		if (this.idleTrimmed)
 		{
-			IdleTrimmer.Arm();
+			IdleTrimmer.Touch();
 		}
 
 		return outline;

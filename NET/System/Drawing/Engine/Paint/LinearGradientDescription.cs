@@ -314,7 +314,37 @@ internal sealed class LinearGradientDescription
 		this.opaque = null;
 	}
 
+	// The colour tables of plain two-colour gradients, shared by every brush with those colours: controls create a
+	// brush, fill once and dispose it on every paint, and each would build its 4 KB table again. A table is never
+	// written to after it is built. At most SharedLutCount tables (and as many mirrored ones) are kept.
+	private const int SharedLutCount = 64;
+	private static readonly SharedLut?[] SharedLuts = new SharedLut?[SharedLutCount];
+	private static readonly SharedLut?[] SharedFlipLuts = new SharedLut?[SharedLutCount];
+
+	private bool HasPlainRamp => this.interpolationColors == null && this.blend == null;
+
+	private int SharedLutIndex => (int)((((this.Color1 * 0x9E3779B1U) ^ (this.Color2 * 0x85EBCA6BU)) >> 8) + (this.gammaCorrection ? 1U : 0U)) & (SharedLutCount - 1);
+
 	private uint[] BuildLut()
+	{
+		if (this.HasPlainRamp)
+		{
+			int index = this.SharedLutIndex;
+			SharedLut? shared = Volatile.Read(ref SharedLuts[index]);
+			if (shared != null && shared.Matches(this.Color1, this.Color2, this.gammaCorrection))
+			{
+				return shared.Table;
+			}
+
+			uint[] built = this.BuildLutCore();
+			Volatile.Write(ref SharedLuts[index], new SharedLut(this.Color1, this.Color2, this.gammaCorrection, built));
+			return built;
+		}
+
+		return this.BuildLutCore();
+	}
+
+	private uint[] BuildLutCore()
 	{
 		uint[] table = new uint[LutSize];
 		this.CreateRamp().Fill(table, 0.5f / LutSize, 1f / LutSize);
@@ -322,6 +352,32 @@ internal sealed class LinearGradientDescription
 	}
 
 	private uint[] BuildFlipLut()
+	{
+		if (this.HasPlainRamp)
+		{
+			int index = this.SharedLutIndex;
+			SharedLut? shared = Volatile.Read(ref SharedFlipLuts[index]);
+			if (shared != null && shared.Matches(this.Color1, this.Color2, this.gammaCorrection))
+			{
+				return shared.Table;
+			}
+
+			uint[] built = this.BuildFlipLutCore();
+			Volatile.Write(ref SharedFlipLuts[index], new SharedLut(this.Color1, this.Color2, this.gammaCorrection, built));
+			return built;
+		}
+
+		return this.BuildFlipLutCore();
+	}
+
+	private sealed class SharedLut(uint color1, uint color2, bool gamma, uint[] table)
+	{
+		public uint[] Table { get; } = table;
+
+		public bool Matches(uint first, uint second, bool gammaCorrection) => color1 == first && color2 == second && gamma == gammaCorrection;
+	}
+
+	private uint[] BuildFlipLutCore()
 	{
 		uint[] table = new uint[LutSize * 2];
 		this.GetLut(false).CopyTo(table, 0);

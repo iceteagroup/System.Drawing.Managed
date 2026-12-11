@@ -294,14 +294,14 @@ internal static class SvgXmlLoader
 
 		private static byte[] Rent(int length)
 #if NET
-			=> System.Drawing.Engine.Memory.LargeArrayPool<byte>.Rent(length);
+			=> System.Drawing.Engine.Memory.ArrayBuffers<byte>.Rent(length);
 #else
 			=> System.Buffers.ArrayPool<byte>.Shared.Rent(length);
 #endif
 
 		private static void GiveBack(byte[] array)
 #if NET
-			=> System.Drawing.Engine.Memory.LargeArrayPool<byte>.Return(array);
+			=> System.Drawing.Engine.Memory.ArrayBuffers<byte>.Return(array);
 #else
 			=> System.Buffers.ArrayPool<byte>.Shared.Return(array);
 #endif

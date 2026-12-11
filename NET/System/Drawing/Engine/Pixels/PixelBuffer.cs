@@ -32,7 +32,7 @@ internal sealed unsafe class PixelBuffer
 	private readonly UnmanagedMemory? external;
 
 	// The bytes of an owned buffer (Stride × Height). The array may be longer: a pooled array of the next size class
-	// (LargeArrayPool.RentAtLeast); everything past this length is zero and never part of the image.
+	// (ArrayBuffers.RentAtLeast); everything past this length is zero and never part of the image.
 	private readonly int byteLength;
 	private byte[]? data;
 
@@ -164,14 +164,14 @@ internal sealed unsafe class PixelBuffer
 	/// afterwards. Buffers over caller memory, small buffers and locked buffers are left alone.
 	/// </summary>
 	/// <remarks>
-	/// The memory goes to the bounded <see cref="LargeArrayPool{T}"/> (process-wide byte budget, trimmed on Gen2
-	/// collections and under memory pressure); a buffer that reuses it is cleared first, as GDI+ guarantees for new
-	/// bitmaps. Calling this twice is harmless: the first call detaches the memory.
+	/// The memory goes back to <see cref="ArrayPool{T}.Shared"/> (<see cref="ArrayBuffers{T}"/>); a buffer that reuses
+	/// it is cleared first, as GDI+ guarantees for new bitmaps. Calling this twice is harmless: the first call detaches
+	/// the memory.
 	/// </remarks>
 	public void Release()
 	{
 		byte[]? current = this.data;
-		if (current == null || current.Length < LargeArrayPool.MinExactBytes || this.IsLocked)
+		if (current == null || current.Length < ArrayBuffers.LargeObjectBytes || this.IsLocked)
 		{
 			return;
 		}
@@ -179,7 +179,7 @@ internal sealed unsafe class PixelBuffer
 		byte[]? array = Interlocked.Exchange(ref this.data, null);
 		if (array != null)
 		{
-			LargeArrayPool<byte>.ReturnExact(array);
+			ArrayBuffers<byte>.ReturnExact(array);
 		}
 	}
 
@@ -209,11 +209,11 @@ internal sealed unsafe class PixelBuffer
 	}
 
 	/// <summary>
-	/// Rents cleared pixel memory: from <see cref="LargeArrayPool.MinExactBytes"/> a pooled array of at least
+	/// Rents cleared pixel memory: from <see cref="ArrayBuffers.LargeObjectBytes"/> a pooled array of at least
 	/// <paramref name="length"/> bytes, possibly of a larger size class (photos of different sizes reuse each other's
 	/// memory), cleared entirely, so its tail is zero too.
 	/// </summary>
-	private static byte[] RentCleared(int length) => LargeArrayPool<byte>.RentAtLeast(length, clear: true);
+	private static byte[] RentCleared(int length) => ArrayBuffers<byte>.RentAtLeast(length, clear: true);
 
 	private static void CheckArguments(int width, int height, PixelLayout layout)
 	{

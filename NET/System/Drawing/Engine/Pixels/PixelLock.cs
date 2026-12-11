@@ -120,65 +120,74 @@ internal sealed unsafe class PixelLock : IDisposable
 		}
 
 		PixelLock l = new PixelLock(buffer, rect, mode, layout);
-		int bpp = PixelLayoutInfo.BitsPerPixel(layout);
-		if ((mode & LockModeKind.UserInputBuffer) != 0)
+		try
 		{
-			long rowBytes = (((long)rect.Width * bpp) + 7) / 8;
-			if (userScan0 == IntPtr.Zero || Math.Abs((long)userStride) < rowBytes)
+			int bpp = PixelLayoutInfo.BitsPerPixel(layout);
+			if ((mode & LockModeKind.UserInputBuffer) != 0)
 			{
-				throw new ArgumentException("Parameter is not valid.", nameof(userStride));
+				long rowBytes = (((long)rect.Width * bpp) + 7) / 8;
+				if (userScan0 == IntPtr.Zero || Math.Abs((long)userStride) < rowBytes)
+				{
+					throw new ArgumentException("Parameter is not valid.", nameof(userStride));
+				}
+
+				if (userBufferLength >= 0 && (Math.Abs((long)userStride) * (rect.Height - 1)) + rowBytes > userBufferLength)
+				{
+					throw new ArgumentException("Parameter is not valid.", nameof(userBufferLength));
+				}
+
+				l.Scan0 = userScan0;
+				l.Stride = userStride;
+			}
+			else if (layout == buffer.Layout && ((long)rect.X * bpp) % 8 == 0)
+			{
+				l.bufferHandle = buffer.Pin();
+				l.bufferPinned = true;
+				l.Scan0 = (IntPtr)l.bufferHandle.Pointer + (nint)(((long)rect.Y * buffer.Stride) + (((long)rect.X * bpp) / 8));
+				l.Stride = buffer.Stride;
+				l.IsDirect = true;
+			}
+			else
+			{
+				int stride = PixelLayoutInfo.Stride(layout, rect.Width);
+
+				// A pooled buffer, pinned for the lifetime of the lock.
+				// GDI+ parity: unverified (GDI+ leaves a write-only buffer uninitialized; zeroed here).
+				int size = checked(stride * rect.Height);
+				l.copy = ArrayBuffers<byte>.Rent(size);
+				l.copy.AsSpan(0, size).Clear();
+				l.handle = GCHandle.Alloc(l.copy, GCHandleType.Pinned);
+				l.Scan0 = l.handle.AddrOfPinnedObject();
+				l.Stride = stride;
 			}
 
-			if (userBufferLength >= 0 && (Math.Abs((long)userStride) * (rect.Height - 1)) + rowBytes > userBufferLength)
+			// GDI+ goldens: a bitmap can be locked as an indexed layout it does not have; the data then uses the default
+			// palette of that layout (the GDI+ halftone palette for 8 bpp).
+			PaletteMapper? readMapper = null;
+			if (!l.IsDirect && PixelLayoutInfo.IsIndexed(layout) && layout != buffer.Layout)
 			{
-				throw new ArgumentException("Parameter is not valid.", nameof(userBufferLength));
+				l.lockPalette = Palettes.CreateDefault(layout);
+				readMapper = new PaletteMapper(l.lockPalette);
 			}
 
-			l.Scan0 = userScan0;
-			l.Stride = userStride;
-		}
-		else if (layout == buffer.Layout && ((long)rect.X * bpp) % 8 == 0)
-		{
-			l.bufferHandle = buffer.Pin();
-			l.bufferPinned = true;
-			l.Scan0 = (IntPtr)l.bufferHandle.Pointer + (nint)(((long)rect.Y * buffer.Stride) + (((long)rect.X * bpp) / 8));
-			l.Stride = buffer.Stride;
-			l.IsDirect = true;
-		}
-		else
-		{
-			int stride = PixelLayoutInfo.Stride(layout, rect.Width);
-
-			// A pooled buffer, pinned for the lifetime of the lock.
-			// GDI+ parity: unverified (GDI+ leaves a write-only buffer uninitialized; zeroed here).
-			int size = checked(stride * rect.Height);
-			l.copy = LargeArrayPool<byte>.Rent(size);
-			l.copy.AsSpan(0, size).Clear();
-			l.handle = GCHandle.Alloc(l.copy, GCHandleType.Pinned);
-			l.Scan0 = l.handle.AddrOfPinnedObject();
-			l.Stride = stride;
-		}
-
-		// GDI+ goldens: a bitmap can be locked as an indexed layout it does not have; the data then uses the default
-		// palette of that layout (the GDI+ halftone palette for 8 bpp).
-		PaletteMapper? readMapper = null;
-		if (!l.IsDirect && PixelLayoutInfo.IsIndexed(layout) && layout != buffer.Layout)
-		{
-			l.lockPalette = Palettes.CreateDefault(layout);
-			readMapper = new PaletteMapper(l.lockPalette);
-		}
-
-		if (!l.IsDirect && (mode & LockModeKind.ReadOnly) != 0)
-		{
-			for (int y = 0; y < rect.Height; y++)
+			if (!l.IsDirect && (mode & LockModeKind.ReadOnly) != 0)
 			{
-				PixelConverter.ConvertRow(buffer.Layout, buffer.Row(rect.Y + y), rect.X, buffer.PaletteSpan, layout, l.Row(y), 0, readMapper, rect.Width);
+				for (int y = 0; y < rect.Height; y++)
+				{
+					PixelConverter.ConvertRow(buffer.Layout, buffer.Row(rect.Y + y), rect.X, buffer.PaletteSpan, layout, l.Row(y), 0, readMapper, rect.Width);
+				}
 			}
-		}
 
-		l.active = true;
-		buffer.ActiveLock = l;
-		return l;
+			l.active = true;
+			buffer.ActiveLock = l;
+			return l;
+		}
+		catch
+		{
+			// The pin of the buffer, the pinned copy and its pooled array must not outlive a failed lock.
+			l.Release();
+			throw;
+		}
 	}
 
 	/// <summary>Gets row <paramref name="y"/> of the locked data.</summary>
@@ -264,7 +273,7 @@ internal sealed unsafe class PixelLock : IDisposable
 
 		if (this.copy != null)
 		{
-			LargeArrayPool<byte>.Return(this.copy);
+			ArrayBuffers<byte>.Return(this.copy);
 			this.copy = null;
 		}
 

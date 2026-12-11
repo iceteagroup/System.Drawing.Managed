@@ -25,9 +25,18 @@ internal sealed class HairlineRasterizer
 	/// <summary>The largest buffer (pixels) a call allocates; larger areas are processed in horizontal stripes.</summary>
 	private const int MaxBufferPixels = 1 << 22;
 
-	private byte[] buffer = Array.Empty<byte>();
+	// The coverage buffer of a stripe. Small ones are one buffer per thread, left all zero after each use; larger ones
+	// (the outline of a window is a megabyte) come from the array pools and are cleared when taken.
+	private const int MaxThreadBufferBytes = 1 << 16;
+
+	[ThreadStatic]
+	private static byte[]? threadBuffer;
+
 	private int[] rowMin = Array.Empty<int>();
 	private int[] rowMax = Array.Empty<int>();
+
+	/// <summary>Gets the number of elements of the scratch buffers this instance keeps (for pooling decisions).</summary>
+	public int ScratchLength => this.rowMin.Length + this.rowMax.Length;
 
 	/// <summary>Rasterizes the figures of <paramref name="lines"/> as one-pixel-wide lines.</summary>
 	/// <param name="lines">The polylines in device coordinates (closed figures connect their last point to the first).</param>
@@ -150,9 +159,22 @@ internal sealed class HairlineRasterizer
 		where TSink : ICoverageSink
 	{
 		int size = width * rows;
-		if (this.buffer.Length < size)
+		byte[] buffer;
+		bool rented = size > MaxThreadBufferBytes;
+		if (rented)
 		{
-			this.buffer = new byte[size];
+			buffer = Memory.ArrayBuffers<byte>.Rent(size);
+			buffer.AsSpan(0, size).Clear();
+		}
+		else
+		{
+			// Taken out while in use: a sink that throws leaves it dirty, and it is then not put back.
+			buffer = threadBuffer ?? Array.Empty<byte>();
+			threadBuffer = null;
+			if (buffer.Length < size)
+			{
+				buffer = new byte[Math.Max(size, 4096)];
+			}
 		}
 
 		if (this.rowMin.Length < rows)
@@ -163,7 +185,7 @@ internal sealed class HairlineRasterizer
 
 		ArrayCompat.Fill(this.rowMin, int.MaxValue, 0, rows);
 		ArrayCompat.Fill(this.rowMax, -1, 0, rows);
-		var area = new Area(this.buffer, this.rowMin, this.rowMax, left, top, width, rows, pixelCenter, antialias);
+		var area = new Area(buffer, this.rowMin, this.rowMax, left, top, width, rows, pixelCenter, antialias);
 		for (int f = 0; f < lines.FigureCount; f++)
 		{
 			ReadOnlySpan<PointF> figure = lines.GetFigure(f);
@@ -192,26 +214,39 @@ internal sealed class HairlineRasterizer
 				continue;
 			}
 
-			Span<byte> row = this.buffer.AsSpan((y * width) + min, max - min + 1);
+			Span<byte> row = buffer.AsSpan((y * width) + min, max - min + 1);
 			int i = 0;
 			while (i < row.Length)
 			{
 				if (row[i] == 0)
 				{
+					// The gap to the next covered pixel (a vectorized search: the inside of an outline is a long gap).
+#if NET
+					int gap = row.Slice(i).IndexOfAnyExcept((byte)0);
+					i = gap < 0 ? row.Length : i + gap;
+#else
 					i++;
+#endif
 					continue;
 				}
 
+				// The run of covered pixels ends at the next 0 (a vectorized search: horizontal lines are long runs).
 				int start = i;
-				while (i < row.Length && row[i] != 0)
-				{
-					i++;
-				}
-
+				int end = row.Slice(i).IndexOf((byte)0);
+				i = end < 0 ? row.Length : i + end;
 				sink.Span(top + y, left + min + start, row.Slice(start, i - start));
 			}
 
 			row.Clear();
+		}
+
+		if (rented)
+		{
+			Memory.ArrayBuffers<byte>.Return(buffer);
+		}
+		else
+		{
+			threadBuffer = buffer;
 		}
 	}
 
@@ -267,6 +302,14 @@ internal sealed class HairlineRasterizer
 				first = Math.Max(first, this.left);
 				last = Math.Min(last, (long)this.left + this.width - 1);
 				double slope = x1 == x0 ? 0 : (y1 - y0) / (x1 - x0);
+				if (slope == 0 && !this.antialias)
+				{
+					// A horizontal aliased line: every step plots the same row with full coverage (the pixels of the
+					// loop below, whose y is y0 at every x).
+					this.HorizontalRun(first, last, y0);
+					return;
+				}
+
 				for (long x = first; x <= last; x++)
 				{
 					double y = y0 + ((x + this.c - x0) * slope);
@@ -295,6 +338,29 @@ internal sealed class HairlineRasterizer
 					double x = x0 + ((y + this.c - y0) * slope);
 					this.Minor((int)y, x, false);
 				}
+			}
+		}
+
+		/// <summary>Plots columns <paramref name="first"/> to <paramref name="last"/> (inside the area) of the row of an
+		/// aliased line at <paramref name="y"/> with full coverage: <see cref="Minor"/> of every column at once.</summary>
+		private void HorizontalRun(long first, long last, double y)
+		{
+			long cy = (long)Math.Ceiling(y - this.c - 0.5) - this.top;
+			if (first > last || (ulong)cy >= (ulong)this.rows)
+			{
+				return;
+			}
+
+			int row = (int)cy, a = (int)(first - this.left), b = (int)(last - this.left);
+			this.data.Slice((row * this.width) + a, b - a + 1).Fill(255);
+			if (a < this.rowMin[row])
+			{
+				this.rowMin[row] = a;
+			}
+
+			if (b > this.rowMax[row])
+			{
+				this.rowMax[row] = b;
 			}
 		}
 

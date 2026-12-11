@@ -17,7 +17,7 @@ namespace System.Drawing.Svg.Rendering;
 /// <returns>True on success.</returns>
 internal delegate bool SvgTryParse<T>(string? text, out T value);
 
-/// <summary>Builds the geometry of a shape element (see <see cref="SvgShapeBuilder.Build"/>).</summary>
+/// <summary>Builds the geometry of a shape element (see <see cref="SvgShapeBuilder.Build(SvgElement, in SvgLengthContext)"/>).</summary>
 internal delegate SvgPath? SvgBuildShape(SvgElement element, in SvgLengthContext context);
 
 /// <summary>See <see cref="SvgPaintServer.TryGetSolidColor"/>.</summary>
@@ -69,7 +69,7 @@ internal sealed class SvgRenderServices
 	/// <summary>Gets the viewBox to viewport mapping (<see cref="SvgPreserveAspectRatio.GetTransform"/>).</summary>
 	public Func<SvgPreserveAspectRatio, RectangleF, RectangleF, Matrix3x2> ViewBoxTransform { get; init; } = static (par, viewBox, viewport) => par.GetTransform(viewBox, viewport);
 
-	/// <summary>Gets the shape builder (<see cref="SvgShapeBuilder.Build"/>).</summary>
+	/// <summary>Gets the shape builder (<see cref="SvgShapeBuilder.Build(SvgElement, in SvgLengthContext)"/>).</summary>
 	public SvgBuildShape BuildShape { get; init; } = SvgShapeBuilder.Build;
 
 	/// <summary>Gets <see cref="SvgPath.ToGraphicsPath"/>.</summary>

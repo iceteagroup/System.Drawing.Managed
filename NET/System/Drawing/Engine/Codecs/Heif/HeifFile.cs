@@ -26,6 +26,9 @@ internal sealed class HeifFile
 	/// <summary>The most items, properties and references a file may have.</summary>
 	private const int MaxEntries = 1 << 16;
 
+	/// <summary>The most extents all the items of a file may have together (fields of 0 bytes make extents free to read).</summary>
+	private const int MaxExtents = MaxEntries;
+
 	private readonly byte[] data;
 	private readonly Dictionary<uint, HeifItem> items = new();
 	private ReadOnlyMemory<byte> idat;
@@ -110,37 +113,43 @@ internal sealed class HeifFile
 	}
 
 	/// <summary>Returns the data of an item: its extents, concatenated.</summary>
+	/// <remarks>
+	/// Every extent is checked against the data it refers to before anything is allocated, and the extents together
+	/// cannot be longer than that data (an item cannot be larger than the file, or the <c>idat</c> box, that holds it),
+	/// so a few bytes of <c>iloc</c> cannot request gigabytes by repeating or overlapping extents.
+	/// </remarks>
 	/// <param name="item">The item.</param>
 	/// <returns>The data.</returns>
+	/// <exception cref="InvalidDataException">An extent lies outside the data, or the item is longer than it.</exception>
 	public byte[] GetData(HeifItem item)
 	{
+		ReadOnlyMemory<byte> source = item.ConstructionMethod switch
+		{
+			0 => this.data,
+			1 => this.idat,
+			_ => throw new NotSupportedException($"HEIF item data in construction method {item.ConstructionMethod} is not supported."),
+		};
+
 		long total = 0;
 		foreach ((long offset, long length) in item.Extents)
 		{
-			total += length;
-		}
+			if (offset < 0 || length < 0 || offset > source.Length || length > source.Length - offset)
+			{
+				throw new InvalidDataException("A HEIF item lies outside the file.");
+			}
 
-		if (total > int.MaxValue)
-		{
-			throw new InvalidDataException("A HEIF item is too large.");
+			total += length;
+			if (total > source.Length)
+			{
+				throw new InvalidDataException("A HEIF item is larger than the data it is stored in.");
+			}
 		}
 
 		byte[] result = new byte[total];
 		int at = 0;
 		foreach ((long offset, long length) in item.Extents)
 		{
-			ReadOnlySpan<byte> source = item.ConstructionMethod switch
-			{
-				0 => this.data,
-				1 => this.idat.Span,
-				_ => throw new NotSupportedException($"HEIF item data in construction method {item.ConstructionMethod} is not supported."),
-			};
-			if (offset < 0 || length < 0 || offset + length > source.Length)
-			{
-				throw new InvalidDataException("A HEIF item lies outside the file.");
-			}
-
-			source.Slice((int)offset, (int)length).CopyTo(result.AsSpan(at));
+			source.Span.Slice((int)offset, (int)length).CopyTo(result.AsSpan(at));
 			at += (int)length;
 		}
 
@@ -377,6 +386,7 @@ internal sealed class HeifFile
 			throw new InvalidDataException("The HEIF file has too many item locations.");
 		}
 
+		long extentCount = 0;
 		for (uint i = 0; i < count; i++)
 		{
 			uint id = version < 2 ? r.U16() : r.U32();
@@ -384,6 +394,12 @@ internal sealed class HeifFile
 			r.U16();
 			long baseOffset = r.Sized(baseOffsetSize);
 			int extents = r.U16();
+			extentCount += extents;
+			if (extentCount > MaxExtents)
+			{
+				throw new InvalidDataException("The HEIF file has too many item extents.");
+			}
+
 			var list = new List<(long, long)>(extents);
 			for (int e = 0; e < extents; e++)
 			{

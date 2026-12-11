@@ -31,9 +31,17 @@ namespace System.Drawing.Engine.Raster;
 /// </remarks>
 internal sealed partial class Compositor
 {
-	private readonly PixelBuffer target;
-	private readonly int originY;
-	private readonly int windowBottom;
+	// Compositors of disposed graphics, kept per thread: a graphics that is created, draws and is disposed (a paint
+	// event, a thumbnail) then reuses the scratch buffers of the one before instead of allocating some 15 KB.
+	private const int PoolSize = 2;
+	private const int MaxPooledScratch = 1 << 18;
+
+	[ThreadStatic]
+	private static Compositor?[]? pool;
+
+	private PixelBuffer target;
+	private int originY;
+	private int windowBottom;
 	private readonly Rasterizer rasterizer = new();
 	private HairlineRasterizer? hairlineRasterizer;
 	private SupersampleRasterizer? supersampleRasterizer;
@@ -76,6 +84,78 @@ internal sealed partial class Compositor
 		this.target = target;
 		this.originY = originY;
 		this.windowBottom = originY + target.Height;
+	}
+
+	/// <summary>
+	/// Returns a compositor drawing into <paramref name="target"/> (see the constructor): one that
+	/// <see cref="Return"/> kept on this thread, or a new one.
+	/// </summary>
+	/// <param name="target">The buffer, or the band of a page.</param>
+	/// <param name="originY">The device row of the first row of the band.</param>
+	/// <returns>The compositor, with the default settings and no clip.</returns>
+	public static Compositor Rent(PixelBuffer target, int originY)
+	{
+		Arguments.ThrowIfNull(target);
+		if (!SupportsLayout(target.Layout))
+		{
+			throw new NotSupportedException($"Pixel layout {target.Layout} is not supported by the compositor.");
+		}
+
+		Compositor?[]? pooled = pool;
+		if (pooled != null)
+		{
+			for (int i = 0; i < pooled.Length; i++)
+			{
+				if (pooled[i] is { } compositor)
+				{
+					pooled[i] = null;
+					compositor.target = target;
+					compositor.originY = originY;
+					compositor.windowBottom = originY + target.Height;
+					return compositor;
+				}
+			}
+		}
+
+		return new Compositor(target, originY);
+	}
+
+	/// <summary>
+	/// Gives this compositor back for <see cref="Rent"/> on this thread. It must not be used afterwards: it no
+	/// longer refers to its target, source or clip.
+	/// </summary>
+	public void Return()
+	{
+		this.target = null!;
+		this.paint = null;
+		this.Clip = null;
+		this.CompositingMode = default;
+		this.CompositingQuality = default;
+		this.BoxFilter = false;
+		this.bandHint = 0;
+		this.solid = 0;
+		this.solidStraight = 0;
+		this.opaque = false;
+		this.copy = false;
+		this.gamma = false;
+
+		// A compositor that drew something large keeps large buffers: those are left to the garbage collector.
+		int scratch = this.sourceScratch.Length + this.destinationScratch.Length + this.coverageScratch.Length + this.rasterizer.ScratchLength
+			+ (this.supersampleRasterizer?.ScratchLength ?? 0) + (this.hairlineRasterizer?.ScratchLength ?? 0) + (this.bandRasterizer?.ScratchLength ?? 0);
+		if (scratch > MaxPooledScratch)
+		{
+			return;
+		}
+
+		Compositor?[] pooled = pool ??= new Compositor?[PoolSize];
+		for (int i = 0; i < pooled.Length; i++)
+		{
+			if (pooled[i] == null)
+			{
+				pooled[i] = this;
+				return;
+			}
+		}
 	}
 
 	/// <summary>Gets the target buffer.</summary>
@@ -541,6 +621,20 @@ internal sealed partial class Compositor
 		PixelLayout layout = this.target.Layout;
 		if (layout == PixelLayout.Format32bppPArgb)
 		{
+			if (coverage.Length == 1 && this.paint == null && !this.gamma && !this.copy)
+			{
+				// One pixel of a solid colour (aliased hairlines emit one per row or column): what the blend
+				// kernel does for it, without the calls on the way there.
+				uint cv = coverage[0];
+				if (cv != 0)
+				{
+					ref uint pixel = ref MemoryMarshal.Cast<byte, uint>(row)[x];
+					pixel = cv == 255 && this.solid >= 0xFF000000u ? this.solid : PixelMath.Over(pixel, PixelMath.Scale(this.solid, cv));
+				}
+
+				return;
+			}
+
 			this.KernelSpan(MemoryMarshal.Cast<byte, uint>(row).Slice(x, coverage.Length), x, y, coverage);
 			return;
 		}
@@ -776,26 +870,10 @@ internal sealed partial class Compositor
 			}
 
 			case PixelLayout.Format32bppRgb:
-			{
-				ReadOnlySpan<uint> src = MemoryMarshal.Cast<byte, uint>(row).Slice(x, length);
-				for (int i = 0; i < d.Length; i++)
-				{
-					d[i] = src[i] | 0xFF000000u;
-				}
-
-				break;
-			}
-
 			case PixelLayout.Format24bppRgb:
-			{
-				ReadOnlySpan<byte> src = row.Slice(x * 3, length * 3);
-				for (int i = 0, j = 0; i < d.Length; i++, j += 3)
-				{
-					d[i] = 0xFF000000u | ((uint)src[j + 2] << 16) | ((uint)src[j + 1] << 8) | src[j];
-				}
-
+				// Opaque colours (the unused byte of 32bpp RGB read as 0xFF), with the vector kernels of the converter.
+				PixelConverter.ToArgb(layout, row, x, default, d);
 				break;
-			}
 
 			default:
 			{
@@ -843,18 +921,8 @@ internal sealed partial class Compositor
 			}
 
 			case PixelLayout.Format24bppRgb:
-			{
-				Span<byte> dst = row.Slice(x * 3, d.Length * 3);
-				for (int i = 0, j = 0; i < d.Length; i++, j += 3)
-				{
-					uint v = d[i];
-					dst[j] = (byte)v;
-					dst[j + 1] = (byte)(v >> 8);
-					dst[j + 2] = (byte)(v >> 16);
-				}
-
+				PixelConverter.FromArgb(d, layout, row, x, null);
 				break;
-			}
 
 			default:
 			{

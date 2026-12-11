@@ -72,7 +72,7 @@ internal sealed class ArrayPins : IDisposable
 
 	/// <summary>
 	/// Keeps <paramref name="array"/> at its address until <see cref="Dispose"/>. On .NET the array must come from the
-	/// pinned object heap (<see cref="Allocate{T}"/>, <c>LargeArrayPool.RentPinned</c>).
+	/// pinned object heap (<see cref="Allocate{T}"/>, <c>ArrayBuffers.RentPinned</c>).
 	/// </summary>
 	/// <typeparam name="T">The element type.</typeparam>
 	/// <param name="array">The array.</param>

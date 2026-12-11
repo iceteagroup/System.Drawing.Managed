@@ -28,6 +28,7 @@
     <Compile Include="../System.Drawing.Concurrency.Stress/Workloads.cs" Link="Shared/Workloads.cs" />
     <Compile Include="../System.Drawing.Concurrency.Stress/MetafileShim.cs" Link="Shared/MetafileShim.cs" />
     <Compile Include="../System.Drawing.Concurrency.Stress/TestFontFiles.cs" Link="Shared/TestFontFiles.cs" />
+    <Compile Include="../System.Drawing.Concurrency.Stress/TestFamilies.cs" Link="Shared/TestFamilies.cs" />
     <Compile Include="../System.Drawing.EmfPlayer.Tests/EmfWriter.cs" Link="Shared/EmfWriter.cs" />
     <Compile Include="../System.Drawing.EmfPlayer.Tests/EmfPlusWriter.cs" Link="Shared/EmfPlusWriter.cs" />
     <Compile Include="../System.Drawing.EmfPlayer.Tests/Scenes.cs" Link="Shared/EmfScenes.cs" />

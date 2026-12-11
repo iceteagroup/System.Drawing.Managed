@@ -20,7 +20,6 @@ internal sealed class TiffFile
 {
 	private readonly List<TiffDirectory> pages;
 	private readonly CodecLimits limits;
-	private long totalBytes;
 
 	private TiffFile(byte[] data, int length, bool little, List<TiffDirectory> pages, CodecLimits limits)
 	{
@@ -122,9 +121,23 @@ internal sealed class TiffFile
 	/// <summary>Decodes the pixels of a page.</summary>
 	/// <param name="index">The page index.</param>
 	/// <returns>The pixels, in the layout GDI+ reports for the page, with its resolution.</returns>
-	/// <exception cref="InvalidDataException">The page is invalid or the decoded pages exceed the limits.</exception>
+	/// <remarks>The limits apply to this decode alone (the pixels and the intermediate buffers of the page): a page that
+	/// is selected again, or another page, is a new decode, since only the page the caller keeps is alive.</remarks>
+	/// <exception cref="InvalidDataException">The page is invalid or exceeds the limits.</exception>
 	/// <exception cref="NotSupportedException">The page uses an unsupported feature.</exception>
-	public PixelBuffer DecodePage(int index) => TiffPageDecoder.Decode(this.GetPage(index), this.limits, ref this.totalBytes);
+	public PixelBuffer DecodePage(int index)
+	{
+		long totalBytes = 0;
+		return this.DecodePage(index, ref totalBytes);
+	}
+
+	/// <summary>Decodes the pixels of a page that is kept together with the pages decoded before it.</summary>
+	/// <param name="index">The page index.</param>
+	/// <param name="totalBytes">The decoded bytes of the pages kept so far; updated.</param>
+	/// <returns>The pixels.</returns>
+	/// <exception cref="InvalidDataException">The page is invalid or the pages together exceed the limits.</exception>
+	/// <exception cref="NotSupportedException">The page uses an unsupported feature.</exception>
+	public PixelBuffer DecodePage(int index, ref long totalBytes) => TiffPageDecoder.Decode(this.GetPage(index), this.limits, ref totalBytes);
 
 	/// <summary>Reads the property items of a page.</summary>
 	/// <param name="index">The page index.</param>

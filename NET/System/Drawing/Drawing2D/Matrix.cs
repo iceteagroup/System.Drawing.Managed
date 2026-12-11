@@ -11,8 +11,6 @@ namespace System.Drawing.Drawing2D;
 /// </summary>
 public sealed partial class Matrix : MarshalByRefObject, IDisposable
 {
-	private bool isDisposed;
-
 	/// <summary>
 	/// Initializes a new instance of the <see cref="Matrix"/> class as the identity matrix.
 	/// </summary>
@@ -49,6 +47,13 @@ public sealed partial class Matrix : MarshalByRefObject, IDisposable
 		if (plgpts.Length != 3)
 		{
 			throw new ArgumentException("Points length must be 3.");
+		}
+
+		if (rect.Width == 0 || rect.Height == 0)
+		{
+			// GdipCreateMatrix3 fails with OutOfMemory (System.Drawing.Common: OutOfMemoryException up to .NET 9,
+			// ExternalException from .NET 10) when the rectangle has no area to map.
+			throw GdiPlusStatus.OutOfMemory(null);
 		}
 
 		Point p0 = plgpts[0];
@@ -91,6 +96,13 @@ public sealed partial class Matrix : MarshalByRefObject, IDisposable
 			throw new ArgumentException("Points length must be 3.");
 		}
 
+		if (rect.Width == 0 || rect.Height == 0)
+		{
+			// GdipCreateMatrix3 fails with OutOfMemory (System.Drawing.Common: OutOfMemoryException up to .NET 9,
+			// ExternalException from .NET 10) when the rectangle has no area to map.
+			throw GdiPlusStatus.OutOfMemory(null);
+		}
+
 		PointF p0 = plgpts[0];
 		PointF p1 = plgpts[1];
 		PointF p2 = plgpts[2];
@@ -115,11 +127,6 @@ public sealed partial class Matrix : MarshalByRefObject, IDisposable
 	/// <param name="dy">The value in the third row and second column of the new <see cref="Matrix"/>.</param>
 	public Matrix(float m11, float m12, float m21, float m22, float dx, float dy)
 		=> this.MatrixElements = new(m11, m12, m21, m22, dx, dy);
-
-	/// <summary>
-	/// Finalizes an instance of the <see cref="Matrix"/> class.
-	/// </summary>
-	~Matrix() => this.Dispose(false);
 
 	/// <summary>
 	/// Gets an array of floating-point values that represents the elements of this <see cref="Matrix"/>.
@@ -179,12 +186,15 @@ public sealed partial class Matrix : MarshalByRefObject, IDisposable
 	/// <returns>The <see cref="Matrix"/> that this method creates.</returns>
 	public Matrix Clone() => new(this.MatrixElements);
 
-	/// <inheritdoc/>
-	public void Dispose()
-	{
-		this.Dispose(true);
-		GC.SuppressFinalize(this);
-	}
+	/// <summary>
+	/// Releases this <see cref="Matrix"/>: its elements are reset to the identity.
+	/// </summary>
+	/// <remarks>
+	/// A matrix holds no unmanaged resource, so it has no finalizer. Unlike GDI+, a disposed matrix stays usable
+	/// (code such as <see cref="Graphics.Transform"/> relies on it: the caller may dispose a matrix right after it
+	/// assigned it).
+	/// </remarks>
+	public void Dispose() => this.MatrixElements = Matrix3x2.Identity;
 
 	/// <inheritdoc/>
 	public override bool Equals([AllowNull] object obj)
@@ -539,19 +549,6 @@ public sealed partial class Matrix : MarshalByRefObject, IDisposable
 		return float.IsNegativeInfinity(matrix.M11) || float.IsNegativeInfinity(matrix.M12)
 			|| float.IsNegativeInfinity(matrix.M21) || float.IsNegativeInfinity(matrix.M22)
 			|| float.IsNegativeInfinity(matrix.M31) || float.IsNegativeInfinity(matrix.M32);
-	}
-
-	private void Dispose(bool disposing)
-	{
-		if (!this.isDisposed)
-		{
-			if (disposing)
-			{
-				this.MatrixElements = Matrix3x2.Identity;
-			}
-
-			this.isDisposed = true;
-		}
 	}
 
 	/// <summary>Converts degrees to radians.</summary>

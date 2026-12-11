@@ -35,6 +35,42 @@ internal sealed class NameTable
 	/// <returns>The table.</returns>
 	internal static NameTable Create(NameRecord[] records, string[] languageTags) => new(records, languageTags);
 
+	/// <summary>
+	/// Returns a table with the records that name the face only: family, subfamily, full and PostScript names, and the
+	/// typographic and WWS family and subfamily names. The font index keeps this for every installed face; the
+	/// copyright, trademark, description and license texts of the whole table, in every language of the font, were
+	/// most of what the index held in memory and on disk, and nothing reads them from it.
+	/// </summary>
+	/// <returns>The reduced table (this one when it has no other record).</returns>
+	public NameTable NamingOnly()
+	{
+		int kept = 0;
+		foreach (NameRecord r in this.records)
+		{
+			kept += IsNaming(r.NameId) ? 1 : 0;
+		}
+
+		if (kept == this.records.Length)
+		{
+			return this;
+		}
+
+		var result = new NameRecord[kept];
+		int n = 0;
+		foreach (NameRecord r in this.records)
+		{
+			if (IsNaming(r.NameId))
+			{
+				result[n++] = r;
+			}
+		}
+
+		return new NameTable(result, [.. this.LanguageTags]);
+
+		static bool IsNaming(int nameId) => nameId is NameIds.FamilyName or NameIds.SubfamilyName or NameIds.FullName or NameIds.PostScriptName
+			or NameIds.TypographicFamilyName or NameIds.TypographicSubfamilyName or NameIds.WwsFamilyName or NameIds.WwsSubfamilyName;
+	}
+
 	/// <summary>Parses the table.</summary>
 	public static NameTable Parse(ReadOnlySpan<byte> data)
 	{
