@@ -6,6 +6,6 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" />
+    <PackageReference Include="IceTeaGroup.SystemDrawing-NT" Version="$(SdmPackageVersion)" />
   </ItemGroup>
 </Project>

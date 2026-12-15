@@ -11,7 +11,7 @@
     <StartupObject>PackageScenarios.Program</StartupObject>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" />
+    <PackageReference Include="IceTeaGroup.SystemDrawing-NT" Version="$(SdmPackageVersion)" />
     <Compile Include="../Vb.Shared/Program.vb" />
   </ItemGroup>
 </Project>

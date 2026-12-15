@@ -1,6 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
-// Added by the SystemDrawing-NT package to .NET Framework C# projects (SystemDrawing-NT.targets). The
+// Added by the SystemDrawing-NT package to .NET Framework C# projects (IceTeaGroup.SystemDrawing-NT.targets). The
 // framework's System.Drawing.dll is referenced through the extern alias sdc, so that System.Drawing.* names bind to
 // System.Drawing.Managed; these global using aliases bring back the types SDM uses from it (Point, Size, Color, ...)
 // and the ones it does not define. Fully qualified names of these types (System.Drawing.Point) do not resolve: use the

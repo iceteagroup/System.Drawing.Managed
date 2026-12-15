@@ -10,7 +10,7 @@ pass() { echo "PASS  $1"; }
 fail() { echo "FAIL  $1"; failures=$((failures + 1)); }
 
 # A fresh package: the scenarios restore it into artifacts/packages (NuGet.config), never the machine's cache.
-rm -rf artifacts/feed artifacts/packages/systemdrawing-nt artifacts/build
+rm -rf artifacts/feed artifacts/packages/iceteagroup.systemdrawing-nt artifacts/build
 dotnet pack Pack/Pack.csproj -nologo -v q || { echo "pack failed"; exit 1; }
 
 # build <project> <description>: the project must build.

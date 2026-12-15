@@ -10,7 +10,7 @@
     <SystemDrawingManagedReplacesSystemDrawing>false</SystemDrawingManagedReplacesSystemDrawing>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="sdm" />
+    <PackageReference Include="IceTeaGroup.SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="sdm" />
     <Compile Include="../Shared/*.cs" />
   </ItemGroup>
 </Project>

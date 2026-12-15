@@ -12,6 +12,6 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" />
+    <PackageReference Include="IceTeaGroup.SystemDrawing-NT" Version="$(SdmPackageVersion)" />
   </ItemGroup>
 </Project>

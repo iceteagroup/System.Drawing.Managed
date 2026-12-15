@@ -9,7 +9,7 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="global,sdm" />
+    <PackageReference Include="IceTeaGroup.SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="global,sdm" />
     <Compile Include="../Shared/*.cs" />
   </ItemGroup>
 </Project>

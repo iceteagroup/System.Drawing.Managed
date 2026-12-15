@@ -8,7 +8,7 @@
     Condition="'$(TargetFramework)' != '' And !$(TargetFramework.Contains(`-windows`)) And '$(TargetFramework.TrimEnd(`0123456789`))' != 'net'">
     <ItemGroup>
       <_WisejManagedDrawingRef Remove="@(_WisejManagedDrawingRef)" />
-      <_WisejManagedDrawingRef Include="@(Reference)" Condition="'%(Reference.NuGetPackageId)' == 'SystemDrawing-NT'" />
+      <_WisejManagedDrawingRef Include="@(Reference)" Condition="'%(Reference.NuGetPackageId)' == 'IceTeaGroup.SystemDrawing-NT'" />
     </ItemGroup>
     <ItemGroup Condition="'@(_WisejManagedDrawingRef)' != ''">
       <Reference Remove="@(Reference)" Condition="'%(Reference.NuGetPackageId)' == 'System.Drawing.Common' And $([System.Text.RegularExpressions.Regex]::IsMatch('%(Reference.Aliases)', '^\s*$|(^|[,;])\s*global\s*([,;]|$)'))" />

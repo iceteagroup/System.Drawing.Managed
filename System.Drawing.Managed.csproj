@@ -37,7 +37,7 @@
     <RepositoryUrl>https://github.com/iceteagroup/system.drawing.managed</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageId>SystemDrawing-NT</PackageId>
+    <PackageId>IceTeaGroup.SystemDrawing-NT</PackageId>
   </PropertyGroup>
   <!--Debugging. Each assembly has a portable .pdb next to it that holds the symbols and the text of every source file,
       so a debugger shows the code without a source server; the nuspec packs the .pdb files beside the assemblies. They

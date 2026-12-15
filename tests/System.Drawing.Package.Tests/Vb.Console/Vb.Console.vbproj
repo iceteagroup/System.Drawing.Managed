@@ -6,7 +6,7 @@
     <RootNamespace>PackageScenarios</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" />
+    <PackageReference Include="IceTeaGroup.SystemDrawing-NT" Version="$(SdmPackageVersion)" />
     <Compile Include="../Vb.Shared/Program.vb" />
   </ItemGroup>
 </Project>

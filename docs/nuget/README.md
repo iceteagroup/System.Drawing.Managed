@@ -1,4 +1,4 @@
-# SystemDrawing-NT
+# IceTeaGroup.SystemDrawing-NT
 
 ![SystemDrawing-NT: the System.Drawing API, fully managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/main/docs/nuget/images/banner.svg)
 

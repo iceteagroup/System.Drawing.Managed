@@ -305,7 +305,7 @@ and an empty block copies nothing). It works on every platform:
 Windows Forms and WPF applications get System.Drawing.Common from the Windows Desktop framework, other projects from
 the System.Drawing.Common package, and .NET Framework projects have `System.Drawing.dll`: they define the same
 `System.Drawing` classes as SDM (`Bitmap`, `Graphics`, `Font`, `Pen`, ...). The package's MSBuild targets
-(`buildTransitive/SystemDrawing-NT.targets`) give those references the extern alias `sdc` before compilation, so
+(`buildTransitive/IceTeaGroup.SystemDrawing-NT.targets`) give those references the extern alias `sdc` before compilation, so
 plain `System.Drawing.*` names bind to SDM in every C# project that references the package, directly or
 transitively, with no alias on SDM:
 
@@ -370,7 +370,7 @@ alias:
   <SystemDrawingManagedReplacesSystemDrawing>false</SystemDrawingManagedReplacesSystemDrawing>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="SystemDrawing-NT" Version="..." Aliases="sdm" />
+  <PackageReference Include="IceTeaGroup.SystemDrawing-NT" Version="..." Aliases="sdm" />
 </ItemGroup>
 ```
 
@@ -1090,7 +1090,7 @@ The library targets `net48`, `net8.0` to `net11.0` and `net8.0-windows` to `net1
 the targets it knows: `dotnet build System.Drawing.Managed.csproj -c Release -p:TargetFrameworks=net10.0`.
 
 - `.github/workflows/publish.yml` (manual runs, with the version) builds the library and the MCP server, packs
-  `System.Drawing.Managed.nuspec` with `nuget.exe pack` and pushes SystemDrawing-NT to nuget.org with trusted publishing
+  `System.Drawing.Managed.nuspec` with `nuget.exe pack` and pushes IceTeaGroup.SystemDrawing-NT (formerly SystemDrawing-NT) to nuget.org with trusted publishing
   (`NuGet/login`, no API key; policy: `iceteagroup/System.Drawing.Managed`, workflow `publish.yml`, environment `nuget`,
   the repository variable `NUGET_USER` naming the nuget.org account that owns it). `System.Drawing.Managed.Tests.sln` has
   the library and the xunit test projects (`tests/System.Drawing.*.Tests`).

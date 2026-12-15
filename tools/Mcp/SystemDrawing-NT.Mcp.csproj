@@ -9,7 +9,7 @@
     <!-- Not a package of its own: it ships inside the SystemDrawing-NT package, under tools/mcp (see README.md). The
          package id is set only because the default (the assembly name) would clash with SystemDrawing-NT in restore. -->
     <IsPackable>false</IsPackable>
-    <PackageId>SystemDrawing-NT.McpServer</PackageId>
+    <PackageId>IceTeaGroup.SystemDrawing-NT.McpServer</PackageId>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

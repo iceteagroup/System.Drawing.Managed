@@ -24,24 +24,24 @@ and so on.
 
 ## Run
 
-The server ships inside the **SystemDrawing-NT** package, in `tools/mcp` (there is no separate package). It needs
+The server ships inside the **IceTeaGroup.SystemDrawing-NT** package, in `tools/mcp` (there is no separate package). It needs
 .NET 10 or later and uses the package's own `lib/netX.0` library.
 
-Get the package once, for example with `dotnet add package SystemDrawing-NT` in any project, or
-`nuget install SystemDrawing-NT -OutputDirectory <folder>`, then point the MCP client at the server:
+Get the package once, for example with `dotnet add package IceTeaGroup.SystemDrawing-NT` in any project, or
+`nuget install IceTeaGroup.SystemDrawing-NT -OutputDirectory <folder>`, then point the MCP client at the server:
 
 ```json
 {
   "mcpServers": {
     "systemdrawing-nt": {
       "command": "dotnet",
-      "args": ["/home/me/.nuget/packages/systemdrawing-nt/<version>/tools/mcp/systemdrawing-nt.dll", "--root", "/path/to/images"]
+      "args": ["/home/me/.nuget/packages/iceteagroup.systemdrawing-nt/<version>/tools/mcp/systemdrawing-nt.dll", "--root", "/path/to/images"]
     }
   }
 }
 ```
 
-(On Windows the package folder is `%UserProfile%\.nuget\packages\systemdrawing-nt\<version>`; write the full path,
+(On Windows the package folder is `%UserProfile%\.nuget\packages\iceteagroup.systemdrawing-nt\<version>`; write the full path,
 as clients do not expand `~`.)
 
 From a clone of the repository:

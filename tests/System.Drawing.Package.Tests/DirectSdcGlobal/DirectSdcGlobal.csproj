@@ -7,7 +7,7 @@
     <TargetFramework>net10.0-windows</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="sdm" />
+    <PackageReference Include="IceTeaGroup.SystemDrawing-NT" Version="$(SdmPackageVersion)" Aliases="sdm" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.0" Aliases="global" />
     <Compile Include="../Shared/*.cs" />
   </ItemGroup>

@@ -1,7 +1,7 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <package>
   <metadata>
-    <id>SystemDrawing-NT</id>
+    <id>IceTeaGroup.SystemDrawing-NT</id>
     <title>SystemDrawing-NT</title>
     <tags>System.Drawing SystemDrawing Graphics Bitmap Imaging SVG WMF EMF GDI+ Linux macOS WebAssembly WASM Cross-platform Managed</tags>
     <copyright>Copyright (c) Ice Tea Group LLC</copyright>
@@ -90,8 +90,8 @@
         MSBuild targets: System.Drawing.Common and System.Drawing.dll get the extern alias sdc in consuming C#
         projects, so that System.Drawing.* names bind to SDM (opt-out: SystemDrawingManagedReplacesSystemDrawing).
       -->
-      <file src=".\Package\build\SystemDrawing-NT.targets" target="build/" />
-      <file src=".\Package\buildTransitive\SystemDrawing-NT.targets" target="buildTransitive/" />
+      <file src=".\Package\build\IceTeaGroup.SystemDrawing-NT.targets" target="build/" />
+      <file src=".\Package\buildTransitive\IceTeaGroup.SystemDrawing-NT.targets" target="buildTransitive/" />
       <file src=".\Package\buildTransitive\SystemDrawing-NT.NetFramework.cs" target="buildTransitive/" />
       <file src=".\bin\Release\net48\System.Drawing.Managed.dll" target="lib/net48" />
       <file src=".\bin\Release\net48\System.Drawing.Managed.pdb" target="lib/net48" />
