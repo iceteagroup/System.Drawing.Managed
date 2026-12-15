@@ -1092,7 +1092,8 @@ the targets it knows: `dotnet build System.Drawing.Managed.csproj -c Release -p:
 - `.github/workflows/publish.yml` (manual runs, with the version) builds the library and the MCP server, packs
   `System.Drawing.Managed.nuspec` with `nuget.exe pack` and pushes IceTeaGroup.SystemDrawing-NT (formerly SystemDrawing-NT) to nuget.org with trusted publishing
   (`NuGet/login`, no API key; policy: `iceteagroup/System.Drawing.Managed`, workflow `publish.yml`, environment `nuget`,
-  the repository variable `NUGET_USER` naming the nuget.org account that owns it). `System.Drawing.Managed.Tests.sln` has
+  the repository variable `NUGET_USER` naming the nuget.org account that owns it); pushing a tag `v<version>` does the
+  same with that version. `System.Drawing.Managed.Tests.sln` has
   the library and the xunit test projects (`tests/System.Drawing.*.Tests`).
 - `.github/workflows/ci.yml` builds every target of the library and runs the test projects (without
   `Category=Benchmark`) on Linux and Windows, for net8.0 and net10.0, on every pull request and every push to the default branch. Locally:

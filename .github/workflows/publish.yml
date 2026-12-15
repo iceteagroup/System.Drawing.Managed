@@ -7,11 +7,15 @@
 # the environment "nuget"; the repository variable NUGET_USER is the nuget.org account that owns the policy. Every NT
 # repository publishes to nuget.org from a publish.yml of this shape.
 #
-# Runs only by hand (Actions > Publish > Run workflow); nothing starts it on a push. "Pack only" builds and uploads the
-# package as an artifact without pushing it. Windows runner: the nuspec's file paths are Windows paths (nuget.exe pack).
+# Runs by hand (Actions > Publish > Run workflow) or on a pushed version tag: pushing v4.3.0-preview.1 packs and pushes
+# 4.3.0-preview.1, so a release is one tag push; branch pushes start nothing. "Pack only" (manual runs) builds and
+# uploads the package as an artifact without pushing it. Windows runner: the nuspec's file paths are Windows paths
+# (nuget.exe pack).
 name: Publish
 
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       version:
@@ -54,13 +58,16 @@ jobs:
 
       - uses: NuGet/setup-nuget@v2
 
+      # A tag push has no inputs: the version is the tag without its leading v. Later steps read it from GITHUB_ENV.
       - name: Check the version
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
         run: |
+          VERSION="${VERSION#v}"
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::version must be SemVer (e.g. 4.2.0 or 4.3.0-preview.1)"; exit 1
           fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Build the library (Release, every target)
         run: dotnet build System.Drawing.Managed.csproj -c Release -nologo
@@ -70,8 +77,6 @@ jobs:
         run: dotnet publish tools/Mcp -c Release -o bin/Release/mcp -p:SdmPackageLayout=true -nologo
 
       - name: Pack SystemDrawing-NT
-        env:
-          VERSION: ${{ inputs.version }}
         run: |
           nuget pack System.Drawing.Managed.nuspec -Version "$VERSION" -OutputDirectory artifacts/packages -NoPackageAnalysis
           ls -l artifacts/packages
@@ -86,6 +91,7 @@ jobs:
   push:
     name: Push to nuget.org
     needs: pack
+    # A tag push has no inputs: inputs.pack-only is null there, so !inputs.pack-only is true and the tag pushes.
     if: ${{ !inputs.pack-only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
