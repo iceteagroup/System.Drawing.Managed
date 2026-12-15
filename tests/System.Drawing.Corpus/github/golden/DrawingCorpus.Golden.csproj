@@ -5,7 +5,7 @@
     tests/System.Drawing.Corpus/github/export.sh in the SDM repository (see docs/rewrite/HARNESS.md there).
     Inside the SDM repository it also builds in place with -p:CorpusSource=../../ (compile check only).
 
-    Four target frameworks, one golden set each (SDM's builds follow the System.Drawing.Common of their framework
+    Three target frameworks, one golden set each (SDM's builds follow the System.Drawing.Common of their framework
     where the versions differ):
       net8.0   System.Drawing.Common 8.0.0   -> goldens/gdiplus/v1       (.NET 9-only API cases are not compiled)
       net9.0   System.Drawing.Common 9.0.23  -> goldens/gdiplus/v1-net9
