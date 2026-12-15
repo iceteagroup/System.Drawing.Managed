@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--Versions. GenerateAssemblyInfo is false and the package is packed from System.Drawing.Managed.nuspec (nuget.exe), so:
         - Properties/AssemblyInfo.cs is authoritative for the assemblies: AssemblyVersion (binding identity, 4.0.0.0) and
-          AssemblyFileVersion (the file version). The release pipeline bumps AssemblyFileVersion there.
-        - The package version is the one given to nuspec packing (-Version / $version$ in the nuspec), by default the next
-          AssemblyFileVersion (see the workflow build-and-publish.yml).
-        - FileVersion below does not reach the assemblies (nothing generates them); it is kept in step with
-          AssemblyFileVersion, because the release pipeline's version bump rewrites both.
+          AssemblyFileVersion (the file version). Raise AssemblyFileVersion there by hand before a release.
+        - The package version is the one given to nuspec packing (-Version / $version$ in the nuspec): the version input
+          of the workflow publish.yml.
+        - FileVersion below does not reach the assemblies (nothing generates them); keep it in step with
+          AssemblyFileVersion when raising it.
         - Version and the package metadata (Title, Authors, PackageProjectUrl, PackageReadmeFile, the packed README and
           license files) only matter for 'dotnet pack' of this project, which the release does not use.
       The net48 dependencies in the nuspec (System.Buffers, System.Memory, Microsoft.Bcl.HashCode) must match the

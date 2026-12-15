@@ -1089,8 +1089,10 @@ The library targets `net48`, `net8.0` to `net11.0` and `net8.0-windows` to `net1
 11 SDK (it builds every target; the -windows targets and `net48` build on Linux and macOS too). With an older SDK build
 the targets it knows: `dotnet build System.Drawing.Managed.csproj -c Release -p:TargetFrameworks=net10.0`.
 
-- `System.Drawing.Managed.sln` is what the release pipeline builds and packs (`.github/workflows/build-and-publish.yml`,
-  manual runs: build, `nuget.exe pack` of `System.Drawing.Managed.nuspec`, publish). `System.Drawing.Managed.Tests.sln` has
+- `.github/workflows/publish.yml` (manual runs, with the version) builds the library and the MCP server, packs
+  `System.Drawing.Managed.nuspec` with `nuget.exe pack` and pushes SystemDrawing-NT to nuget.org with trusted publishing
+  (`NuGet/login`, no API key; policy: `iceteagroup/System.Drawing.Managed`, workflow `publish.yml`, environment `nuget`,
+  the repository variable `NUGET_USER` naming the nuget.org account that owns it). `System.Drawing.Managed.Tests.sln` has
   the library and the xunit test projects (`tests/System.Drawing.*.Tests`).
 - `.github/workflows/ci.yml` builds every target of the library and runs the test projects (without
   `Category=Benchmark`) on Linux and Windows, for net8.0 and net10.0, on every pull request and every push to the default branch. Locally:

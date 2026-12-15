@@ -1,0 +1,115 @@
+# Copyright (c) Ice Tea Group LLC.
+# Licensed under the MIT license.
+#
+# Publish: builds and packs SystemDrawing-NT (System.Drawing.Managed.nuspec, with the MCP server in tools/mcp) and pushes
+# it to nuget.org with trusted publishing: no API key, the NuGet/login action trades the run's OIDC token for a
+# short-lived key. nuget.org's trusted publishing policy for this repository names this workflow file (publish.yml) and
+# the environment "nuget"; the repository variable NUGET_USER is the nuget.org account that owns the policy. Every NT
+# repository publishes to nuget.org from a publish.yml of this shape.
+#
+# Runs only by hand (Actions > Publish > Run workflow); nothing starts it on a push. "Pack only" builds and uploads the
+# package as an artifact without pushing it. Windows runner: the nuspec's file paths are Windows paths (nuget.exe pack).
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version (e.g. 4.2.0 or 4.3.0-preview.1)
+        type: string
+        required: true
+      pack-only:
+        description: Pack only (upload the package as an artifact, push nothing)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  pack:
+    name: Pack
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # The library targets net8.0 to net11.0 and net48: the .NET 11 SDK builds every target.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - uses: NuGet/setup-nuget@v2
+
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version must be SemVer (e.g. 4.2.0 or 4.3.0-preview.1)"; exit 1
+          fi
+
+      - name: Build the library (Release, every target)
+        run: dotnet build System.Drawing.Managed.csproj -c Release -nologo
+
+      # The MCP server without its own copy of the library (it loads the package's lib/netX.0): tools/Mcp/README.md.
+      - name: Publish the MCP server
+        run: dotnet publish tools/Mcp -c Release -o bin/Release/mcp -p:SdmPackageLayout=true -nologo
+
+      - name: Pack SystemDrawing-NT
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          nuget pack System.Drawing.Managed.nuspec -Version "$VERSION" -OutputDirectory artifacts/packages -NoPackageAnalysis
+          ls -l artifacts/packages
+          ls artifacts/packages | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/packages/*.nupkg
+          retention-days: 14
+
+  push:
+    name: Push to nuget.org
+    needs: pack
+    if: ${{ !inputs.pack-only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: nuget.org login (trusted publishing)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
