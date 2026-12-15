@@ -1,10 +1,10 @@
-# System.Drawing.Managed
+# SystemDrawing-NT
 
 ![SystemDrawing-NT: the System.Drawing API, fully managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/main/docs/nuget/images/banner.svg)
 
-**The `System.Drawing` API, rewritten from scratch in managed .NET.** It runs everywhere .NET runs: Windows,
+**The System.Drawing API, rewritten from scratch in managed .NET.** It runs everywhere .NET runs: Windows,
 Linux, macOS, Android, iOS, containers, servers and the browser (WebAssembly). There's no GDI+, libgdiplus or native library, and no
-`PlatformNotSupportedException`.
+PlatformNotSupportedException.
 
 It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](https://wpf-nt.org), and is used by
 [Wisej.NET](https://wisej.com).
@@ -15,8 +15,8 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](http
   workloads. It scales across threads instead of serializing on a global lock.
 - **Server friendly.** Thread-safe across instances, with pooled buffers. Peak memory is on par with GDI+, and an
   idle process gives the memory back.
-- **Drop-in.** The same types and namespaces: `Bitmap`, `Graphics`, `Font`, `GraphicsPath`, `Region`,
-  `ImageAttributes`, `PrintDocument` and the rest. Targets .NET Framework 4.8, .NET 8, 9, 10 and 11. In C# projects the
+- **Drop-in.** The same types and namespaces: Bitmap, Graphics, Font, GraphicsPath, Region,
+  ImageAttributes, PrintDocument and the rest. Targets .NET Framework 4.8, .NET 8, 9, 10 and 11. In C# projects the
   package sets System.Drawing.Common aside automatically, in Visual Basic projects too except on Microsoft's Windows
   Forms, WPF and .NET Framework (see the README).
 
@@ -24,7 +24,7 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](http
 
 ## SVG, built in
 
-`Image.FromFile("logo.svg")` simply works. SVG and SVGZ render as vectors, sharp at any size, with CSS, gradients,
+Image.FromFile("logo.svg") simply works. SVG and SVGZ render as vectors, sharp at any size, with CSS, gradients,
 patterns, masks, filters and text. A single property recolours monochrome icons.
 
 ![SVG rendered by System.Drawing.Managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/main/docs/nuget/images/svg-gallery.png)
@@ -40,30 +40,30 @@ g.DrawImage(icon, new Rectangle(0, 0, 64, 64));
 |---|---|---|
 | BMP, GIF (animated), JPEG, PNG, TIFF (multi-page), WebP | ✓ | ✓ |
 | AVIF (managed AV1 decoder), HEIC (operating system decoder) | ✓ | |
-| ICO | ✓ | via `Icon.Save` |
+| ICO | ✓ | via Icon.Save |
 | WMF, EMF, EMF+ | ✓ played as vectors, enumerated | ✓ recorded |
 | SVG, SVGZ | ✓ as vectors | ✓ |
 | PDF (multi-page) | ✓ as vectors | ✓ vector or raster pages |
 
-With `useEmbeddedColorManagement` (or the `System.Drawing.Managed.UseEmbeddedColorManagement` switch), embedded ICC
+With useEmbeddedColorManagement (or the System.Drawing.Managed.UseEmbeddedColorManagement switch), embedded ICC
 profiles (matrix and table, RGB and gray), AVIF/HEIC CICP colors and PNG gamma are converted to sRGB, in managed code.
 
 ## And more
 
-- **Printing:** `PrintDocument` with Windows and CUPS printers, preview, and PDF output.
-- **Browser-accurate text:** measures text exactly as Chrome or Firefox lays it out (`TextLayoutMode.Css`), with
-  letter and word spacing, justification, hyphens, `word-break`, OpenType features, variable font axes and skip-ink
-  underlines (`CssTextOptions`).
+- **Printing:** PrintDocument with Windows and CUPS printers, preview, and PDF output.
+- **Browser-accurate text:** measures text exactly as Chrome or Firefox lays it out (TextLayoutMode.Css), with
+  letter and word spacing, justification, hyphens, word-break, OpenType features, variable font axes and skip-ink
+  underlines (CssTextOptions).
 - **Color fonts and emoji:** COLR version 0 and 1 (gradients, transforms, blend modes), OpenType-SVG, CBDT and sbix,
   with palette selection.
 - **Many fonts, little memory:** installed fonts are memory-mapped, loaded only when they draw, and indexed once per
   host (the index is cached on disk).
-- **Effects:** fast Gaussian blur, drop shadows and opacity masks (`ImageEffects`).
-- **MCP server for AI agents:** `tools/mcp/systemdrawing-nt.dll` in this package lets an agent load, draw, edit and
-  save images in every format above. Run it with `dotnet <package folder>/tools/mcp/systemdrawing-nt.dll --root <folder>`
+- **Effects:** fast Gaussian blur, drop shadows and opacity masks (ImageEffects).
+- **MCP server for AI agents:** tools/mcp/systemdrawing-nt.dll in this package lets an agent load, draw, edit and
+  save images in every format above. Run it with dotnet &lt;package folder&gt;/tools/mcp/systemdrawing-nt.dll --root &lt;folder&gt;
   (.NET 10 or later).
 
 Website: [system-drawing.org](https://system-drawing.org) · Source: [GitHub](https://github.com/iceteagroup/system.drawing.managed)
-· License: [MIT](https://github.com/iceteagroup/system.drawing.managed/blob/main/LICENSE.txt) (`LICENSE.txt` in the package)
+· License: [MIT](https://github.com/iceteagroup/system.drawing.managed/blob/main/LICENSE.txt) (LICENSE.txt in the package)
 
 Created by Gianluca Pivato (Ice Tea Group), developed together with Claude (Anthropic's AI model). Copyright (c) Ice Tea Group LLC, MIT license.
