@@ -9,7 +9,7 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](http
 
 ## Targets
 
-- **net48, net8.0, net9.0, net10.0, net11.0**: everything (imaging, codecs, drawing, text, SVG, metafiles) runs on the
+- **net48, net8.0, net9.0, net10.0**: everything (imaging, codecs, drawing, text, SVG, metafiles) runs on the
   library's own fully managed engine (`NET/System/Drawing/Engine`), the same code on every target. Where
   System.Drawing.Common versions behave differently, each build follows the version of its framework: from net10.0
   on, the invalid input GDI+ reports as "out of memory" (a corrupt image file, an empty clone rectangle, a gradient
@@ -478,7 +478,7 @@ event arguments, the controllers and the enumerations. It works in two layers:
 - **With a printing backend**: the installed printers, the default printer, `IsValid`, the paper sizes, sources and
   resolutions of a printer, hard margins, DEVMODE handles, and printing with `StandardPrintController`. The backend of
   the platform is the default:
-  - **Windows** (net8.0 to net11.0): the print spooler through winspool and GDI (P/Invoke, no System.Drawing.Common
+  - **Windows** (net8.0 to net10.0): the print spooler through winspool and GDI (P/Invoke, no System.Drawing.Common
     dependency). Each page is recorded by SDM against the printer and sent as vectors: its GDI records (an EMF, see
     [Metafile recording](#metafile-recording-emf-and-emf)) are played into the printer's device context with
     `PlayEnhMetaFile`. An image with an alpha channel (a PNG logo) drawn where nothing was drawn before is sent as
@@ -643,7 +643,7 @@ DEVMODE/DEVNAMES methods.
 
 ## Metafile recording: EMF and EMF+
 
-`Graphics.FromImage` on a `Metafile` created for recording writes the drawing (net8.0 to net11.0, by SDM's recorder):
+`Graphics.FromImage` on a `Metafile` created for recording writes the drawing (net8.0 to net10.0, by SDM's recorder):
 
 - `EmfType.EmfPlusOnly`: EMF+ records ([MS-EMFPLUS]), as GDI+ writes them; SDM and GDI+ play them.
 - `EmfType.EmfOnly`: GDI records only ([MS-EMF]), which GDI's `PlayEnhMetaFile` plays (and SDM).
@@ -660,7 +660,7 @@ translucent colours is written as an `ALPHABLEND` of its raster.
 
 ## Fonts
 
-On net8.0 to net11.0 the installed fonts are found in the system font folders (fontconfig on Linux, `%WINDIR%\Fonts` and
+On net8.0 to net10.0 the installed fonts are found in the system font folders (fontconfig on Linux, `%WINDIR%\Fonts` and
 the user font folder on Windows, the macOS font folders, `/System/Library/Fonts` on iOS, `/system/fonts` and
 `/product/fonts` on Android). Applications can add their own fonts and aliases with `System.Drawing.Text.FontRegistry`
 (an SDM extension; GDI+ has no equivalent):
@@ -1085,8 +1085,8 @@ removed or generalised:
 
 ## Building and testing
 
-The library targets `net48`, `net8.0` to `net11.0` and `net8.0-windows` to `net11.0-windows`; restoring it needs the .NET
-11 SDK (it builds every target; the -windows targets and `net48` build on Linux and macOS too). With an older SDK build
+The library targets `net48`, `net8.0` to `net10.0` and `net8.0-windows` to `net10.0-windows`; restoring it needs the .NET
+10 SDK (it builds every target; the -windows targets and `net48` build on Linux and macOS too). With an older SDK build
 the targets it knows: `dotnet build System.Drawing.Managed.csproj -c Release -p:TargetFrameworks=net10.0`.
 
 - `.github/workflows/publish.yml` (manual runs, with the version) builds the library and the MCP server, packs

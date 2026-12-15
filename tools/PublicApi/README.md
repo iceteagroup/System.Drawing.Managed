@@ -9,8 +9,8 @@ repository root. A public member that is not in them is warning RS0016, a listed
 | `PublicAPI/PublicAPI.Unshipped.txt` | The API added since the last release. |
 | `PublicAPI/<target>/PublicAPI.Shipped.txt` and `.Unshipped.txt` | What only that target has (`net48` uses the framework's structs, the `-windows` targets have the casts to System.Drawing.Common). |
 
-A target is analyzed when `PublicAPI/<target>/` exists. The files cover every target: `net48`, `net8.0` to `net11.0`
-and `net8.0-windows` to `net11.0-windows` (the net11.0 targets need the .NET 11 SDK). `--baseline` splits the shared
+A target is analyzed when `PublicAPI/<target>/` exists. The files cover every target: `net48`, `net8.0` to `net10.0`
+and `net8.0-windows` to `net10.0-windows`. `--baseline` splits the shared
 API from the per-target API, which needs every target, so it refuses to run with `--tfm`.
 
 ## After changing the public API

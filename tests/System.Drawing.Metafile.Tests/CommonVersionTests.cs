@@ -12,7 +12,7 @@ namespace SdmMetafileTests;
 /// <summary>
 /// The behaviours in which System.Drawing.Common 9.0.23 differs from 8.0.0 on the same GDI+ (corpus goldens
 /// gdiplus/v1 and gdiplus/v1-net9), and 10.0 from 9.0 (gdiplus/v1-net10): each SDM build follows the
-/// System.Drawing.Common of its target framework. This project runs on net8.0, net9.0, net10.0 and net11.0.
+/// System.Drawing.Common of its target framework. This project runs on net8.0, net9.0 and net10.0.
 /// </summary>
 public class CommonVersionTests
 {

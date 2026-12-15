@@ -56,7 +56,7 @@ dotnet workload install wasm-tools
 samples/wasm/run.sh
 ```
 
-Needs the .NET 11 SDK, Node with Playwright and its Chromium (`NODE_PATH` pointing at the global modules if Playwright
+Needs the .NET 10 SDK, Node with Playwright and its Chromium (`NODE_PATH` pointing at the global modules if Playwright
 is installed globally) and Python 3. Writes the timings and the screenshots into `samples/wasm/out/`. The AOT publish
 takes a few minutes.
 

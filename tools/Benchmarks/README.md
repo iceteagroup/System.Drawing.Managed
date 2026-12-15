@@ -38,7 +38,7 @@ run from (git-ignored).
 
 ### SDK older than the library's newest target
 
-`System.Drawing.Managed.csproj` also targets net11.0. With an SDK that cannot build it (for example a .NET 10 SDK),
+`System.Drawing.Managed.csproj` targets up to net10.0. With an SDK that cannot build it (for example a .NET 9 SDK),
 restore, build and run fail with NETSDK1045. Pass the target framework to every step:
 
 ```sh

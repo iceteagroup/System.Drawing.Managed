@@ -13,7 +13,7 @@
   <PropertyGroup>
     <!--netX.0 runs everywhere (Linux, macOS, Android, iOS, WebAssembly) and references nothing of System.Drawing.Common.
         netX.0-windows adds the casts to and from System.Drawing.Common's Image, Font and Icon (SDC_INTEROP).-->
-    <TargetFrameworks>net48;net8.0;net9.0;net10.0;net11.0;net8.0-windows;net9.0-windows;net10.0-windows;net11.0-windows</TargetFrameworks>
+    <TargetFrameworks>net48;net8.0;net9.0;net10.0;net8.0-windows;net9.0-windows;net10.0-windows</TargetFrameworks>
     <!--Builds the -windows targets on Linux and macOS too (they need no Windows Desktop framework).-->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>true</ImplicitUsings>
@@ -180,7 +180,7 @@
   </ItemGroup>
   <!--Public API baseline (Microsoft.CodeAnalysis.PublicApiAnalyzers): PublicAPI/PublicAPI.Shipped.txt and .Unshipped.txt hold
       what every target shares and PublicAPI/<target>/ what only that target has (net48 and the -windows casts differ). The
-      analyzer runs only for the targets that have a PublicAPI/<target> folder (every target; net11.0 needs the .NET 11 SDK).
+      analyzer runs only for the targets that have a PublicAPI/<target> folder (every target).
       tools/PublicApi/update.py regenerates the files; see tools/PublicApi/README.md.
       RS0022, RS0026 and RS0027 (API design rules on overloads and constructors, which the System.Drawing API
       deliberately does not follow) are off: they describe the shape of the API, not a change to it.-->

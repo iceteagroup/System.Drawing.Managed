@@ -3,9 +3,9 @@
 #   <dest>/.github/workflows/golden-windows.yml
 #   <dest>/golden/DrawingCorpus.Golden.csproj, Directory.Build.props, .gitignore
 #   <dest>/golden/src/{Program.cs,Cases/,Harness/}   (the corpus sources of this repository)
-# The job builds the runner for net8.0 (System.Drawing.Common 8.0.0), net9.0 (9.0.23), net10.0 (10.0.15) and net11.0
-# (11.0.0) and uploads one golden set per framework: corpus-goldens-gdiplus-<tfm>-<sha> (goldens/gdiplus/v1, v1-net9,
-# v1-net10; the net11.0 set is checked against v1-net10).
+# The job builds the runner for net8.0 (System.Drawing.Common 8.0.0), net9.0 (9.0.23) and net10.0 (10.0.15)
+# and uploads one golden set per framework: corpus-goldens-gdiplus-<tfm>-<sha> (goldens/gdiplus/v1, v1-net9,
+# v1-net10).
 # Usage: tests/System.Drawing.Corpus/github/export.sh <dest-repo-root>
 set -euo pipefail
 dest="${1:?usage: export.sh <dest-repo-root>}"

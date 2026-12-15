@@ -9,12 +9,11 @@
     where the versions differ):
       net8.0   System.Drawing.Common 8.0.0   -> goldens/gdiplus/v1       (.NET 9-only API cases are not compiled)
       net9.0   System.Drawing.Common 9.0.23  -> goldens/gdiplus/v1-net9
-      net10.0  System.Drawing.Common 10.0.15 -> goldens/gdiplus/v1-net10
-      net11.0  System.Drawing.Common 11.0.0  -> compared with goldens/gdiplus/v1-net10 (no 10.0 -> 11.0 difference known)
+      net10.0  System.Drawing.Common 10.0.15 -> goldens/gdiplus/v1-net10
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
@@ -37,9 +36,6 @@
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
-    <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="$(CorpusSource)Program.cs;$(CorpusSource)Cases/**/*.cs;$(CorpusSource)Harness/**/*.cs" />

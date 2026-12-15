@@ -1,7 +1,7 @@
 # SVG renderer
 
 `System.Drawing.Svg` is a managed, clean-room SVG 1.1 (plus common SVG 2) renderer that draws through the
-System.Drawing.Managed API. It is part of the SDM assembly (net48, net8.0, net9.0, net10.0, net11.0).
+System.Drawing.Managed API. It is part of the SDM assembly (net48, net8.0, net9.0, net10.0).
 
 ```csharp
 using System.Drawing.Svg;
@@ -44,7 +44,7 @@ the tint is stored in the saved SVG bytes as a processing instruction. See the S
 
 Data detected as SVG that fails to load (malformed XML, no renderable root, an invalid size, a limit exceeded) is a
 corrupt image: `ArgumentException` ("Parameter is not valid.") from `Image.FromStream`, the `Bitmap` and `SvgImage`
-constructors, `OutOfMemoryException` from `Image.FromFile` on net8.0 and net9.0 (`ExternalException` on net10.0 and net11.0), exactly as for a corrupt PNG (on net48,
+constructors, `OutOfMemoryException` from `Image.FromFile` on net8.0 and net9.0 (`ExternalException` on net10.0), exactly as for a corrupt PNG (on net48,
 where `Image.FromFile` reads through `FromStream`, `ArgumentException` as for a corrupt PNG there).
 
 **Security**: an image is loaded with the defaults of `SvgLoadOptions`: no resolver (no external file, URL, image,
@@ -80,7 +80,7 @@ conventions (no box filter, the legacy image pixel convention, its kerning) what
 megapixels cannot be loaded there), and DrawImage renders through the GDI+ `Graphics` proxy. GDI+ keeps the
 transformation of a `BeginContainer` outside the world transformation, so inside a scaled container the offscreen
 layers of the renderer (group opacity, masks, filters) are sized for the container's coordinates on net48;
-net8.0 to net11.0 fold the container transformation in.
+net8.0 to net10.0 fold the container transformation in.
 
 | Where | What |
 |---|---|

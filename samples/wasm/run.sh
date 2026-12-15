@@ -3,7 +3,7 @@
 # Chromium as WebAssembly with the interpreter and compiled ahead of time (AOT). Writes the timings and a full-page
 # screenshot of each browser run into samples/wasm/out/.
 #
-# Needs: the .NET 11 SDK with the wasm-tools workload (dotnet workload install wasm-tools), Node with Playwright and
+# Needs: the .NET 10 SDK with the wasm-tools workload (dotnet workload install wasm-tools), Node with Playwright and
 # its Chromium, Python 3 (a static file server).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

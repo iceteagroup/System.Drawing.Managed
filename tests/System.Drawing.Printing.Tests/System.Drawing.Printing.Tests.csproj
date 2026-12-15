@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    System.Drawing.Printing on SDM (net8.0, net9.0, net10.0, net11.0): the data classes, unit conversions, the print sequence of
+    System.Drawing.Printing on SDM (net8.0, net9.0, net10.0): the data classes, unit conversions, the print sequence of
     PrintDocument, the preview and PDF controllers, the printing backend and the default controller factory.
     Deliberately NOT signed and not a friend assembly (no InternalsVisibleTo): the tests use the public API only, so a
     print controller defined here proves that controllers from other assemblies work.
   -->
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>

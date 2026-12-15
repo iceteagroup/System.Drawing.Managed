@@ -12,7 +12,7 @@ PublicAPI/PublicAPI.{Shipped,Unshipped}.txt, what only some targets have to Publ
 Options: --tfm net10.0 (repeatable) limits the targets; the default is every target of TARGETS. A run that does not
 cover every target is report-only: it prints what it would add and the RS0017 candidates, writes nothing, and refuses
 --baseline, because what the targets share cannot be told from a subset. A target needs its reference assemblies and an
-SDK that knows it (net11.0 needs the .NET 11 SDK). Builds run one after the other.
+SDK that knows it. Builds run one after the other.
 """
 import argparse
 import pathlib
@@ -26,8 +26,8 @@ BASELINE = ROOT / "PublicAPI"
 HEADER = "#nullable enable\n"
 TARGETS = [
     "net48",
-    "net8.0", "net9.0", "net10.0", "net11.0",
-    "net8.0-windows", "net9.0-windows", "net10.0-windows", "net11.0-windows",
+    "net8.0", "net9.0", "net10.0",
+    "net8.0-windows", "net9.0-windows", "net10.0-windows",
 ]
 WARNING = re.compile(r"warning RS0016: Symbol '(.*)' is not part of the declared public API")
 

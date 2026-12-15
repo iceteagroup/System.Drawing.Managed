@@ -8,8 +8,8 @@ The verification harness of `PLAN.md` section 5. It runs the same C# drawing cas
 and compares result sets image by image and number by number. Every engine phase of the rewrite must show that it is
 not worse than the build before it (side by side) and how far it is from GDI+ (against the goldens).
 
-Everything lives in `tests/System.Drawing.Corpus/` (one console app, `DrawingCorpus`, net8.0 by default, net9.0, net10.0 or
-net11.0 with `-p:SdmTfm=<tfm>`).
+Everything lives in `tests/System.Drawing.Corpus/` (one console app, `DrawingCorpus`, net8.0 by default, net9.0 or
+net10.0 with `-p:SdmTfm=<tfm>`).
 
 ```
 tests/System.Drawing.Corpus/
@@ -107,7 +107,7 @@ dotnet bin/sdm/Release/net8.0/DrawingCorpus.dll list       # ids and counts per 
 dotnet bin/sdm/Release/net8.0/DrawingCorpus.dll run --engine sdm-4.2 [--filter text/,fills/rect-*] [--exclude ...] [--timeout 10]
 ```
 
-For SDM's net9.0, net10.0 or net11.0 build, build and run with `-p:SdmTfm=<tfm>` (obj `obj/sdm-<tfm>/`, output
+For SDM's net9.0 or net10.0 build, build and run with `-p:SdmTfm=<tfm>` (obj `obj/sdm-<tfm>/`, output
 `bin/sdm/Release/<tfm>/`):
 
 ```bash
@@ -139,7 +139,7 @@ Images are written and read with the harness's own PNG codec (`Harness/PngCodec.
 SDM codec cannot corrupt the results or the comparison.
 
 The **gdiplus flavour** (`dotnet build -c Release -p:CorpusTarget=gdiplus`, output `bin/gdiplus/`) compiles the same
-sources against System.Drawing.Common (8.0.0; 9.0.23, 10.0.15 or 11.0.0 with `-p:SdmTfm=net9.0`, `net10.0` or `net11.0`). It only runs on Windows; on Linux every
+sources against System.Drawing.Common (8.0.0; 9.0.23 or 10.0.15 with `-p:SdmTfm=net9.0` or `net10.0`). It only runs on Windows; on Linux every
 case records the `TypeInitializationException` of System.Drawing.Common.
 
 ## Comparing
@@ -182,15 +182,15 @@ on `windows-latest`, with no reference to SDM.
 
 - Layout to copy into that repository's root (kept here under `tests/System.Drawing.Corpus/github/`):
   - `.github/workflows/golden-windows.yml`: on `push` (any branch) touching `golden/**` or the workflow file, and
-    `workflow_dispatch` (optional `filter` input). A matrix over the four target frameworks (`net8.0`, `net9.0`, `net10.0`, `net11.0`;
-    setup-dotnet installs 8.0.x to 11.0.x): each job builds `golden/DrawingCorpus.Golden.csproj -f <tfm>`, runs
+    `workflow_dispatch` (optional `filter` input). A matrix over the three target frameworks (`net8.0`, `net9.0`, `net10.0`;
+    setup-dotnet installs 8.0.x to 10.0.x): each job builds `golden/DrawingCorpus.Golden.csproj -f <tfm>`, runs
     `DrawingCorpus run --engine gdiplus --out out/<tfm>`, writes `ENVIRONMENT.txt` (commit, run ID, Windows build,
     gdiplus.dll and font file versions, target framework and System.Drawing.Common version) and uploads
-    `out/<tfm>/gdiplus` as the artifact `corpus-goldens-gdiplus-<tfm>-<sha>` (90 days). So one run gives four
-    artifacts: `net8.0` for `goldens/gdiplus/v1`, `net9.0` for `goldens/gdiplus/v1-net9`, `net10.0` for
-    `goldens/gdiplus/v1-net10`, and `net11.0`, which is checked against `v1-net10` (a new set only if it differs).
-  - `golden/DrawingCorpus.Golden.csproj` (targets net8.0 to net11.0, defines `CORPUS_GDIPLUS`, references
-    System.Drawing.Common 8.0.0, 9.0.23, 10.0.15 and 11.0.0), `golden/Directory.Build.props` (empty: stops the
+    `out/<tfm>/gdiplus` as the artifact `corpus-goldens-gdiplus-<tfm>-<sha>` (90 days). So one run gives three
+    artifacts: `net8.0` for `goldens/gdiplus/v1`, `net9.0` for `goldens/gdiplus/v1-net9` and `net10.0` for
+    `goldens/gdiplus/v1-net10`.
+  - `golden/DrawingCorpus.Golden.csproj` (targets net8.0 to net10.0, defines `CORPUS_GDIPLUS`, references
+    System.Drawing.Common 8.0.0, 9.0.23 and 10.0.15), `golden/Directory.Build.props` (empty: stops the
     import of the host repository's props), `golden/.gitignore`. Cases of .NET 9-only APIs are guarded with
     `#if !CORPUS_GDIPLUS || NET9_0_OR_GREATER`, so the net8.0 set simply lacks them.
   - `golden/src/`: `Program.cs`, `Cases/`, `Harness/`, copied from this repository.
@@ -285,7 +285,7 @@ Goldens are regenerated only on demand:
 1. A new or changed case lands here (changed cases bump `CaseRegistry.Version`).
 2. Export and push the golden job (`export.sh`, to the CI repository); or run it manually with
    `workflow_dispatch`.
-3. Download the artifacts (net8.0 to net11.0), check `ENVIRONMENT.txt` and a sample of images, compare each with
+3. Download the artifacts (net8.0 to net10.0), check `ENVIRONMENT.txt` and a sample of images, compare each with
    the previous golden set of its framework
    (`DrawingCorpus sbs --old <previous gdiplus> --new <new gdiplus>`): differences other than new cases mean the
    runner image (Windows/GDI+ or fonts) changed and must be explained in the commit message. The ten

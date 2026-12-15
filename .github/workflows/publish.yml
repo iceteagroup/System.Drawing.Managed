@@ -49,12 +49,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The library targets net8.0 to net11.0 and net48: the .NET 11 SDK builds every target.
+      # The library targets net8.0 to net10.0 and net48: the .NET 10 SDK builds every target.
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: |
-            10.0.x
-            11.0.x
+          dotnet-version: 10.0.x
 
       - uses: NuGet/setup-nuget@v2
 

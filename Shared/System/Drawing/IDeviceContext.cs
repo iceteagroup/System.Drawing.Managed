@@ -6,7 +6,7 @@ namespace System.Drawing;
 /// Defines methods for obtaining and releasing an existing handle to a Windows device context.
 /// </summary>
 /// <remarks>
-/// <see cref="Graphics"/> implements it. On net8.0 to net11.0 a device context exists only on Windows: elsewhere
+/// <see cref="Graphics"/> implements it. On net8.0 to net10.0 a device context exists only on Windows: elsewhere
 /// <see cref="GetHdc"/> throws <see cref="PlatformNotSupportedException"/>.
 /// </remarks>
 public interface IDeviceContext : IDisposable

@@ -19,7 +19,7 @@ dotnet run --project tools/IconArt -c Release -- Resources/Icons
 dotnet run --project tools/IconArt -c Release -- --sheet sheet.png   # contact sheet for review
 ```
 
-They are embedded in the net8.0 to net11.0 library (`System.Drawing.Resources.Icons.<name>.ico`); net48 uses the Windows
+They are embedded in the net8.0 to net10.0 library (`System.Drawing.Resources.Icons.<name>.ico`); net48 uses the Windows
 icons through GDI+.
 
 ## Use

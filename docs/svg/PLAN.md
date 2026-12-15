@@ -1,7 +1,7 @@
 # Managed SVG renderer: plan
 
 > **Moved into SDM.** The renderer was developed in a standalone repository and now lives in
-> System.Drawing.Managed (`Shared/System/Drawing/Svg`, compiled for net48, net8.0, net9.0, net10.0 and net11.0).
+> System.Drawing.Managed (`Shared/System/Drawing/Svg`, compiled for net48, net8.0, net9.0 and net10.0).
 > This is the original plan, kept for reference; the layout below shows the paths in SDM.
 
 Status: **draft, waiting for go.**

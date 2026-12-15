@@ -5,7 +5,6 @@
 #   net8.0   System.Drawing.Common 8.0.0   -> artifact corpus-goldens-gdiplus-net8.0-<sha>   (goldens/gdiplus/v1)
 #   net9.0   System.Drawing.Common 9.0.23  -> artifact corpus-goldens-gdiplus-net9.0-<sha>   (goldens/gdiplus/v1-net9)
 #   net10.0  System.Drawing.Common 10.0.15 -> artifact corpus-goldens-gdiplus-net10.0-<sha>  (goldens/gdiplus/v1-net10)
-#   net11.0  System.Drawing.Common 11.0.0  -> artifact corpus-goldens-gdiplus-net11.0-<sha>  (checked against v1-net10)
 # Nothing is committed: a maintainer reviews the artifacts and stores accepted sets as described in HARNESS.md.
 name: Corpus goldens (Windows GDI+)
 
@@ -33,19 +32,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tfm: ['net8.0', 'net9.0', 'net10.0', 'net11.0']
+        tfm: ['net8.0', 'net9.0', 'net10.0']
     steps:
       - name: Check out
         uses: actions/checkout@v4
 
-      - name: Set up .NET 8 to 11
+      - name: Set up .NET 8 to 10
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
             8.0.x
             9.0.x
             10.0.x
-            11.0.x
 
       - name: Build the golden runner (System.Drawing.Common, ${{ matrix.tfm }})
         shell: pwsh

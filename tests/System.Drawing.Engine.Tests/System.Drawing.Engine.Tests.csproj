@@ -2,7 +2,7 @@
   <!--
     Standalone build of the new engine (NET/System/Drawing/Engine) for fast iteration: it compiles only the engine
     sources, without the public API, so each rewrite stream builds in seconds. The same sources are also
-    compiled into System.Drawing.Managed (net8.0 to net11.0) by the main project.
+    compiled into System.Drawing.Managed (net8.0 to net10.0) by the main project.
   -->
   <PropertyGroup>
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>

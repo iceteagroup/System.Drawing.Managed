@@ -17,7 +17,7 @@ Files: `Program.cs` (modes, `--replay`), `Targets.cs` (the targets), `seed-corpu
 
 ## Build
 
-The library multi-targets up to net11.0. With an SDK that cannot build that (a .NET 10 SDK), pass
+The library multi-targets up to net10.0. With an SDK that cannot build that (a .NET 9 SDK), or to build one target, pass
 `-p:TargetFrameworks=net10.0` to every step:
 
 ```sh

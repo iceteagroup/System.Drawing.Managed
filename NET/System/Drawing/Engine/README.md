@@ -4,7 +4,7 @@ The clean-room engine that replaced the third-party imaging, drawing and font li
 `docs/rewrite/PLAN.md`; clean-room rules: `docs/rewrite/CLEAN-ROOM.md`.
 
 Everything here is `internal`, namespace `System.Drawing.Engine.*`, and is compiled both into the library (net8.0
-to net11.0) and standalone by `tests/System.Drawing.Engine.Tests` (fast builds, without the public API). The public API is wired
+to net10.0) and standalone by `tests/System.Drawing.Engine.Tests` (fast builds, without the public API). The public API is wired
 to the engine by the coordinator, replacing the vendored code of that area in place (there is no runtime
 switch), once a stream's exit criteria are met.
 
