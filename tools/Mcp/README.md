@@ -27,8 +27,8 @@ and so on.
 The server ships inside the **IceTeaGroup.SystemDrawing-NT** package, in `tools/mcp` (there is no separate package). It needs
 .NET 10 or later and uses the package's own `lib/netX.0` library.
 
-Get the package once, for example with `dotnet add package IceTeaGroup.SystemDrawing-NT` in any project, or
-`nuget install IceTeaGroup.SystemDrawing-NT -OutputDirectory <folder>`, then point the MCP client at the server:
+Get the package once, for example with `dotnet add package IceTeaGroup.SystemDrawing-NT --prerelease` in any project, or
+`nuget install IceTeaGroup.SystemDrawing-NT -Prerelease -OutputDirectory <folder>`, then point the MCP client at the server:
 
 ```json
 {
