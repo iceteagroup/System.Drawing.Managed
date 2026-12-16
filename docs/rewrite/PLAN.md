@@ -83,23 +83,25 @@ Framework with `Polyfills/` and `NET/System/Drawing/Compat`, scalar kernels only
 
 ## 4. Target architecture (`NET/`)
 
-```
-Public API (unchanged): Graphics, Bitmap, Image, Pen, Brushes, GraphicsPath, Region, Font, StringFormat, …
-└─ Engine (internal, new namespace e.g. System.Drawing.Engine)
-   ├─ Pixels: PixelBuffer (all GDI+ PixelFormats incl. indexed 1/4/8bpp, 16bpp 555/565/1555/gray,
-   │          24/32/PArgb/48/64), conversions, palette, LockBits (zero-copy where layout matches)
-   ├─ Raster: scanline coverage rasterizer (nonzero/even-odd, AA and aliased, GDI+ pixel-offset rules),
-   │          span compositor (SourceOver/SourceCopy, premultiplied math, CompositingQuality/gamma)
-   ├─ Geometry: path flattening, transforms, stroker (joins/caps/dash/compound/custom caps/pen transform),
-   │            Widen, hit testing
-   ├─ Region: scan-based regions (sorted rectangle bands, like GDI+); exact set ops; clip in device space
-   ├─ Paint: solid, hatch (53 patterns), linear/path gradient, texture (all WrapModes), sampled brushes
-   ├─ Imaging: resampling (nearest/bilinear/bicubic/high-quality), ImageAttributes pipeline, DrawImage mapping
-   ├─ Codecs: BMP, PNG, GIF (animated), JPEG, ICO/CUR, TIFF (multi-page), WebP; encoders with EncoderParameters
-   ├─ Text: font discovery (Windows/fontconfig dirs/macOS), OpenType/TrueType/CFF parser, glyph outlines,
-   │        metrics, kerning, GSUB/GPOS (basic features first), bidi, line breaking, StringFormat layout
-   │        (wrap, trim, ellipsis, tabs, hotkey prefix, vertical, RTL), glyph cache
-   └─ Metafile: WMF/EMF/EMF+ parser and player onto Graphics (separate analysis)
+```mermaid
+flowchart TB
+    api["<b>Public API</b> (unchanged)<br/>Graphics, Bitmap, Image,<br/>Pen, Brushes,<br/>GraphicsPath, Region,<br/>Font, StringFormat, …"]
+    subgraph engine ["Engine (internal, new namespace e.g. System.Drawing.Engine)"]
+        direction LR
+        pixels["<b>Pixels</b><br/>PixelBuffer (all GDI+<br/>PixelFormats incl.<br/>indexed 1/4/8bpp, 16bpp<br/>555/565/1555/gray,<br/>24/32/PArgb/48/64),<br/>conversions, palette,<br/>LockBits (zero-copy<br/>where layout matches)"]
+        raster["<b>Raster</b><br/>scanline coverage<br/>rasterizer<br/>(nonzero/even-odd, AA<br/>and aliased, GDI+<br/>pixel-offset rules),<br/>span compositor<br/>(SourceOver/SourceCopy,<br/>premultiplied math,<br/>CompositingQuality/gamma)"]
+        geometry["<b>Geometry</b><br/>path flattening,<br/>transforms, stroker<br/>(joins/caps/dash/compound/custom<br/>caps/pen transform),<br/>Widen, hit testing"]
+        region["<b>Region</b><br/>scan-based regions<br/>(sorted rectangle bands,<br/>like GDI+); exact set<br/>ops; clip in device<br/>space"]
+        paint["<b>Paint</b><br/>solid, hatch (53<br/>patterns), linear/path<br/>gradient, texture (all<br/>WrapModes), sampled<br/>brushes"]
+        imaging["<b>Imaging</b><br/>resampling (nearest,<br/>bilinear, bicubic,<br/>high-quality),<br/>ImageAttributes<br/>pipeline, DrawImage<br/>mapping"]
+        codecs["<b>Codecs</b><br/>BMP, PNG, GIF<br/>(animated), JPEG,<br/>ICO/CUR, TIFF<br/>(multi-page), WebP;<br/>encoders with<br/>EncoderParameters"]
+        text["<b>Text</b><br/>font discovery<br/>(Windows/fontconfig<br/>dirs/macOS),<br/>OpenType/TrueType/CFF<br/>parser, glyph outlines,<br/>metrics, kerning,<br/>GSUB/GPOS (basic<br/>features first), bidi,<br/>line breaking,<br/>StringFormat layout<br/>(wrap, trim, ellipsis,<br/>tabs, hotkey prefix,<br/>vertical, RTL), glyph<br/>cache"]
+        metafile["<b>Metafile</b><br/>WMF/EMF/EMF+ parser and<br/>player onto Graphics<br/>(separate analysis)"]
+        pixels ~~~ raster ~~~ geometry
+        region ~~~ paint ~~~ imaging
+        codecs ~~~ text ~~~ metafile
+    end
+    api --> engine
 ```
 
 Design notes:
