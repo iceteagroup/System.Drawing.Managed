@@ -627,6 +627,23 @@ internal sealed class ColorTransform
 			}
 		}
 
+		if (SimdMath.UseVector128)
+		{
+			// CoreCLR's 128-bit path (ARM64): the Vector256 steps on four pixels. Mono takes the basic path below.
+			Vector128<float> scale = Vector128.Create(s);
+			Vector128<float> half = Vector128.Create(0.5f);
+			Vector128<float> max = Vector128.Create(255f);
+			Vector128<uint> rgb = Vector128.Create(0x00FFFFFFu);
+			for (; k + 4 <= n; k += 4)
+			{
+				Vector128<uint> c = Vector128.LoadUnsafe(ref p, (nuint)k);
+				Vector128<float> a = SimdMath.ToSingle(Vector128.ShiftRightLogical(c, 24)) * scale;
+				a = Vector128.Min(Vector128.Max(a, Vector128<float>.Zero), max);
+				Vector128<uint> oa = SimdMath.ToUInt32Truncate(a + half);
+				((c & rgb) | Vector128.ShiftLeft(oa, 24)).StoreUnsafe(ref p, (nuint)k);
+			}
+		}
+
 		if (SimdMath.UseVector128Basic)
 		{
 			Vector128<float> scale = Vector128.Create(s);

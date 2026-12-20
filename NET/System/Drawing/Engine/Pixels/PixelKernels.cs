@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 #if NET
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 #endif
 
@@ -73,6 +74,25 @@ internal static partial class PixelConverter
 					Vector256<uint> g = ((Vector256.ShiftRightLogical(c, 8) & maskG) * a) + halfG;
 					g = Vector256.ShiftRightLogical(g + Vector256.ShiftRightLogical(g, 8), 8);
 					c = Vector256.ShiftLeft(a, 24) | Vector256.ShiftLeft(g, 8) | rb;
+				}
+
+				c.StoreUnsafe(ref d, (nuint)i);
+			}
+		}
+
+		if (SimdMath.UseVector128 && AdvSimd.Arm64.IsSupported)
+		{
+			// ARM64: alpha broadcast to the bytes of its pixel with one table lookup, every byte scaled by it with
+			// PixelMath.Scale8 (round(c · a / 255), the same rounding), and the alpha byte put back.
+			Vector128<byte> alphaIndices = Vector128.Create((byte)3, 3, 3, 3, 7, 7, 7, 7, 11, 11, 11, 11, 15, 15, 15, 15);
+			Vector128<uint> opaque = Vector128.Create(0xFF000000u);
+			for (; i + 4 <= n; i += 4)
+			{
+				Vector128<uint> c = Vector128.LoadUnsafe(ref s, (nuint)i);
+				if (!Vector128.EqualsAll(c & opaque, opaque))
+				{
+					Vector128<byte> a = AdvSimd.Arm64.VectorTableLookup(c.AsByte(), alphaIndices);
+					c = Vector128.ConditionalSelect(opaque, c, Raster.PixelMath.Scale8(c.AsByte(), a).AsUInt32());
 				}
 
 				c.StoreUnsafe(ref d, (nuint)i);
