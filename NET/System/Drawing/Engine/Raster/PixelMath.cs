@@ -135,12 +135,13 @@ internal static class PixelMath
 		{
 			ref byte d = ref Unsafe.As<uint, byte>(ref MemoryMarshal.GetReference(destination));
 			Vector128<ushort> f = Vector128.Create((ushort)factor);
+			Vector128<byte> fb = Vector128.Create((byte)factor);
 			Vector128<byte> a = Vector128.Create(add).AsByte();
 			for (; i <= destination.Length - 4; i += 4)
 			{
 				nuint offset = (nuint)i * 4;
 				Vector128<byte> v = Vector128.LoadUnsafe(ref d, offset);
-				(ScaleVector(v, f, f) + a).StoreUnsafe(ref d, offset);
+				((AdvSimd.IsSupported ? Scale8(v, fb) : ScaleVector(v, f, f)) + a).StoreUnsafe(ref d, offset);
 			}
 		}
 #endif
@@ -187,11 +188,12 @@ internal static class PixelMath
 			ref byte d = ref Unsafe.As<uint, byte>(ref MemoryMarshal.GetReference(destination));
 			ref byte s = ref Unsafe.As<uint, byte>(ref MemoryMarshal.GetReference(source));
 			Vector128<ushort> f = Vector128.Create((ushort)factor);
+			Vector128<byte> fb = Vector128.Create((byte)factor);
 			for (; i <= n - 4; i += 4)
 			{
 				nuint offset = (nuint)i * 4;
 				Vector128<byte> v = Vector128.LoadUnsafe(ref d, offset);
-				(ScaleVector(v, f, f) + Vector128.LoadUnsafe(ref s, offset)).StoreUnsafe(ref d, offset);
+				((AdvSimd.IsSupported ? Scale8(v, fb) : ScaleVector(v, f, f)) + Vector128.LoadUnsafe(ref s, offset)).StoreUnsafe(ref d, offset);
 			}
 		}
 #endif
@@ -361,9 +363,8 @@ internal static class PixelMath
 
 				// 255 - alpha, broadcast to the four bytes of each pixel.
 				Vector128<byte> inv = ~(Vector128.ShiftRightLogical(sv.AsUInt32(), 24) * spread).AsByte();
-				(Vector128<ushort> flo, Vector128<ushort> fhi) = Vector128.Widen(inv);
 				Vector128<byte> dv = Vector128.LoadUnsafe(ref d, offset);
-				(ScaleVector(dv, flo, fhi) + sv).StoreUnsafe(ref d, offset);
+				(ScaleBytes(dv, inv) + sv).StoreUnsafe(ref d, offset);
 			}
 		}
 #endif
@@ -453,11 +454,9 @@ internal static class PixelMath
 				Vector128<byte> sv = hasSource ? Vector128.LoadUnsafe(ref s, offset) : solidV;
 				Vector128<uint> c32 = Vector128.WidenLower(Vector128.WidenLower(Vector128.CreateScalar(cover).AsByte()));
 				Vector128<byte> factor = (c32 * spread).AsByte();
-				(Vector128<ushort> flo, Vector128<ushort> fhi) = Vector128.Widen(factor);
-				Vector128<byte> scaled = ScaleVector(sv, flo, fhi);
+				Vector128<byte> scaled = ScaleBytes(sv, factor);
 				Vector128<byte> inv = copy ? ~factor : ~(Vector128.ShiftRightLogical(scaled.AsUInt32(), 24) * spread).AsByte();
-				(flo, fhi) = Vector128.Widen(inv);
-				(ScaleVector(Vector128.LoadUnsafe(ref d, offset), flo, fhi) + scaled).StoreUnsafe(ref d, offset);
+				(ScaleBytes(Vector128.LoadUnsafe(ref d, offset), inv) + scaled).StoreUnsafe(ref d, offset);
 			}
 		}
 #endif
@@ -525,6 +524,7 @@ internal static class PixelMath
 		{
 			(Vector256<ushort> sl, Vector256<ushort> sh) = Vector256.Widen(Vector256.Create(solid).AsByte());
 			(Vector128<ushort> sl128, Vector128<ushort> sh128) = Vector128.Widen(Vector128.Create(solid).AsByte());
+			Vector128<byte> solidBytes128 = Vector128.Create(solid).AsByte();
 			Vector256<uint> solid256 = Vector256.Create(solid);
 			Vector128<uint> solid128 = Vector128.Create(solid);
 			Vector256<uint> spread = Vector256.Create(0x01010101u);
@@ -583,11 +583,9 @@ internal static class PixelMath
 					}
 
 					Vector128<byte> factor = (Vector128.WidenLower(Vector128.WidenLower(Vector128.CreateScalar(cover).AsByte())) * spread128).AsByte();
-					(Vector128<ushort> flo, Vector128<ushort> fhi) = Vector128.Widen(factor);
-					Vector128<byte> scaled = Vector128.Narrow(Scale16(sl128, flo), Scale16(sh128, fhi));
+					Vector128<byte> scaled = AdvSimd.IsSupported ? Scale8(solidBytes128, factor) : ScaleWidened(sl128, sh128, factor);
 					Vector128<byte> inv = opaque ? ~factor : ~(Vector128.ShiftRightLogical(scaled.AsUInt32(), 24) * spread128).AsByte();
-					(flo, fhi) = Vector128.Widen(inv);
-					(ScaleVector(Vector128.LoadUnsafe(ref di).AsByte(), flo, fhi) + scaled).AsUInt32().StoreUnsafe(ref di);
+					(ScaleBytes(Vector128.LoadUnsafe(ref di).AsByte(), inv) + scaled).AsUInt32().StoreUnsafe(ref di);
 				}
 
 				for (; i < n; i++)
@@ -897,6 +895,31 @@ internal static class PixelMath
 		(Vector128<ushort> flo, Vector128<ushort> fhi) = Vector128.Widen(f);
 		return Vector128.Narrow(Scale16(vlo, flo), Scale16(vhi, fhi));
 	}
+
+	/// <summary>
+	/// round(v · f / 255) per byte for factors given as bytes: <see cref="Scale8"/> on ARM64 (three multiply-and-narrow
+	/// steps per half), else the factors widened for <see cref="ScaleVector(Vector128{byte}, Vector128{ushort}, Vector128{ushort})"/>.
+	/// The same bytes either way.
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static Vector128<byte> ScaleBytes(Vector128<byte> v, Vector128<byte> f)
+	{
+		if (AdvSimd.IsSupported)
+		{
+			return Scale8(v, f);
+		}
+
+		(Vector128<ushort> flo, Vector128<ushort> fhi) = Vector128.Widen(f);
+		return ScaleVector(v, flo, fhi);
+	}
+
+	/// <summary>round(v · f / 255) per byte, v already widened to <paramref name="vlo"/> and <paramref name="vhi"/>.</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static Vector128<byte> ScaleWidened(Vector128<ushort> vlo, Vector128<ushort> vhi, Vector128<byte> f)
+	{
+		(Vector128<ushort> flo, Vector128<ushort> fhi) = Vector128.Widen(f);
+		return Vector128.Narrow(Scale16(vlo, flo), Scale16(vhi, fhi));
+	}
 #endif
 
 	/// <summary>
@@ -936,6 +959,7 @@ internal static class PixelMath
 		if (SimdMath.UseVector128 && n - i >= 4)
 		{
 			(Vector128<ushort> sl, Vector128<ushort> sh) = Vector128.Widen(Vector128.Create(solid).AsByte());
+			Vector128<byte> solidBytes = Vector128.Create(solid).AsByte();
 			Vector128<uint> spread = Vector128.Create(0x01010101u);
 			Vector128<byte> spreadIndices = Vector128.Create((byte)0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3);
 			bool shuffle = SimdMath.HasShuffle;
@@ -950,12 +974,10 @@ internal static class PixelMath
 				Vector128<byte> factor = shuffle
 					? SimdMath.Shuffle(Vector128.CreateScalar(cover).AsByte(), spreadIndices)
 					: (Vector128.WidenLower(Vector128.WidenLower(Vector128.CreateScalar(cover).AsByte())) * spread).AsByte();
-				(Vector128<ushort> flo, Vector128<ushort> fhi) = Vector128.Widen(factor);
-				Vector128<byte> scaled = Vector128.Narrow(Scale16(sl, flo), Scale16(sh, fhi));
+				Vector128<byte> scaled = AdvSimd.IsSupported ? Scale8(solidBytes, factor) : ScaleWidened(sl, sh, factor);
 				Vector128<byte> inv = opaque ? ~factor : ~(Vector128.ShiftRightLogical(scaled.AsUInt32(), 24) * spread).AsByte();
-				(flo, fhi) = Vector128.Widen(inv);
 				ref uint di = ref Unsafe.Add(ref d, i);
-				(ScaleVector(Vector128.LoadUnsafe(ref di).AsByte(), flo, fhi) + scaled).AsUInt32().StoreUnsafe(ref di);
+				(ScaleBytes(Vector128.LoadUnsafe(ref di).AsByte(), inv) + scaled).AsUInt32().StoreUnsafe(ref di);
 			}
 		}
 #endif
