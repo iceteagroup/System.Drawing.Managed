@@ -15,6 +15,12 @@ internal sealed class CssMatchContext
 	private SvgElement[]? lastList;
 	private SvgElement? lastParent;
 
+	/// <summary>
+	/// Gets the comparison of element names: case-sensitive in SVG, not in HTML (whose element names are in lowercase
+	/// in the tree).
+	/// </summary>
+	public StringComparison TypeComparison { get; init; } = StringComparison.Ordinal;
+
 	/// <summary>Returns the element's 0-based position among its element siblings, and their count.</summary>
 	public (int Index, int Count) GetChildIndex(SvgElement element)
 	{

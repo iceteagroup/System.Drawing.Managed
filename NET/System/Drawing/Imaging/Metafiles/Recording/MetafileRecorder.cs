@@ -684,6 +684,12 @@ internal sealed class MetafileRecorder : GraphicsRecorder
 			: (uint)this.UseObject(ObjectKind.StringFormat, b => EmfPlusObjectWriter.WriteStringFormat(b, format));
 		StringFormat? defaultFormat = format is null ? new StringFormat() : null;
 		StringFormat used = format ?? defaultFormat!;
+		if (g.TextLayoutModeOverride == TextLayoutMode.Css)
+		{
+			// GDI+ has no record for the CSS layout: a comment for our playback, which others skip.
+			this.Comment(CssTextRecord.Write(g.CssTextOptionsSnapshot, TextLayoutBridge.GetUnitsPerCssPixel(font, g.GetEmSize(font))));
+		}
+
 		int at = this.Begin(EmfPlusRecordKind.DrawString, (ushort)(flags | fontId));
 		this.records.U32(brushId);
 		this.records.U32(formatId);

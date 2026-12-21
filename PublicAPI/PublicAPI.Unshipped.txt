@@ -1,6 +1,69 @@
 #nullable enable
-System.Drawing.TextureBrush.InterpolationMode.get -> System.Drawing.Drawing2D.InterpolationMode
-System.Drawing.TextureBrush.InterpolationMode.set -> void
+System.Drawing.Graphics.DrawHtml(string? html, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> void
+System.Drawing.Graphics.DrawMarkdown(string? text, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> void
+System.Drawing.Graphics.MeasureHtml(string? html, System.Drawing.Font! font, float width, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.SizeF
+System.Drawing.Graphics.MeasureMarkdown(string? text, System.Drawing.Font! font, float width, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.SizeF
+System.Drawing.Markup.MarkupDocument
+System.Drawing.Markup.MarkupDocument.Append(string! text) -> void
+System.Drawing.Markup.MarkupDocument.Draw(System.Drawing.Graphics! graphics, System.Drawing.PointF location) -> void
+System.Drawing.Markup.MarkupDocument.GetLinkAt(System.Drawing.PointF point) -> System.Drawing.Markup.MarkupLink?
+System.Drawing.Markup.MarkupDocument.GetPositionAt(System.Drawing.PointF point) -> int
+System.Drawing.Markup.MarkupDocument.GetText() -> string!
+System.Drawing.Markup.MarkupDocument.GetText(int start, int length) -> string!
+System.Drawing.Markup.MarkupDocument.GetTextBounds(int start, int length) -> System.Drawing.RectangleF[]!
+System.Drawing.Markup.MarkupDocument.GetWordAt(int position, out int start, out int length) -> void
+System.Drawing.Markup.MarkupDocument.Layout(float width) -> System.Drawing.SizeF
+System.Drawing.Markup.MarkupDocument.Links.get -> System.Collections.Generic.IReadOnlyList<System.Drawing.Markup.MarkupLink!>!
+System.Drawing.Markup.MarkupDocument.Objects.get -> System.Collections.Generic.IReadOnlyList<System.Drawing.Markup.MarkupObject!>!
+System.Drawing.Markup.MarkupDocument.Restyle(System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> void
+System.Drawing.Markup.MarkupDocument.Scale.get -> float
+System.Drawing.Markup.MarkupDocument.Scale.set -> void
+System.Drawing.Markup.MarkupDocument.Select(int start, int length) -> void
+System.Drawing.Markup.MarkupDocument.SelectionLength.get -> int
+System.Drawing.Markup.MarkupDocument.SelectionStart.get -> int
+System.Drawing.Markup.MarkupDocument.SetImage(string! source, System.Drawing.Image? image) -> void
+System.Drawing.Markup.MarkupDocument.Size.get -> System.Drawing.SizeF
+System.Drawing.Markup.MarkupDocument.TextLength.get -> int
+System.Drawing.Markup.MarkupLink
+System.Drawing.Markup.MarkupLink.Length.get -> int
+System.Drawing.Markup.MarkupLink.Start.get -> int
+System.Drawing.Markup.MarkupLink.Title.get -> string?
+System.Drawing.Markup.MarkupLink.Url.get -> string!
+System.Drawing.Markup.MarkupObject
+System.Drawing.Markup.MarkupObject.Bounds.get -> System.Drawing.RectangleF
+System.Drawing.Markup.MarkupObject.Info.get -> string!
+System.Drawing.Markup.MarkupObject.IsComplete.get -> bool
+System.Drawing.Markup.MarkupObject.Name.get -> string!
+System.Drawing.Markup.MarkupObject.Size.get -> System.Drawing.SizeF
+System.Drawing.Markup.MarkupObject.Size.set -> void
+System.Drawing.Markup.MarkupObject.Tag.get -> object?
+System.Drawing.Markup.MarkupObject.Tag.set -> void
+System.Drawing.Markup.MarkupObject.Text.get -> string!
+System.Drawing.Markup.MarkupStyle
+System.Drawing.Markup.MarkupStyle.AccentColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupStyle.AccentColor.set -> void
+System.Drawing.Markup.MarkupStyle.BorderColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupStyle.BorderColor.set -> void
+System.Drawing.Markup.MarkupStyle.CodeBackColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupStyle.CodeBackColor.set -> void
+System.Drawing.Markup.MarkupStyle.ForeColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupStyle.ForeColor.set -> void
+System.Drawing.Markup.MarkupStyle.ImageResolver.get -> System.Func<string!, System.Drawing.Image?>?
+System.Drawing.Markup.MarkupStyle.ImageResolver.set -> void
+System.Drawing.Markup.MarkupStyle.LinkColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupStyle.LinkColor.set -> void
+System.Drawing.Markup.MarkupStyle.MarkupStyle() -> void
+System.Drawing.Markup.MarkupStyle.MonospaceFontFamily.get -> System.Drawing.FontFamily?
+System.Drawing.Markup.MarkupStyle.MonospaceFontFamily.set -> void
+System.Drawing.Markup.MarkupStyle.MutedColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupStyle.MutedColor.set -> void
+System.Drawing.Markup.MarkupStyle.ObjectNames.get -> System.Collections.Generic.ICollection<string!>!
+System.Drawing.Markup.MarkupStyle.RightToLeft.get -> bool
+System.Drawing.Markup.MarkupStyle.RightToLeft.set -> void
+System.Drawing.Markup.MarkupStyle.SelectionColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupStyle.SelectionColor.set -> void
+System.Drawing.Markup.MarkupStyle.StyleSheet.get -> string?
+System.Drawing.Markup.MarkupStyle.StyleSheet.set -> void
 System.Drawing.Svg.SvgLimits.MaxLayerPixels.get -> long
 System.Drawing.Svg.SvgLimits.MaxLayerPixels.set -> void
 System.Drawing.Svg.SvgLimits.MaxReferenceInstances.get -> int
@@ -9,3 +72,7 @@ System.Drawing.Svg.SvgLimits.MaxRenderedElements.get -> int
 System.Drawing.Svg.SvgLimits.MaxRenderedElements.set -> void
 System.Drawing.Svg.SvgRenderOptions.CancellationToken.get -> System.Threading.CancellationToken
 System.Drawing.Svg.SvgRenderOptions.CancellationToken.set -> void
+System.Drawing.TextureBrush.InterpolationMode.get -> System.Drawing.Drawing2D.InterpolationMode
+System.Drawing.TextureBrush.InterpolationMode.set -> void
+static System.Drawing.Markup.MarkupDocument.FromHtml(string! html, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
+static System.Drawing.Markup.MarkupDocument.FromMarkdown(string! text, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!

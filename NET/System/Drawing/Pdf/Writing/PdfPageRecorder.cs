@@ -327,7 +327,8 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 		}
 
 		using GraphicsPath path = new();
-		path.AddString(text, font.FontFamily, (int)font.Style, g.GetEmSize(font), layout, format);
+		float emSize = g.GetEmSize(font);
+		path.AddText(text, font.FontFamily, (int)font.Style, emSize, layout, GetLayoutFormat(g, font, emSize, format));
 		if (path.PointCount == 0)
 		{
 			return;
@@ -351,6 +352,12 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 		this.Fill(g, brush, geometry, clip);
 	}
 
+	// The CSS layout is that of the graphics when it was set there: its text is where a browser and the screen have it.
+	private static TextLayoutFormat GetLayoutFormat(Graphics g, Font font, float emSize, StringFormat? format)
+		=> g.TextLayoutModeOverride == TextLayoutMode.Css
+			? TextLayoutBridge.ToLayoutFormat(format, TextLayoutMode.Css, TextLayoutBridge.GetUnitsPerCssPixel(font, emSize), g.CssTextOptionsSnapshot)
+			: TextLayoutBridge.ToLayoutFormat(format, TextLayoutBridge.DefaultTextLayoutMode, 1F);
+
 	/// <summary>
 	/// Draws a string as PDF text (9.4): the glyphs of the layout shown with their embedded TrueType faces, so viewers can
 	/// select, search and copy it. Returns <see langword="false"/> when a glyph cannot be shown that way (CFF or variable
@@ -367,7 +374,7 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 		TextLayout layout = TextLayout.Rent();
 		try
 		{
-			layout.Run(text, TextLayoutBridge.CreateLayoutFont(font, emSize), layoutRect, TextLayoutBridge.ToLayoutFormat(format, TextLayoutBridge.DefaultTextLayoutMode, 1F));
+			layout.Run(text, TextLayoutBridge.CreateLayoutFont(font, emSize), layoutRect, GetLayoutFormat(g, font, emSize, format));
 			ReadOnlySpan<PlacedGlyph> glyphs = layout.Glyphs;
 			foreach (PlacedGlyph glyph in glyphs)
 			{

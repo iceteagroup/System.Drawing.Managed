@@ -210,8 +210,10 @@ internal sealed partial class EmfPlusPlayback : IDisposable
 		EmfPlusReader r = new(data);
 		switch (kind)
 		{
-			case EmfPlusRecordKind.Header:
 			case EmfPlusRecordKind.Comment:
+				this.isCssText = CssTextRecord.TryRead(data, out this.cssTextOptions);
+				return WmfRecordStatus.Played;
+			case EmfPlusRecordKind.Header:
 				return WmfRecordStatus.Played;
 			case EmfPlusRecordKind.EndOfFile:
 				this.ended = true;

@@ -216,7 +216,7 @@ internal sealed class CssCompoundSelector
 	/// <summary>Returns true when the compound matches the element.</summary>
 	public bool Matches(SvgElement element, CssMatchContext context)
 	{
-		if (this.NeverMatches || (this.TypeName != null && !string.Equals(this.TypeName, element.LocalName, StringComparison.Ordinal)))
+		if (this.NeverMatches || (this.TypeName != null && !string.Equals(this.TypeName, element.LocalName, context.TypeComparison)))
 		{
 			return false;
 		}

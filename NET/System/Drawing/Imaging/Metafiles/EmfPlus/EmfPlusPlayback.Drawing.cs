@@ -3,6 +3,7 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging.Metafiles.Emf;
 using System.Drawing.Imaging.Metafiles.Wmf;
+using System.Drawing.Text;
 using System.Numerics;
 
 namespace System.Drawing.Imaging.Metafiles.EmfPlus;
@@ -383,8 +384,17 @@ internal sealed partial class EmfPlusPlayback
 		_ => 1 / this.dpiX,
 	};
 
+	// The options of CssTextRecord, for the next text.
+	private bool isCssText;
+	private CssTextOptions? cssTextOptions;
+
 	private WmfRecordStatus DrawString(ushort flags, ref EmfPlusReader r)
 	{
+		bool isCss = this.isCssText;
+		CssTextOptions? options = this.cssTextOptions;
+		this.isCssText = false;
+		this.cssTextOptions = null;
+
 		// BrushId, FormatID, Length, LayoutRect, String.
 		uint brushId = r.U32();
 		uint formatId = r.U32();
@@ -398,17 +408,33 @@ internal sealed partial class EmfPlusPlayback
 
 		StringFormat? format = formatId < EmfLimits.MaxPlusObjects ? this.objects[formatId] as StringFormat : null;
 		Font font = plusFont.GetFont(this.ToWorld(plusFont.EmSize, plusFont.Unit));
-		return this.Fill(flags, brushId, brush =>
+		TextLayoutMode? mode = this.graphics.TextLayoutModeOverride;
+		CssTextOptions? before = this.graphics.CssTextOptionsSnapshot;
+		if (isCss)
 		{
-			if (layout.Width <= 0 && layout.Height <= 0)
+			this.graphics.TextLayoutModeOverride = TextLayoutMode.Css;
+			this.graphics.CssTextOptionsSnapshot = options;
+		}
+
+		try
+		{
+			return this.Fill(flags, brushId, brush =>
 			{
-				this.graphics.DrawString(text, font, brush, layout.Location, format);
-			}
-			else
-			{
-				this.graphics.DrawString(text, font, brush, layout, format);
-			}
-		});
+				if (layout.Width <= 0 && layout.Height <= 0)
+				{
+					this.graphics.DrawString(text, font, brush, layout.Location, format);
+				}
+				else
+				{
+					this.graphics.DrawString(text, font, brush, layout, format);
+				}
+			});
+		}
+		finally
+		{
+			this.graphics.TextLayoutModeOverride = mode;
+			this.graphics.CssTextOptionsSnapshot = before;
+		}
 	}
 
 	private WmfRecordStatus DrawDriverString(ushort flags, ref EmfPlusReader r)

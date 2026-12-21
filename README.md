@@ -1002,6 +1002,49 @@ probes), `compare.js` writes the report
 (`report.md` is the latest), `make-golden.js` the golden files of the unit tests (`golden/`), `make-fonts.py` the
 renamed font subsets (`fonts/`).
 
+## Markdown and HTML
+
+`Graphics.DrawMarkdown` and `DrawHtml` (SDM extensions) draw formatted text the way `DrawString` draws plain text:
+headings, lists, tables, quotes, code, links and images, wrapped to the width of a rectangle. The parsers, the CSS and
+the layout are SDM's own; there is no browser and no other package behind them.
+
+```csharp
+using System.Drawing.Markup;
+
+graphics.DrawMarkdown("# Order 10248\n\nShips **today**.\n\n- Queso Cabrales\n- Mozzarella", font, bounds);
+graphics.DrawHtml("<p>Total <b style='color: #b91c1c'>440.00</b></p>", font, bounds);
+SizeF size = graphics.MeasureMarkdown(text, font, width);
+```
+
+A control keeps a `MarkupDocument`, which it lays out once and draws many times:
+
+```csharp
+var document = MarkupDocument.FromMarkdown(text, font, new MarkupStyle { LinkColor = Color.Teal });
+SizeF size = document.Layout(width);                // no Graphics needed
+document.Draw(graphics, location);
+
+document.Append(" more text");                      // Markdown that arrives in parts: only its end is parsed again
+MarkupLink? link = document.GetLinkAt(point);       // the application opens it
+document.Select(start, length);                     // GetPositionAt, GetWordAt and GetTextBounds give the positions
+string selected = document.GetText(start, length);
+```
+
+- `MarkupStyle` has the colors, the font of code, a style sheet of the application (`StyleSheet`), right-to-left text and
+  `ImageResolver`, which returns the image of a source. Nothing is ever loaded from the disk or the network, and links
+  are only reported. An image that arrives later goes in with `SetImage`.
+- The fenced code blocks named in `MarkupStyle.ObjectNames` are left to the application: `Objects` has their text and
+  the place to show a chart, a card or a control in, of the size the application gives.
+- The font size is in CSS pixels; `Scale` is the units of the drawing per CSS pixel (1.5 on a display at 150 %).
+- Metafiles, PDF pages and printed pages get text and shapes, with the text where the screen has it. Metafiles record it
+  as EMF+ text; other players than SDM lay that text out themselves, so words can be slightly off in them.
+
+Markdown is CommonMark's blocks and inlines with GitHub's tables, task lists, strikethrough and bare links. HTML in
+Markdown is shown as text, never interpreted; link reference definitions (`[a]: url`) and syntax colors are not
+supported. HTML has the elements of documents and mail, `<style>` and `style` with type, class, id, attribute and
+structural selectors, `!important`, fonts, colors, margins, padding, borders, widths, lists and tables with spans and
+collapsed borders. Scripts, forms, flexbox, grid, floats, positioning, background images and CSS variables are not
+supported. `tests/System.Drawing.Markup.Tests` compares pages with what Chromium shows.
+
 ## Texture brushes with hard pixel edges
 
 GDI+ samples a `TextureBrush` bilinearly, whatever the `InterpolationMode` of the graphics, and so does SDM by

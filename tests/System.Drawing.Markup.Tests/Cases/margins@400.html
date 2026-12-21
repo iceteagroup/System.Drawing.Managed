@@ -1,0 +1,16 @@
+<style>
+div { background-color: #dbeafe } p { background-color: #fde68a }
+.b { border: 1px solid #1e3a8a } .pad { padding: 7px }
+</style>
+<p>First, its margin above stays</p>
+<div><p>The margins of this go through the block</p></div>
+<div class="b"><p>These stay inside a border</p><p>Second</p></div>
+<div class="pad"><p style="margin:20px 0 5px">Padding keeps them too</p></div>
+<p></p><div></div>
+<p style="margin-bottom:-6px">A negative margin</p>
+<p style="margin-top:20px">After it: 20 and -6</p>
+<div style="margin:0 auto;width:50%">Half as wide, in the middle</div>
+<div style="margin-left:auto;width:120px;box-sizing:border-box;padding:0 10px;border:5px solid gray">On the right</div>
+<div style="max-width:200px;min-height:50px">At most 200 wide and at least 50 high</div>
+<div style="margin:10px;padding:5% 10%">Percentages of the width around</div>
+<div><div><p>Deep</p></div><p>Deep too</p></div>

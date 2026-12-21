@@ -422,7 +422,7 @@ namespace System.Drawing
 		/// <summary>
 		/// Returns the names of the families that are metric-compatible with <paramref name="name"/>.
 		/// </summary>
-		private static string[] GetMetricCompatibleNames(string name)
+		internal static string[] GetMetricCompatibleNames(string name)
 			=> name.Trim().ToLowerInvariant() switch
 			{
 				"arial" or "helvetica" => ["Liberation Sans", "Arimo"],
