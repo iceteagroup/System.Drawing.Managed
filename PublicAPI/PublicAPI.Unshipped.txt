@@ -13,6 +13,7 @@ System.Drawing.Markup.MarkupDocument.GetText(int start, int length) -> string!
 System.Drawing.Markup.MarkupDocument.GetTextBounds(int start, int length) -> System.Drawing.RectangleF[]!
 System.Drawing.Markup.MarkupDocument.GetWordAt(int position, out int start, out int length) -> void
 System.Drawing.Markup.MarkupDocument.Layout(float width) -> System.Drawing.SizeF
+System.Drawing.Markup.MarkupDocument.LayoutMaxContent() -> System.Drawing.SizeF
 System.Drawing.Markup.MarkupDocument.Links.get -> System.Collections.Generic.IReadOnlyList<System.Drawing.Markup.MarkupLink!>!
 System.Drawing.Markup.MarkupDocument.Objects.get -> System.Collections.Generic.IReadOnlyList<System.Drawing.Markup.MarkupObject!>!
 System.Drawing.Markup.MarkupDocument.Restyle(System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> void

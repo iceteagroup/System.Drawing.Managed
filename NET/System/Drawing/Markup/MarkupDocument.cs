@@ -214,6 +214,10 @@ public sealed class MarkupDocument
 	/// <summary>Lays the document out. What did not change since the last layout at the same width is kept.</summary>
 	/// <param name="width">The width.</param>
 	/// <returns>The size: see <see cref="Size"/>.</returns>
+	/// <remarks>
+	/// A width of 0 gives the narrowest layout: what can wrap does, such as the items of a flex container that wraps, even
+	/// where <c>white-space</c> keeps the text on one line. <see cref="LayoutMaxContent"/> gives the natural size.
+	/// </remarks>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is negative or not a number.</exception>
 	public SizeF Layout(float width)
 	{
@@ -222,34 +226,27 @@ public sealed class MarkupDocument
 			throw new ArgumentOutOfRangeException(nameof(width));
 		}
 
-		width = Math.Min(width / this.scale, MarkupLimits.MaxLength);
-		foreach (Block block in this.blocks)
-		{
-			foreach (MarkupObject target in block.Objects)
-			{
-				if (target.Changed || target.LayoutScale != this.scale)
-				{
-					target.Changed = false;
-					target.LayoutScale = this.scale;
-					target.LayoutSize = new SizeF(target.Size.Width / this.scale, target.Size.Height / this.scale);
-					this.Invalidate(block);
-				}
-			}
-		}
+		this.UpdateObjects();
+		this.LayoutIn(Math.Min(width / this.scale, MarkupLimits.MaxLength));
+		return this.Size;
+	}
 
-		if (this.layoutWidth != width)
-		{
-			this.layoutWidth = width;
-			BoxStyle own = this.root.Style;
-			float left = own.Margin.Left.Resolve(width), top = own.Margin.Top.Resolve(width);
-			BlockLayout.Layout(this.root, BlockLayout.GetWidth(this.root, width - left - own.Margin.Right.Resolve(width), width), width);
-			this.root.X = own.Margin.Left.IsAuto && own.Margin.Right.IsAuto ? Math.Max(0F, (width - this.root.Width) / 2F) : left;
-			this.root.Y = top;
-			this.lines.Clear();
-			this.size = new SizeF(width, Math.Max(0F, this.root.Y + this.root.Height + own.Margin.Bottom.Resolve(width)));
-			this.Place(this.root, 0F, 0F);
-		}
+	/// <summary>
+	/// Lays the document out in the width its content has when nothing needs to wrap: its natural size, that of
+	/// <c>width: max-content</c> in a browser.
+	/// </summary>
+	/// <returns>
+	/// The size: see <see cref="Size"/>. <see cref="Draw"/> then shows this layout; call <see cref="Layout"/> for one in
+	/// another width.
+	/// </returns>
+	public SizeF LayoutMaxContent()
+	{
+		this.UpdateObjects();
+		BoxStyle own = this.root.Style;
+		float width = BlockLayout.GetContentWidths(this.root).Max + own.Margin.Left.Resolve(0F) + own.Margin.Right.Resolve(0F);
 
+		// Up to a whole unit of the layout of browsers, so that the rounding of the sums does not wrap the last word.
+		this.LayoutIn(MathCompat.Clamp(MathF.Ceiling(width * 64F) / 64F, 0F, MarkupLimits.MaxLength));
 		return this.Size;
 	}
 
@@ -631,6 +628,40 @@ public sealed class MarkupDocument
 		this.root.LaidOut = null;
 		this.root.ContentWidths = null;
 		this.layoutWidth = float.NaN;
+	}
+
+	// Takes the sizes the application gave its objects since the last layout.
+	private void UpdateObjects()
+	{
+		foreach (Block block in this.blocks)
+		{
+			foreach (MarkupObject target in block.Objects)
+			{
+				if (target.Changed || target.LayoutScale != this.scale)
+				{
+					target.Changed = false;
+					target.LayoutScale = this.scale;
+					target.LayoutSize = new SizeF(target.Size.Width / this.scale, target.Size.Height / this.scale);
+					this.Invalidate(block);
+				}
+			}
+		}
+	}
+
+	private void LayoutIn(float width)
+	{
+		if (this.layoutWidth != width)
+		{
+			this.layoutWidth = width;
+			BoxStyle own = this.root.Style;
+			float left = own.Margin.Left.Resolve(width), top = own.Margin.Top.Resolve(width);
+			BlockLayout.Layout(this.root, BlockLayout.GetWidth(this.root, width - left - own.Margin.Right.Resolve(width), width), width);
+			this.root.X = own.Margin.Left.IsAuto && own.Margin.Right.IsAuto ? Math.Max(0F, (width - this.root.Width) / 2F) : left;
+			this.root.Y = top;
+			this.lines.Clear();
+			this.size = new SizeF(width, Math.Max(0F, this.root.Y + this.root.Height + own.Margin.Bottom.Resolve(width)));
+			this.Place(this.root, 0F, 0F);
+		}
 	}
 
 	private void EnsureLayout()

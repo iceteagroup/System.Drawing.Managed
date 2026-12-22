@@ -122,6 +122,31 @@ public class DocumentTests : IDisposable
 	}
 
 	[Fact]
+	public void LayoutMaxContent_ScalesAndFollowsTheObjects()
+	{
+		MarkupDocument document = MarkupDocument.FromHtml("<p>some words <object name='chart'></object></p>", this.font);
+		MarkupObject item = Assert.Single(document.Objects);
+		item.Size = new SizeF(100, 40);
+		SizeF one = document.LayoutMaxContent();
+		Assert.Equal(one, document.Size);
+		Assert.Equal(one, document.Layout(one.Width));
+		item.Size = new SizeF(150, 40);
+		Assert.Equal(one.Width + 50F, document.LayoutMaxContent().Width, 0.02F);
+
+		// At any scale the text stays on its line.
+		foreach (float scale in new[] { 1.1F, 1.25F, 1.5F, 3F })
+		{
+			document.Scale = scale;
+			item.Size = new SizeF(100 * scale, 40 * scale);
+			SizeF scaled = document.LayoutMaxContent();
+			Assert.Equal(one.Width * scale, scaled.Width, 0.1F);
+			Assert.Equal(one.Height * scale, scaled.Height, 0.1F);
+		}
+
+		Assert.Equal(SizeF.Empty, MarkupDocument.FromHtml(string.Empty, this.font).LayoutMaxContent());
+	}
+
+	[Fact]
 	public void Select_ShowsAndStaysInTheText()
 	{
 		MarkupDocument document = this.Create("some words here");

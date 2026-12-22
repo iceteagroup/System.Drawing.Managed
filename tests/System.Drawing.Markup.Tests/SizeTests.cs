@@ -27,15 +27,17 @@ public class SizeTests
 			ImageResolver = snippet.TryGetProperty("noImage", out _) ? null : MarkupCase.Style.ImageResolver,
 		};
 		MarkupDocument document = MarkupDocument.FromHtml(snippet.GetProperty("html").GetString()!, font, style);
-		float width = snippet.TryGetProperty("width", out JsonElement value) ? value.GetSingle() : 300F;
-		SizeF actual = document.Layout(width);
+		bool isNatural = snippet.TryGetProperty("width", out JsonElement value) && value.ValueKind == JsonValueKind.String;
+		float width = value.ValueKind == JsonValueKind.Number ? value.GetSingle() : 300F;
+		SizeF Measure() => isNatural ? document.LayoutMaxContent() : document.Layout(width);
+		SizeF actual = Measure();
 		JsonElement expected = snippet.GetProperty("chromium");
 		Assert.InRange(actual.Width, expected[0].GetSingle() - 1F, expected[0].GetSingle() + 1F);
 		Assert.InRange(actual.Height, expected[1].GetSingle() - 1F, expected[1].GetSingle() + 1F);
 
 		// What a layout keeps from another width does not change it.
 		document.Layout(width / 2F);
-		Assert.Equal(actual, document.Layout(width));
+		Assert.Equal(actual, Measure());
 	}
 
 	[Fact]

@@ -1041,6 +1041,7 @@ A control keeps a `MarkupDocument`, which it lays out once and draws many times:
 ```csharp
 var document = MarkupDocument.FromMarkdown(text, font, new MarkupStyle { LinkColor = Color.Teal });
 SizeF size = document.Layout(width);                // no Graphics needed
+SizeF natural = document.LayoutMaxContent();        // or in the width of the content, when nothing needs to wrap
 document.Draw(graphics, location);
 
 document.Append(" more text");                      // Markdown that arrives in parts: only its end is parsed again

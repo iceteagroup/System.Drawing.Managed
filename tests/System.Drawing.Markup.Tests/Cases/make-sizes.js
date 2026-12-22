@@ -4,7 +4,7 @@
 //
 //   node tests/System.Drawing.Markup.Tests/Cases/make-sizes.js
 //
-// A snippet has a name, its html, the width it is laid out in (300 when not given), the size of its font (14) and
+// A snippet has a name, its html, the width it is laid out in (300 when not given, or "max-content"), the size of its font (14) and
 // whether SDM has no image yet for its sources ("noImage"; Chromium always has it). The size is that of a block which
 // keeps the margins of its content, with what goes past its right edge.
 const { chromium } = require('playwright');
@@ -35,12 +35,12 @@ const styles = [
 	for (const item of snippets) {
 		const size = await page.evaluate(async ({ html, width, size }) => {
 			const host = document.getElementById('host');
-			host.style.cssText = `display: flow-root; width: ${width}px; font: ${size}px 'Liberation Sans'`;
+			host.style.cssText = `display: flow-root; width: ${width}; font: ${size}px 'Liberation Sans'`;
 			host.innerHTML = html;
 			await Promise.all([...host.querySelectorAll('img')].map(i => i.decode()));
 			const bounds = host.getBoundingClientRect();
 			return [Math.max(bounds.width, host.scrollWidth), Math.round(bounds.height * 100) / 100];
-		}, { html: item.html.replace(/photo\.png/g, image), width: item.width || 300, size: item.size || 14 });
+		}, { html: item.html.replace(/photo\.png/g, image), width: item.width === 'max-content' ? item.width : `${item.width ?? 300}px`, size: item.size || 14 });
 		item.chromium = size;
 	}
 
