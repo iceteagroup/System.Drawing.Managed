@@ -30,7 +30,6 @@ internal sealed class StyleComputer
 	public StyleComputer(Font font, MarkupStyle style, bool isMarkdown, List<string> styleSheets)
 	{
 		this.style = style;
-		this.monospace = style.MonospaceFontFamily ?? FontFamily.GenericMonospace;
 		this.rules.Add(StyleSheets.Html, 0);
 		if (isMarkdown)
 		{
@@ -56,6 +55,7 @@ internal sealed class StyleComputer
 			AccentColor = style.AccentColor,
 			RightToLeft = style.RightToLeft,
 		};
+		this.monospace = style.MonospaceFontFamily ?? this.FindMonospace();
 		this.Initial.Font = this.GetFont(this.Initial);
 	}
 
@@ -205,7 +205,10 @@ internal sealed class StyleComputer
 				s.Display = keyword switch
 				{
 					"none" => BoxDisplay.None,
-					"inline" or "inline-block" or "inline-flex" or "inline-grid" or "contents" or "ruby" => BoxDisplay.Inline,
+					"inline" or "inline-grid" or "contents" or "ruby" => BoxDisplay.Inline,
+					"inline-block" => BoxDisplay.InlineBlock,
+					"flex" => BoxDisplay.Flex,
+					"inline-flex" => BoxDisplay.InlineFlex,
 					"list-item" => BoxDisplay.ListItem,
 					"table" or "inline-table" => BoxDisplay.Table,
 					"table-row-group" or "table-header-group" or "table-footer-group" => BoxDisplay.TableRowGroup,
@@ -320,11 +323,83 @@ internal sealed class StyleComputer
 			case "min-height":
 				s.MinHeight = this.ParseSize(value, s) ?? s.MinHeight;
 				break;
+			case "overflow-x" or "overflow-y":
+				// One axis that is cut makes the other one so.
+				s.ClipsOverflow |= keyword is "hidden" or "clip" or "auto" or "scroll";
+				break;
+			case "flex-direction":
+				s.FlexDirection = keyword switch
+				{
+					"row" => FlexDirection.Row,
+					"row-reverse" => FlexDirection.RowReverse,
+					"column" => FlexDirection.Column,
+					"column-reverse" => FlexDirection.ColumnReverse,
+					_ => s.FlexDirection,
+				};
+				break;
+			case "flex-wrap":
+				s.FlexWrap = keyword switch
+				{
+					"nowrap" => FlexWrap.NoWrap,
+					"wrap" => FlexWrap.Wrap,
+					"wrap-reverse" => FlexWrap.WrapReverse,
+					_ => s.FlexWrap,
+				};
+				break;
+			case "flex-grow":
+				s.FlexGrow = ParseFactor(value) ?? s.FlexGrow;
+				break;
+			case "flex-shrink":
+				s.FlexShrink = ParseFactor(value) ?? s.FlexShrink;
+				break;
+			case "flex-basis":
+				s.FlexBasis = keyword == "auto" ? BoxLength.Auto : keyword == "content" ? null : this.ParseLength(value, s.FontSize) is { Value: >= 0 } basis ? basis : s.FlexBasis;
+				break;
+			case "order":
+				s.Order = int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int order) ? order : s.Order;
+				break;
+			case "row-gap":
+				s.RowGap = keyword == "normal" ? default : this.ParseLength(value, s.FontSize) is { Value: >= 0 } rowGap ? rowGap : s.RowGap;
+				break;
+			case "column-gap":
+				s.ColumnGap = keyword == "normal" ? default : this.ParseLength(value, s.FontSize) is { Value: >= 0 } columnGap ? columnGap : s.ColumnGap;
+				break;
+			case "justify-content":
+				s.JustifyContent = ParseAlign(keyword) ?? s.JustifyContent;
+				break;
+			case "align-content":
+				s.AlignContent = ParseAlign(keyword) ?? s.AlignContent;
+				break;
+			case "align-items":
+				s.AlignItems = ParseAlign(keyword) ?? s.AlignItems;
+				break;
+			case "align-self":
+				s.AlignSelf = ParseAlign(keyword) ?? s.AlignSelf;
+				break;
 			default:
 				this.ApplySide(name, value, keyword, s);
 				break;
 		}
 	}
+
+	private static float? ParseFactor(string value)
+		=> SvgValueParser.TryParseNumber(value, out float factor) && factor >= 0F && MathCompat.IsFinite(factor) ? Math.Min(factor, MarkupLimits.MaxLength) : null;
+
+	private static FlexAlign? ParseAlign(string keyword) => keyword switch
+	{
+		"normal" or "auto" => FlexAlign.Normal,
+		"stretch" => FlexAlign.Stretch,
+		"start" or "self-start" or "left" => FlexAlign.Start,
+		"end" or "self-end" or "right" => FlexAlign.End,
+		"flex-start" => FlexAlign.FlexStart,
+		"flex-end" => FlexAlign.FlexEnd,
+		"center" or "safe center" or "unsafe center" => FlexAlign.Center,
+		"baseline" or "first baseline" => FlexAlign.Baseline,
+		"space-between" => FlexAlign.SpaceBetween,
+		"space-around" => FlexAlign.SpaceAround,
+		"space-evenly" => FlexAlign.SpaceEvenly,
+		_ => null,
+	};
 
 	private void ApplyLineHeight(string value, BoxStyle s)
 	{
@@ -480,6 +555,19 @@ internal sealed class StyleComputer
 			case "max-width": to.MaxWidth = from.MaxWidth; break;
 			case "height": to.Height = from.Height; break;
 			case "min-height": to.MinHeight = from.MinHeight; break;
+			case "overflow-x" or "overflow-y": to.ClipsOverflow = from.ClipsOverflow; break;
+			case "flex-direction": to.FlexDirection = from.FlexDirection; break;
+			case "flex-wrap": to.FlexWrap = from.FlexWrap; break;
+			case "flex-grow": to.FlexGrow = from.FlexGrow; break;
+			case "flex-shrink": to.FlexShrink = from.FlexShrink; break;
+			case "flex-basis": to.FlexBasis = from.FlexBasis; break;
+			case "order": to.Order = from.Order; break;
+			case "row-gap": to.RowGap = from.RowGap; break;
+			case "column-gap": to.ColumnGap = from.ColumnGap; break;
+			case "justify-content": to.JustifyContent = from.JustifyContent; break;
+			case "align-content": to.AlignContent = from.AlignContent; break;
+			case "align-items": to.AlignItems = from.AlignItems; break;
+			case "align-self": to.AlignSelf = from.AlignSelf; break;
 			default:
 				if (name.StartsWith("margin-", StringComparison.Ordinal))
 				{
@@ -592,6 +680,20 @@ internal sealed class StyleComputer
 		}
 
 		return null;
+	}
+
+	// The family of the browsers, whose lines are not as high as those of Courier New (that of GDI+).
+	private FontFamily FindMonospace()
+	{
+		foreach (string name in BrowserFonts.Monospace)
+		{
+			if (this.FindFamily(name) is { } family)
+			{
+				return family;
+			}
+		}
+
+		return FontFamily.GenericMonospace;
 	}
 
 	private FontFamily? FindFamily(string name)

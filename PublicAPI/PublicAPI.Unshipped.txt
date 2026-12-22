@@ -80,3 +80,6 @@ static System.Drawing.Markup.MarkupDocument.FromMarkdown(string! text, System.Dr
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, out int charactersFitted, out int linesFilled, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, float width = 0, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
+System.Drawing.Text.CssTextMetrics.CharactersFitted.get -> int
+System.Drawing.Text.CssTextMetrics.LinesFilled.get -> int
+static System.Drawing.Text.CssTextMeasurer.Measure(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, System.Drawing.Text.CssTextOptions? options = null) -> System.Drawing.Text.CssTextMetrics!

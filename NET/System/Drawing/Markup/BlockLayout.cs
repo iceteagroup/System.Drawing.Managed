@@ -14,7 +14,7 @@ internal static class BlockLayout
 	/// <param name="containing">The width of the box around it, inside its padding: what percentages refer to.</param>
 	public static void Layout(Box box, float width, float containing)
 	{
-		if (box.LaidOut == (width, containing))
+		if (box.LaidOut == (width, containing, box.GivenHeight))
 		{
 			box.Width = width;
 			box.Height = box.NaturalHeight;
@@ -39,15 +39,54 @@ internal static class BlockLayout
 			{
 				TableLayout.Layout(box, width, containing);
 			}
+			else if (style.IsFlex)
+			{
+				FlexLayout.Layout(box, width, containing);
+			}
 			else
 			{
 				LayoutBlock(box, width, containing);
 			}
+
+			box.Height = box.GivenHeight ?? box.Height;
 		}
 
 		box.Width = width;
 		box.NaturalHeight = box.Height;
-		box.LaidOut = (width, containing);
+		box.LaidOut = (width, containing, box.GivenHeight);
+		if (box.GivenHeight is null)
+		{
+			box.OwnHeight = (width, containing, box.Height);
+		}
+	}
+
+	/// <summary>Returns the height a box has at a width when it is not given one.</summary>
+	/// <param name="box">The box.</param>
+	/// <param name="width">Its width, with the borders.</param>
+	/// <param name="containing">The width of the box around it.</param>
+	/// <returns>The height, with the borders.</returns>
+	public static float GetOwnHeight(Box box, float width, float containing)
+	{
+		if (box.OwnHeight is { } known && known.Width == width && known.Containing == containing)
+		{
+			return known.Height;
+		}
+
+		box.GivenHeight = null;
+		Layout(box, width, containing);
+		return box.Height;
+	}
+
+	/// <summary>Returns the width of a box in a line of text: that of its content, up to the width of the line.</summary>
+	/// <param name="box">The box.</param>
+	/// <param name="available">The width of the line without the margins of the box; 0 for the narrowest width, infinity for the widest.</param>
+	/// <param name="containing">The width of the line.</param>
+	/// <returns>The width, with the borders.</returns>
+	public static float GetFitWidth(Box box, float available, float containing)
+	{
+		(float min, float max) = GetContentWidths(box);
+		float fit = Math.Max(min, Math.Min(max, available));
+		return MathCompat.IsFinite(containing) && containing > 0F ? GetWidth(box, fit, containing) : fit;
 	}
 
 	/// <summary>Returns the width of a block in a space.</summary>
@@ -105,19 +144,9 @@ internal static class BlockLayout
 		}
 		else
 		{
-			foreach (Box child in box.Children)
-			{
-				(float childMin, float childMax) = GetContentWidths(child);
-				float margins = child.Paragraph is null ? child.Style.Margin.Left.Resolve(0F) + child.Style.Margin.Right.Resolve(0F) : 0F;
-				min = Math.Max(min, childMin + margins);
-				max = Math.Max(max, childMax + margins);
-			}
-
+			(min, max) = GetInnerWidths(box);
 			if (!box.IsReplaced)
 			{
-				float edges = box.Edge(BoxSide.Left, 0F) + box.Edge(BoxSide.Right, 0F);
-				min += edges;
-				max += edges;
 				if (style.Width.Unit == BoxLengthUnit.Pixel && style.Display != BoxDisplay.TableCell)
 				{
 					min = max = AddEdges(box, style.Width.Value, 0F);
@@ -143,6 +172,34 @@ internal static class BlockLayout
 		return box.ContentWidths.Value;
 	}
 
+	/// <summary>
+	/// Returns the narrowest and widest widths the content of a box that is not a table needs, with the borders, whatever
+	/// the width of its style is.
+	/// </summary>
+	/// <param name="box">The box.</param>
+	/// <returns>The widths.</returns>
+	public static (float Min, float Max) GetInnerWidths(Box box)
+	{
+		float min = 0F, max = 0F;
+		if (box.Style.IsFlex && !box.IsReplaced)
+		{
+			(min, max) = FlexLayout.GetContentWidths(box);
+		}
+		else
+		{
+			foreach (Box child in box.Children)
+			{
+				(float childMin, float childMax) = GetContentWidths(child);
+				float margins = child.Paragraph is null ? child.Style.Margin.Left.Resolve(0F) + child.Style.Margin.Right.Resolve(0F) : 0F;
+				min = Math.Max(min, childMin + margins);
+				max = Math.Max(max, childMax + margins);
+			}
+		}
+
+		float edges = box.IsReplaced ? 0F : box.Edge(BoxSide.Left, 0F) + box.Edge(BoxSide.Right, 0F);
+		return (min + edges, max + edges);
+	}
+
 	/// <summary>Returns a width of the style with the borders and padding, which <c>box-sizing</c> can have in it.</summary>
 	/// <param name="box">The box.</param>
 	/// <param name="width">The width.</param>
@@ -158,14 +215,16 @@ internal static class BlockLayout
 	/// <param name="box">The box.</param>
 	/// <param name="height">The height of the content, with the borders.</param>
 	/// <param name="containing">The width of the box around.</param>
-	/// <returns>The height: that of the style when it is more.</returns>
+	/// <returns>The height: that of the style when it is more, or when the box has an exact height.</returns>
 	public static float GetHeight(Box box, float height, float containing)
 	{
 		BoxStyle style = box.Style;
 		float edges = style.BorderBox ? 0F : box.Edge(BoxSide.Top, containing) + box.Edge(BoxSide.Bottom, containing);
 		if (style.Height.Unit == BoxLengthUnit.Pixel)
 		{
-			height = Math.Max(height, style.Height.Value + edges);
+			height = box.HasExactHeight
+				? Math.Max(style.Height.Value + edges, box.Edge(BoxSide.Top, containing) + box.Edge(BoxSide.Bottom, containing))
+				: Math.Max(height, style.Height.Value + edges);
 		}
 
 		return style.MinHeight.Unit == BoxLengthUnit.Pixel ? Math.Max(height, style.MinHeight.Value + edges) : height;

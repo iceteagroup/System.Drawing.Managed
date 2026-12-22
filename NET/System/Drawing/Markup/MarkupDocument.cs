@@ -127,8 +127,8 @@ public sealed class MarkupDocument
 
 	/// <summary>Creates a document from HTML.</summary>
 	/// <param name="html">
-	/// A page or a part of one, with its <c>style</c> elements. Scripts, forms, floats, positioning, flexbox and grid are
-	/// not supported.
+	/// A page or a part of one, with its <c>style</c> elements. Scripts, forms, floats, positioning and grid are not
+	/// supported.
 	/// </param>
 	/// <param name="font">The font of the text without a font of its own; its size is that of <c>1rem</c>.</param>
 	/// <param name="style">The look, or <see langword="null"/> for the default one.</param>
@@ -310,7 +310,7 @@ public sealed class MarkupDocument
 				int from = Math.Max(start - paragraph.Start, item.Start), to = Math.Min(end - paragraph.Start, item.End);
 				if (from < to)
 				{
-					result.Append(item.Kind == InlineKind.Content ? item.Content!.AlternativeText : paragraph.Text.Substring(from, to - from));
+					result.Append(item.Content is { HasText: false } content ? content.AlternativeText : paragraph.Text.Substring(from, to - from));
 				}
 			}
 
@@ -649,24 +649,12 @@ public sealed class MarkupDocument
 			return;
 		}
 
-		this.AddParagraphs(this.root);
+		this.root.AddParagraphs(this.paragraphs);
 		int position = 0;
 		foreach (Paragraph paragraph in this.paragraphs)
 		{
-			paragraph.Start = position;
+			SetPosition(paragraph, position);
 			position += paragraph.Text.Length + 1;
-			foreach (InlineItem item in paragraph.Items)
-			{
-				if (item.Link is not { } link || item.Length == 0)
-				{
-					continue;
-				}
-
-				int start = paragraph.Start + item.Start;
-				link.Start = link.IsPlaced ? link.Start : start;
-				link.Length = paragraph.Start + item.End - link.Start;
-				link.IsPlaced = true;
-			}
 		}
 
 		foreach (MarkupLink link in this.links)
@@ -675,22 +663,30 @@ public sealed class MarkupDocument
 		}
 	}
 
-	private void AddParagraphs(Box box)
+	private static void SetPosition(Paragraph paragraph, int position)
 	{
-		if (box.Paragraph is { } paragraph)
+		paragraph.Start = position;
+		foreach (InlineItem item in paragraph.Items)
 		{
-			paragraph.Separator = '\n';
-			this.paragraphs.Add(paragraph);
-			return;
-		}
-
-		foreach (Box child in box.Children)
-		{
-			int count = this.paragraphs.Count;
-			this.AddParagraphs(child);
-			if (box.Style.Display == BoxDisplay.TableRow && child.Style.Display == BoxDisplay.TableCell && this.paragraphs.Count > count && child != box.Children[box.Children.Count - 1])
+			int start = position + item.Start;
+			if (item.Link is { } link && item.Length > 0)
 			{
-				this.paragraphs[this.paragraphs.Count - 1].Separator = '\t';
+				link.Length = Math.Max(link.IsPlaced ? link.Start + link.Length : 0, position + item.End);
+				link.Start = link.IsPlaced ? link.Start : start;
+				link.Length -= link.Start;
+				link.IsPlaced = true;
+			}
+
+			if (item.Content is { HasText: true, Box: { } box })
+			{
+				// The text of the boxes in a line is a part of that of the paragraph.
+				var inner = new List<Paragraph>();
+				box.AddParagraphs(inner);
+				foreach (Paragraph child in inner)
+				{
+					SetPosition(child, start);
+					start += child.Text.Length + 1;
+				}
 			}
 		}
 	}
@@ -703,16 +699,27 @@ public sealed class MarkupDocument
 		if (box.Paragraph is not { } paragraph)
 		{
 			this.size.Width = Math.Max(this.size.Width, x + box.Width);
+			float width = this.size.Width;
 			foreach (Box child in MarkupPainter.GetShown(box))
 			{
 				this.Place(child, x, y + box.ContentOffset);
 			}
 
+			this.size.Width = box.Style.ClipsOverflow && box.HasExactHeight ? width : this.size.Width;
 			return;
 		}
 
 		foreach (Line line in paragraph.Lines)
 		{
+			// The lines of the boxes in this one go before it: they are found first at a point that is in both.
+			foreach (Fragment fragment in line.Fragments)
+			{
+				if (fragment.Item.Content?.Box is { } inner)
+				{
+					this.Place(inner, x, y);
+				}
+			}
+
 			this.lines.Add(new PlacedLine(paragraph, line, x, y));
 			foreach (Fragment fragment in line.Fragments)
 			{
@@ -721,7 +728,7 @@ public sealed class MarkupDocument
 				{
 					BoxStyle own = fragment.Item.Style;
 					float left = own.Edge(BoxSide.Left, 0F), top = own.Edge(BoxSide.Top, 0F);
-					bool isInline = own.Display == BoxDisplay.Inline;
+					bool isInline = own.IsInline;
 					float marginLeft = isInline ? own.Margin.Left.Resolve(0F) : 0F, marginRight = isInline ? own.Margin.Right.Resolve(0F) : 0F;
 					target.Bounds = this.ToUnits(new RectangleF(
 						x + fragment.X + marginLeft + left,

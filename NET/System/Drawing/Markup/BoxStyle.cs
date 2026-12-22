@@ -6,8 +6,11 @@ namespace System.Drawing.Markup;
 internal enum BoxDisplay
 {
 	Inline,
+	InlineBlock,
 	Block,
 	ListItem,
+	Flex,
+	InlineFlex,
 	Table,
 	TableRowGroup,
 	TableRow,
@@ -42,6 +45,42 @@ internal enum BoxWhiteSpace
 	Pre,
 	PreWrap,
 	PreLine,
+}
+
+/// <summary>The direction of a flex container (<c>flex-direction</c>).</summary>
+internal enum FlexDirection
+{
+	Row,
+	RowReverse,
+	Column,
+	ColumnReverse,
+}
+
+/// <summary>The <c>flex-wrap</c> values.</summary>
+internal enum FlexWrap
+{
+	NoWrap,
+	Wrap,
+	WrapReverse,
+}
+
+/// <summary>
+/// The values of <c>justify-content</c>, <c>align-content</c>, <c>align-items</c> and <c>align-self</c>;
+/// <see cref="Normal"/> is also the <c>auto</c> of <c>align-self</c>.
+/// </summary>
+internal enum FlexAlign
+{
+	Normal,
+	Stretch,
+	Start,
+	End,
+	FlexStart,
+	FlexEnd,
+	Center,
+	Baseline,
+	SpaceBetween,
+	SpaceAround,
+	SpaceEvenly,
 }
 
 /// <summary>The style of a border.</summary>
@@ -170,6 +209,25 @@ internal sealed class BoxStyle
 	public BoxLength Height = BoxLength.Auto;
 	public BoxLength MinHeight = BoxLength.Auto;
 
+	/// <summary>Whether what goes past the box is cut (<c>overflow</c> other than <c>visible</c>).</summary>
+	public bool ClipsOverflow;
+
+	// The properties of a flex container, and of what is in one.
+	public FlexDirection FlexDirection;
+	public FlexWrap FlexWrap;
+	public FlexAlign JustifyContent;
+	public FlexAlign AlignContent;
+	public FlexAlign AlignItems;
+	public FlexAlign AlignSelf;
+	public BoxLength RowGap;
+	public BoxLength ColumnGap;
+	public float FlexGrow;
+	public float FlexShrink = 1F;
+
+	/// <summary>The <c>flex-basis</c>, or null for <c>content</c>.</summary>
+	public BoxLength? FlexBasis = BoxLength.Auto;
+	public int Order;
+
 	/// <summary>The styles computed for children, shared by the children that match the same rules.</summary>
 	public List<(StyleBlock[] Blocks, BoxStyle Style)>? Shared;
 #pragma warning restore SA1401
@@ -193,6 +251,41 @@ internal sealed class BoxStyle
 	/// <summary>Gets a value indicating whether an inline element with this style draws something itself.</summary>
 	public bool HasDecoration => this.BackColor.A != 0 || this.BorderWidth(BoxSide.Top) > 0 || this.BorderWidth(BoxSide.Right) > 0
 		|| this.BorderWidth(BoxSide.Bottom) > 0 || this.BorderWidth(BoxSide.Left) > 0;
+
+	/// <summary>Gets a value indicating whether the element goes in a line of text, whole or not.</summary>
+	public bool IsInline => this.Display is BoxDisplay.Inline || this.IsInlineBox;
+
+	/// <summary>Gets a value indicating whether the element is a box of its own that goes in a line of text.</summary>
+	public bool IsInlineBox => this.Display is BoxDisplay.InlineBlock or BoxDisplay.InlineFlex;
+
+	/// <summary>Gets a value indicating whether the element is a flex container.</summary>
+	public bool IsFlex => this.Display is BoxDisplay.Flex or BoxDisplay.InlineFlex;
+
+	/// <summary>Returns the style of the box of an item of a flex container, which is always a block.</summary>
+	/// <returns>The style.</returns>
+	public BoxStyle ToFlexItem()
+	{
+		BoxDisplay display = this.Display switch
+		{
+			BoxDisplay.InlineFlex => BoxDisplay.Flex,
+			BoxDisplay.Flex or BoxDisplay.Table or BoxDisplay.ListItem => this.Display,
+			_ => BoxDisplay.Block,
+		};
+		return display == this.Display && this.BaselineShift == 0F ? this : this.Copy(display);
+	}
+
+	/// <summary>Returns the style of the content of a box in a line of text, which starts again at its own baseline.</summary>
+	/// <returns>The style.</returns>
+	public BoxStyle ToInlineBox() => this.BaselineShift == 0F ? this : this.Copy(this.Display);
+
+	private BoxStyle Copy(BoxDisplay display)
+	{
+		var copy = (BoxStyle)this.MemberwiseClone();
+		copy.Display = display;
+		copy.BaselineShift = 0F;
+		copy.Shared = null;
+		return copy;
+	}
 
 	/// <summary>Creates the style of a child: the inherited properties, and the initial value of the others.</summary>
 	/// <returns>The style.</returns>

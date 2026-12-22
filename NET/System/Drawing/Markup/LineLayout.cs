@@ -59,7 +59,7 @@ internal sealed class LineLayout
 		return layout.widest;
 	}
 
-	/// <summary>Returns the size of an image or an object, without its borders and margins.</summary>
+	/// <summary>Returns the size of an image, an object or a box, without its borders and margins.</summary>
 	/// <param name="item">The item.</param>
 	/// <param name="width">The width of the paragraph.</param>
 	/// <returns>The size.</returns>
@@ -69,6 +69,14 @@ internal sealed class LineLayout
 		InlineContent content = item.Content!;
 		float edges = style.Edge(BoxSide.Left, width) + style.Edge(BoxSide.Right, width) + style.Margin.Left.Resolve(width) + style.Margin.Right.Resolve(width);
 		bool bounded = MathCompat.IsFinite(width) && width > 0;
+		if (content.Box is { } box)
+		{
+			// The box is laid out only for the lines: to measure them, its width is enough.
+			float margins = style.Margin.Left.Resolve(width) + style.Margin.Right.Resolve(width);
+			float edge = style.Edge(BoxSide.Left, width) + style.Edge(BoxSide.Right, width);
+			return new SizeF(Math.Max(0F, BlockLayout.GetFitWidth(box, width - margins, width) - edge), 0F);
+		}
+
 		if (content.Object is { } target)
 		{
 			float objectWidth = target.LayoutSize.Width > 0 ? target.LayoutSize.Width : style.Width.Unit == BoxLengthUnit.Percent ? style.Width.Resolve(width)
@@ -87,6 +95,13 @@ internal sealed class LineLayout
 		bool hasWidth = !style.Width.IsAuto && (style.Width.Unit == BoxLengthUnit.Pixel || bounded);
 		bool hasHeight = style.Height.Unit == BoxLengthUnit.Pixel;
 		SizeF size = natural;
+		if (content.GivenWidth is { } given)
+		{
+			size.Width = Math.Max(0F, given - style.Edge(BoxSide.Left, width) - style.Edge(BoxSide.Right, width));
+			size.Height = hasHeight ? style.Height.Value : ratio > 0 ? size.Width / ratio : natural.Height;
+			return size;
+		}
+
 		if (hasWidth)
 		{
 			size.Width = style.Width.Resolve(width);
@@ -113,8 +128,10 @@ internal sealed class LineLayout
 
 	private static float GetOuterWidth(InlineItem item, float width)
 	{
+		// The margins of a block are around its box.
 		BoxStyle style = item.Style;
-		return GetContentSize(item, width).Width + style.Edge(BoxSide.Left, width) + style.Edge(BoxSide.Right, width) + style.Margin.Left.Resolve(width) + style.Margin.Right.Resolve(width);
+		float margins = style.IsInline ? style.Margin.Left.Resolve(width) + style.Margin.Right.Resolve(width) : 0F;
+		return GetContentSize(item, width).Width + style.Edge(BoxSide.Left, width) + style.Edge(BoxSide.Right, width) + margins;
 	}
 
 	private float GetEdgeWidth(InlineItem item)
@@ -144,9 +161,12 @@ internal sealed class LineLayout
 					this.EndLine(item);
 					break;
 				case InlineKind.Content:
+					// Browsers can break a line at the sides of an image or a box whatever the characters there are.
+					bool wraps = !(item.Content!.Box is null ? item.Style.NoWrap : item.Content.NoWrap);
+					this.wordEnds |= wraps && this.word.Count > 0 && this.word[this.word.Count - 1].Item.Kind != InlineKind.Open;
 					this.EndWordIfDue();
-					this.AddToWord(new Fragment(item, item.Start, 1, GetOuterWidth(item, this.width)));
-					this.wordEnds = !item.Style.NoWrap && breaks[item.End] != LineBreakKind.None;
+					this.AddToWord(new Fragment(item, item.Start, item.Length, GetOuterWidth(item, this.width)));
+					this.wordEnds = wraps;
 					break;
 				default:
 					this.AddText(item, breaks);
@@ -544,12 +564,30 @@ internal sealed class LineLayout
 			if (fragment.Item.Kind != InlineKind.Content)
 			{
 				AddText(own);
+				if (fragment.Item.Kind == InlineKind.Text && own.LineHeight is null && own.LineHeightFactor is null)
+				{
+					(float height, float baseline) = own.Font.MeasureLine(fragment.GetText(this.paragraph));
+					Add(own, height, baseline);
+				}
+
 				continue;
 			}
 
-			fragment.Height = GetContentSize(fragment.Item, this.width).Height + own.Edge(BoxSide.Top, this.width) + own.Edge(BoxSide.Bottom, this.width);
+			InlineContent content = fragment.Item.Content!;
+			if (content.Box is { } box)
+			{
+				float left = own.Margin.Left.Resolve(this.width);
+				BlockLayout.Layout(box, fragment.Width - left - own.Margin.Right.Resolve(this.width), this.width);
+				box.X = fragment.X + left;
+				fragment.Height = box.Height;
+			}
+			else
+			{
+				fragment.Height = GetContentSize(fragment.Item, this.width).Height + own.Edge(BoxSide.Top, this.width) + own.Edge(BoxSide.Bottom, this.width);
+			}
+
 			float marginTop = own.Margin.Top.Resolve(this.width), marginBottom = own.Margin.Bottom.Resolve(this.width);
-			if (own.Display != BoxDisplay.Inline)
+			if (!own.IsInline)
 			{
 				marginTop = marginBottom = 0F;
 			}
@@ -558,8 +596,7 @@ internal sealed class LineLayout
 			switch (own.VerticalAlign)
 			{
 				case BoxVerticalAlign.Baseline:
-					// Alternative text sits on the baseline as text does.
-					float under = fragment.Item.Content is { Object: null, Image: null } ? own.Font.Height - own.Font.Baseline + own.Edge(BoxSide.Bottom, this.width) : 0F;
+					float under = GetUnder(content, own, outer, marginTop);
 					above = Math.Max(above, outer - under - own.BaselineShift);
 					below = Math.Max(below, under + own.BaselineShift);
 					fragment.Top = marginTop + under - outer + own.BaselineShift;
@@ -577,7 +614,7 @@ internal sealed class LineLayout
 		}
 
 		// A block that is an image or an object is only as high as it.
-		if (result.Fragments.Count == 1 && result.Fragments[0].Item is { Kind: InlineKind.Content } only && only.Style.Display != BoxDisplay.Inline)
+		if (result.Fragments.Count == 1 && result.Fragments[0].Item is { Kind: InlineKind.Content } only && !only.Style.IsInline)
 		{
 			above = result.Fragments[0].Height;
 			below = 0F;
@@ -600,12 +637,36 @@ internal sealed class LineLayout
 				BoxVerticalAlign.Bottom => this.top + result.Height - fragment.Height - own.Margin.Bottom.Resolve(this.width),
 				_ => result.Baseline + fragment.Top,
 			};
+			if (fragment.Item.Content!.Box is { } box)
+			{
+				box.Y = fragment.Top;
+			}
+		}
+
+		// How much of an image, an object or a box is below the baseline.
+		float GetUnder(InlineContent content, BoxStyle own, float outer, float marginTop)
+		{
+			if (content.Box is { } box)
+			{
+				// The last line of the box is on the baseline, unless what goes past the box is cut.
+				bool last = own.Display == BoxDisplay.InlineBlock;
+				return own.ClipsOverflow && last ? 0F : box.GetBaseline(last) is { } baseline ? outer - marginTop - baseline : 0F;
+			}
+
+			// Alternative text sits on the baseline as text does. An image not there yet whose height is known takes the
+			// place it will have: nothing moves when it comes.
+			return content is { Object: null, Image: null, AlternativeText.Length: > 0 } && own.Height.Unit != BoxLengthUnit.Pixel
+				? own.Font.Height - own.Font.Baseline + own.Edge(BoxSide.Bottom, this.width) : 0F;
 		}
 
 		void AddText(BoxStyle own)
 		{
 			float height = own.GetLineHeight();
-			float baseline = own.Font.GetBaseline(height);
+			Add(own, height, own.Font.GetBaseline(height));
+		}
+
+		void Add(BoxStyle own, float height, float baseline)
+		{
 			above = Math.Max(above, baseline - own.BaselineShift);
 			below = Math.Max(below, height - baseline + own.BaselineShift);
 		}

@@ -89,6 +89,87 @@ public class TextMeasurerTests
 		}
 	}
 
+	public static TheoryData<string, StringFormat?> Formats()
+	{
+		static StringFormat Tabs(StringFormat format, float first, params float[] stops)
+		{
+			format.SetTabStops(first, stops);
+			return format;
+		}
+
+		return new()
+		{
+			{ "default", null },
+			{ "tab stops", Tabs(new StringFormat(), 0F, 50F, 80F, 30F) },
+			{ "tab stops with an offset", Tabs(new StringFormat(), 12.5F, 40F) },
+			{ "tab stops without wrapping", Tabs(new StringFormat(StringFormatFlags.NoWrap), 0F, 100F, 20F) },
+			{ "typographic with tab stops", Tabs(new StringFormat(StringFormat.GenericTypographic), 0F, 70F) },
+			{ "trailing spaces", new StringFormat(StringFormatFlags.MeasureTrailingSpaces) },
+			{ "ellipsis", new StringFormat(StringFormatFlags.LineLimit) { Trimming = StringTrimming.EllipsisWord } },
+			{ "path ellipsis", new StringFormat(StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisPath } },
+			{ "hotkey shown", new StringFormat { HotkeyPrefix = HotkeyPrefix.Show } },
+			{ "hotkey hidden", new StringFormat { HotkeyPrefix = HotkeyPrefix.Hide } },
+			{ "centered", new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far } },
+			{ "right to left", new StringFormat(StringFormatFlags.DirectionRightToLeft) },
+			{ "vertical", Tabs(new StringFormat(StringFormatFlags.DirectionVertical), 0F, 60F) },
+		};
+	}
+
+	[Theory]
+	[MemberData(nameof(Formats))]
+	public void CssMeasuresLikeAGraphicsWithAFormat(string name, StringFormat? format)
+	{
+		Assert.NotNull(name);
+		using Bitmap bitmap = new(1, 1);
+		using Graphics g = Graphics.FromImage(bitmap);
+		g.TextLayoutMode = TextLayoutMode.Css;
+		foreach (Font font in new[] { new Font(Family, 10F), new Font(Family, 13.5F, GraphicsUnit.Pixel) })
+		{
+			foreach (CssTextOptions options in new[] { new CssTextOptions(), new CssTextOptions { WhiteSpace = CssWhiteSpace.PreWrap, OverflowWrap = CssOverflowWrap.BreakWord, LineHeight = CssLineHeight.FromNumber(1.5F) } })
+			{
+				g.CssTextOptions = options;
+				foreach (string? text in Texts.Append("a\tb\tccc\td\n\te"))
+				{
+					foreach (SizeF area in new[] { SizeF.Empty, new SizeF(90F, 0F), new SizeF(90.5F, 40F), new SizeF(400F, 30F) })
+					{
+						SizeF expected = g.MeasureString(text, font, area, format, out int characters, out int lines);
+						CssTextMetrics actual = CssTextMeasurer.Measure(text, font, area, format, options);
+						Assert.Equal(expected, actual.Size);
+						Assert.Equal((characters, lines), (actual.CharactersFitted, actual.LinesFilled));
+					}
+				}
+			}
+
+			font.Dispose();
+		}
+	}
+
+	[Fact]
+	public void CssTabStopsMoveTheText()
+	{
+		using Font font = new(Family, 14F, GraphicsUnit.Pixel);
+		using StringFormat format = new();
+		format.SetTabStops(0F, [50F, 80F]);
+		CssTextOptions options = new() { WhiteSpace = CssWhiteSpace.Pre };
+		float letter = CssTextMeasurer.Measure("b", font).Width;
+		Assert.Equal(50F + letter, CssTextMeasurer.Measure("a\tb", font, SizeF.Empty, format, options).Width, 0.05F);
+		Assert.Equal(130F + letter, CssTextMeasurer.Measure("a\tb\tb", font, SizeF.Empty, format, options).Width, 0.05F);
+
+		// White space that collapses has no tabs, and no format leaves the tabs of CSS.
+		Assert.Equal(CssTextMeasurer.Measure("a b", font).Width, CssTextMeasurer.Measure("a\tb", font, SizeF.Empty, format).Width);
+		Assert.Equal(CssTextMeasurer.Measure("a\tb", font, options: options).Width, CssTextMeasurer.Measure("a\tb", font, SizeF.Empty, null, options).Width);
+	}
+
+	[Fact]
+	public void CssWithoutAFormatFitsAllTheText()
+	{
+		using Font font = new(Family, 14F, GraphicsUnit.Pixel);
+		CssTextMetrics metrics = CssTextMeasurer.Measure(Texts[3], font, 90F);
+		Assert.Equal((Texts[3]!.Length, metrics.Lines.Count), (metrics.CharactersFitted, metrics.LinesFilled));
+		Assert.Equal((0, 0), (CssTextMeasurer.Measure(null, font).CharactersFitted, CssTextMeasurer.Measure(null, font, SizeF.Empty, null).LinesFilled));
+		Assert.Throws<ArgumentNullException>(() => CssTextMeasurer.Measure("a", null!, SizeF.Empty, null));
+	}
+
 	[Fact]
 	public void RejectsInvalidArguments()
 	{

@@ -11,7 +11,7 @@ internal enum InlineKind
 	/// <summary>Text in one style.</summary>
 	Text,
 
-	/// <summary>An image or an object.</summary>
+	/// <summary>An image, an object or a box.</summary>
 	Content,
 
 	/// <summary>A line break.</summary>
@@ -51,7 +51,7 @@ internal sealed record InlineItem(InlineKind Kind, BoxStyle Style, int Start)
 	public InlineContent? Content { get; init; }
 }
 
-/// <summary>An image or an object of the application in a line.</summary>
+/// <summary>An image, an object of the application or a box in a line.</summary>
 internal sealed class InlineContent
 {
 	/// <summary>Gets the object, or null for an image.</summary>
@@ -65,6 +65,18 @@ internal sealed class InlineContent
 
 	/// <summary>Gets or sets the image, or null when there is none.</summary>
 	public Image? Image { get; set; }
+
+	/// <summary>Gets or sets the width a flex container gives the image, with its borders, or null for its own.</summary>
+	public float? GivenWidth { get; set; }
+
+	/// <summary>Gets the box of an element that is laid out as a block in the line (<c>inline-block</c>), or null.</summary>
+	public Box? Box { get; init; }
+
+	/// <summary>Gets a value indicating whether the text of the paragraph has that of the box.</summary>
+	public bool HasText { get; init; }
+
+	/// <summary>Gets a value indicating whether the line cannot be broken after the box, by the style around it.</summary>
+	public bool NoWrap { get; init; }
 }
 
 /// <summary>Text with images and objects, broken in lines.</summary>
@@ -77,7 +89,9 @@ internal sealed class Paragraph
 	/// <summary>
 	/// Initializes a new instance of the <see cref="Paragraph"/> class.
 	/// </summary>
-	/// <param name="text">The text, with U+FFFC for each image or object and a line feed for each break.</param>
+	/// <param name="text">
+	/// The text, with U+FFFC for each image or object, the text of each box and a line feed for each break.
+	/// </param>
 	/// <param name="items">The parts.</param>
 	/// <param name="rightToLeft">The direction.</param>
 	public Paragraph(string text, List<InlineItem> items, bool rightToLeft)
@@ -108,6 +122,24 @@ internal sealed class Paragraph
 	/// <summary>Gets or sets the character between this paragraph and the next one in the text of the document.</summary>
 	public char Separator { get; set; }
 
+	// The text as the line sees it: a box is one object, whatever is in it.
+	private string LineText
+	{
+		get
+		{
+			char[]? chars = null;
+			foreach (InlineItem item in this.Items)
+			{
+				if (item.Content is { HasText: true })
+				{
+					(chars ??= this.Text.ToCharArray()).AsSpan(item.Start, item.Length).Fill('\uFFFC');
+				}
+			}
+
+			return chars is null ? this.Text : new string(chars);
+		}
+	}
+
 	/// <summary>Gets where lines can be broken: the opportunity before each character.</summary>
 	public LineBreakKind[] Breaks
 	{
@@ -116,7 +148,7 @@ internal sealed class Paragraph
 			if (this.breaks is null)
 			{
 				this.breaks = new LineBreakKind[this.Text.Length + 1];
-				LineBreaker.GetBreakOpportunities(this.Text.AsSpan(), this.breaks, CssLineBreakTailoring.Instance);
+				LineBreaker.GetBreakOpportunities(this.LineText.AsSpan(), this.breaks, CssLineBreakTailoring.Instance);
 			}
 
 			return this.breaks;
@@ -131,9 +163,10 @@ internal sealed class Paragraph
 			if (!this.levelsKnown)
 			{
 				this.levelsKnown = true;
-				if (this.RightToLeft || TextDirection.MayBeMixed(this.Text))
+				string text = this.LineText;
+				if (this.RightToLeft || TextDirection.MayBeMixed(text))
 				{
-					this.levels = BidiText.Create(this.Text.AsSpan(), this.RightToLeft ? BidiParagraphDirection.RightToLeft : BidiParagraphDirection.LeftToRight).Levels.ToArray();
+					this.levels = BidiText.Create(text.AsSpan(), this.RightToLeft ? BidiParagraphDirection.RightToLeft : BidiParagraphDirection.LeftToRight).Levels.ToArray();
 				}
 			}
 

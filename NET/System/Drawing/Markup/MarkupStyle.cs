@@ -39,8 +39,9 @@ public sealed class MarkupStyle
 	public Color SelectionColor { get; set; } = Color.FromArgb(173, 214, 255);
 
 	/// <summary>
-	/// Gets or sets the font family of code, or <see langword="null"/> (the default) for
-	/// <see cref="FontFamily.GenericMonospace"/>.
+	/// Gets or sets the font family of code, or <see langword="null"/> (the default) for the one browsers use for
+	/// <c>monospace</c> on this system: Consolas on Windows, Menlo on macOS, and what fontconfig prefers on Linux. Where
+	/// none of them is installed it is <see cref="FontFamily.GenericMonospace"/>.
 	/// </summary>
 	public FontFamily? MonospaceFontFamily { get; set; }
 

@@ -5,11 +5,13 @@ namespace System.Drawing.Text;
 /// <summary>The result of <see cref="CssTextMeasurer.Measure"/>: the size of the text and its lines, in CSS pixels.</summary>
 public sealed class CssTextMetrics
 {
-	internal CssTextMetrics(float width, float height, CssTextLine[] lines)
+	internal CssTextMetrics(float width, float height, CssTextLine[] lines, int charactersFitted, int linesFilled)
 	{
 		this.Width = width;
 		this.Height = height;
 		this.Lines = lines;
+		this.CharactersFitted = charactersFitted;
+		this.LinesFilled = linesFilled;
 	}
 
 	/// <summary>
@@ -27,4 +29,13 @@ public sealed class CssTextMetrics
 
 	/// <summary>Gets the lines of the text.</summary>
 	public IReadOnlyList<CssTextLine> Lines { get; }
+
+	/// <summary>
+	/// Gets the number of characters that fit in the layout area, as <c>Graphics.MeasureString</c> returns it: all of them
+	/// without a maximum height.
+	/// </summary>
+	public int CharactersFitted { get; }
+
+	/// <summary>Gets the number of lines that fit in the layout area, as <c>Graphics.MeasureString</c> returns it.</summary>
+	public int LinesFilled { get; }
 }

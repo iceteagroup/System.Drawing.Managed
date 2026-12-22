@@ -2,6 +2,7 @@
 
 using System.Runtime.InteropServices;
 using System.Xml;
+using System.Xml.Linq;
 
 namespace System.Drawing.Engine.Text.OpenType;
 
@@ -110,6 +111,17 @@ internal static class FontDirectories
 	}
 
 	/// <summary>
+	/// Returns the families a fontconfig configuration file and the files it includes prefer for a generic family such as
+	/// <c>monospace</c>, in order. Missing or malformed files are ignored.
+	/// </summary>
+	public static IReadOnlyList<string> GetPreferredFamilies(string path, string generic)
+	{
+		var result = new List<string>();
+		ParseFontConfig(path, [], new HashSet<string>(StringComparer.Ordinal), 0, (generic, result));
+		return result;
+	}
+
+	/// <summary>
 	/// Enumerates the font files below <paramref name="directories"/> (recursively, bounded in depth and count,
 	/// following each real directory once).
 	/// </summary>
@@ -181,7 +193,7 @@ internal static class FontDirectories
 		return false;
 	}
 
-	private static void ParseFontConfig(string path, List<string> result, HashSet<string> visited, int depth)
+	private static void ParseFontConfig(string path, List<string> result, HashSet<string> visited, int depth, (string Name, List<string> Families)? generic = null)
 	{
 		if (depth > FontLimits.MaxFontConfigIncludeDepth || !visited.Add(RealPath(path)))
 		{
@@ -203,7 +215,7 @@ internal static class FontDirectories
 			Array.Sort(files, StringComparer.Ordinal);
 			foreach (string file in files)
 			{
-				ParseFontConfig(file, result, visited, depth + 1);
+				ParseFontConfig(file, result, visited, depth + 1, generic);
 			}
 
 			return;
@@ -236,6 +248,13 @@ internal static class FontDirectories
 				}
 
 				string name = reader.Name;
+				if (name == "alias" && generic is { } wanted)
+				{
+					using XmlReader alias = reader.ReadSubtree();
+					AddPreferred(XElement.Load(alias), wanted.Name, wanted.Families);
+					continue;
+				}
+
 				if (name is not "dir" and not "include")
 				{
 					continue;
@@ -266,7 +285,23 @@ internal static class FontDirectories
 
 		foreach (string include in includes)
 		{
-			ParseFontConfig(include, result, visited, depth + 1);
+			ParseFontConfig(include, result, visited, depth + 1, generic);
+		}
+	}
+
+	private static void AddPreferred(XElement alias, string generic, List<string> families)
+	{
+		foreach (XElement family in alias.Elements("family"))
+		{
+			if (!string.Equals(family.Value.Trim(), generic, StringComparison.OrdinalIgnoreCase))
+			{
+				continue;
+			}
+
+			foreach (XElement preferred in alias.Elements("prefer").Elements("family"))
+			{
+				families.Add(preferred.Value.Trim());
+			}
 		}
 	}
 

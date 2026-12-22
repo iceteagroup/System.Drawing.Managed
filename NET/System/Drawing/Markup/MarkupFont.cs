@@ -64,6 +64,30 @@ internal sealed class MarkupFont
 		return this.lastBaseline;
 	}
 
+	/// <summary>
+	/// Returns the height of a line with a text and <c>line-height: normal</c>: characters the font does not have make it
+	/// higher when the font they come from is.
+	/// </summary>
+	/// <param name="text">The text, without line breaks.</param>
+	/// <returns>The height, and the distance from the top to the baseline.</returns>
+	public (float Height, float Baseline) MeasureLine(string text)
+	{
+		bool isCommon = true;
+		foreach (char c in text)
+		{
+			// The letters of European languages, which practically every font has.
+			isCommon &= c < '\u0250';
+		}
+
+		if (isCommon)
+		{
+			return (this.Height, this.Baseline);
+		}
+
+		CssTextLine line = CssTextMeasurer.Measure(text, this.Font, options: new CssTextOptions { WhiteSpace = CssWhiteSpace.Pre }).Lines[0];
+		return (line.Height, line.Baseline);
+	}
+
 	/// <summary>Measures a text.</summary>
 	/// <param name="text">The text, without line breaks.</param>
 	/// <returns>Its width in CSS pixels.</returns>

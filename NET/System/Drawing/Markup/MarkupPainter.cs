@@ -93,9 +93,29 @@ internal sealed class MarkupPainter : IDisposable
 			}
 		}
 
+		// What goes past a box can only be cut where the box does not grow with its content.
+		GraphicsState? state = null;
+		if (style.ClipsOverflow && box.HasExactHeight)
+		{
+			state = this.graphics.Save();
+			this.graphics.IntersectClip(this.Snap(RectangleF.FromLTRB(
+				x + style.BorderWidth(BoxSide.Left),
+				y + style.BorderWidth(BoxSide.Top),
+				x + box.Width - style.BorderWidth(BoxSide.Right),
+				y + box.Height - style.BorderWidth(BoxSide.Bottom))));
+		}
+
 		foreach (Box child in GetShown(box))
 		{
 			this.Draw(child, x, y + box.ContentOffset);
+		}
+
+		if (state is not null)
+		{
+			this.graphics.Restore(state);
+
+			// The state has the options of the text.
+			this.font = null;
 		}
 	}
 
@@ -130,8 +150,9 @@ internal sealed class MarkupPainter : IDisposable
 	{
 		start = Math.Max(start, fragment.Start);
 		end = Math.Min(end, fragment.End);
-		if (start >= end)
+		if (start >= end || fragment.Item.Content is { HasText: true })
 		{
+			// The text of a box is shown by its own lines.
 			return null;
 		}
 
@@ -312,7 +333,7 @@ internal sealed class MarkupPainter : IDisposable
 		foreach (Fragment fragment in line.Fragments)
 		{
 			BoxStyle style = fragment.Item.Style;
-			if (style.Hidden || fragment.Length == 0)
+			if ((style.Hidden && fragment.Item.Content?.Box is null) || fragment.Length == 0)
 			{
 				continue;
 			}
@@ -320,6 +341,10 @@ internal sealed class MarkupPainter : IDisposable
 			if (fragment.Item.Kind == InlineKind.Text)
 			{
 				this.DrawText(fragment.GetText(paragraph), style, x + fragment.X, y + line.Baseline + style.BaselineShift, fragment.Width, fragment.RightToLeft);
+			}
+			else if (fragment.Item.Content?.Box is { } box)
+			{
+				this.Draw(box, x, y);
 			}
 			else if (fragment.Item.Content is { Object: null } image)
 			{
@@ -358,7 +383,7 @@ internal sealed class MarkupPainter : IDisposable
 
 	private void DrawImage(InlineContent content, BoxStyle style, RectangleF bounds, Paragraph paragraph)
 	{
-		if (style.Display == BoxDisplay.Inline)
+		if (style.IsInline)
 		{
 			bounds.X += style.Margin.Left.Resolve(0F);
 			bounds.Width -= style.Margin.Left.Resolve(0F) + style.Margin.Right.Resolve(0F);

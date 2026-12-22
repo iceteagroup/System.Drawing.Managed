@@ -99,6 +99,29 @@ public class DocumentTests : IDisposable
 		=> Assert.Equal("Title\nSome bold text with a link in it.\none\ntwo\na\tb\n1\t2\ncode();", this.Create(Sample).GetText().TrimEnd());
 
 	[Fact]
+	public void BoxesInALine_HaveTheirPlaceInTheText()
+	{
+		MarkupDocument document = MarkupDocument.FromHtml(
+			"<div>See <a href='#go' style='display:inline-block;padding:6px'>the <b>link</b></a> or <span style='display:inline-block;width:60px'><p>one</p><p>two</p></span><span style='display:inline-block;width:9px;height:9px'></span> end</div><div style='display:flex'><a href='#f'>first</a><i>second</i></div>",
+			this.font);
+		document.Layout(300);
+		string text = document.GetText();
+		Assert.Equal("See the link or one\ntwo end\nfirst\nsecond", text);
+		Assert.Equal(["the link", "first"], document.Links.Select(l => document.GetText(l.Start, l.Length)));
+		foreach (string word in new[] { "See", "link", "one", "two", "end", "first", "second" })
+		{
+			int start = text.IndexOf(word, StringComparison.Ordinal);
+			start += start > text.IndexOf("two", StringComparison.Ordinal) ? 1 : 0;
+			RectangleF bounds = Assert.Single(document.GetTextBounds(start, word.Length));
+			Assert.Equal(start, document.GetPositionAt(new PointF(bounds.X + 0.5F, bounds.Y + (bounds.Height / 2F))));
+			document.GetWordAt(start + 1, out int from, out int length);
+			Assert.Equal(word, document.GetText(from, length));
+			MarkupLink? link = document.GetLinkAt(new PointF(bounds.X + 1F, bounds.Y + (bounds.Height / 2F)));
+			Assert.Equal(word switch { "link" => "#go", "first" => "#f", _ => null }, link?.Url);
+		}
+	}
+
+	[Fact]
 	public void Select_ShowsAndStaysInTheText()
 	{
 		MarkupDocument document = this.Create("some words here");

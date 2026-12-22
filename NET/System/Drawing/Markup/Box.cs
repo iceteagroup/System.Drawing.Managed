@@ -34,6 +34,15 @@ internal sealed class Box
 	/// <summary>Gets or sets a value indicating whether the margins of the children stay inside (the document, a table cell).</summary>
 	public bool KeepsMargins { get; set; }
 
+	/// <summary>
+	/// Gets or sets a value indicating whether the height of the style is that of the box even when the content is higher:
+	/// boxes in a line of text, flex containers and their items.
+	/// </summary>
+	public bool HasExactHeight { get; set; }
+
+	/// <summary>Gets or sets the height a flex container gives the box, with the borders, or null for its own.</summary>
+	public float? GivenHeight { get; set; }
+
 	/// <summary>Gets or sets the columns a table cell takes.</summary>
 	public int ColumnSpan { get; set; } = 1;
 
@@ -77,7 +86,10 @@ internal sealed class Box
 	public bool IsEmpty { get; set; }
 
 	/// <summary>Gets or sets the widths the box was laid out with, or null when it must be again.</summary>
-	public (float Width, float Containing)? LaidOut { get; set; }
+	public (float Width, float Containing, float? GivenHeight)? LaidOut { get; set; }
+
+	/// <summary>Gets or sets the height the box has at a width when it is not given one, or null when not known.</summary>
+	public (float Width, float Containing, float Height)? OwnHeight { get; set; }
 
 	/// <summary>Gets or sets the narrowest and widest widths of the content, or null when not known.</summary>
 	public (float Min, float Max)? ContentWidths { get; set; }
@@ -93,11 +105,72 @@ internal sealed class Box
 	public void Invalidate()
 	{
 		this.LaidOut = null;
+		this.OwnHeight = null;
 		this.ContentWidths = null;
 		foreach (Box child in this.Children)
 		{
 			child.Invalidate();
 		}
+
+		if (this.Paragraph is { } paragraph)
+		{
+			foreach (InlineItem item in paragraph.Items)
+			{
+				item.Content?.Box?.Invalidate();
+			}
+		}
+	}
+
+	/// <summary>Finds the paragraphs in the box, in the order of the text, and what separates them.</summary>
+	/// <param name="paragraphs">Receives the paragraphs: not those of the boxes in their lines, whose text they have.</param>
+	public void AddParagraphs(List<Paragraph> paragraphs)
+	{
+		if (this.Paragraph is { } paragraph)
+		{
+			paragraph.Separator = '\n';
+			paragraphs.Add(paragraph);
+			return;
+		}
+
+		foreach (Box child in this.Children)
+		{
+			int count = paragraphs.Count;
+			child.AddParagraphs(paragraphs);
+			if (this.Style.Display == BoxDisplay.TableRow && child.Style.Display == BoxDisplay.TableCell && paragraphs.Count > count && child != this.Children[this.Children.Count - 1])
+			{
+				paragraphs[paragraphs.Count - 1].Separator = '\t';
+			}
+		}
+	}
+
+	/// <summary>Returns the baseline of the first or last line of text of the box, once it is laid out.</summary>
+	/// <param name="last">Whether it is that of the last line.</param>
+	/// <returns>The distance from the top of the box, or null when it has no text.</returns>
+	public float? GetBaseline(bool last)
+	{
+		if (this.Paragraph is { } paragraph)
+		{
+			return paragraph.Lines.Count == 0 ? null : paragraph.Lines[last ? paragraph.Lines.Count - 1 : 0].Baseline;
+		}
+
+		if (this.IsReplaced)
+		{
+			return null;
+		}
+
+		// The baseline of a table is that of its first row.
+		last &= this.Style.Display != BoxDisplay.Table;
+		List<Box> children = this.Children;
+		for (int i = 0; i < children.Count; i++)
+		{
+			Box child = children[last ? children.Count - 1 - i : i];
+			if (child.GetBaseline(last) is { } baseline)
+			{
+				return child.Y + this.ContentOffset + baseline;
+			}
+		}
+
+		return null;
 	}
 }
 

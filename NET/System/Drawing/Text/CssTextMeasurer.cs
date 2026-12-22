@@ -19,7 +19,7 @@ namespace System.Drawing.Text;
 /// </para>
 /// <para>
 /// The measurement is that of a block with <c>width: <i>maxWidth</i>px</c> (or an inline-block without a maximum width)
-/// and no padding, border, letter or word spacing, in the given font only: characters the font does not have are
+/// and no padding or border, in the given font only: characters the font does not have are
 /// measured with SDM's fallback fonts, which need not be the browser's.
 /// </para>
 /// <para>This method is thread-safe.</para>
@@ -44,7 +44,7 @@ public static class CssTextMeasurer
 		Arguments.ThrowIfNull(font);
 		if (text is null || text.Length == 0)
 		{
-			return new CssTextMetrics(0, 0, []);
+			return new CssTextMetrics(0, 0, [], 0, 0);
 		}
 
 		TextLayoutFormat f = format ??= new TextLayoutFormat
@@ -68,18 +68,72 @@ public static class CssTextMeasurer
 		try
 		{
 			layout.Run(text, TextLayoutBridge.CreateLayoutFont(font, px), new RectangleF(0, 0, width, 0), f);
-			var lines = new CssTextLine[layout.LineCount];
-			for (int k = 0; k < lines.Length; k++)
-			{
-				TextLayout.LineInfo line = layout.GetLineInfo(k);
-				lines[k] = new CssTextLine(line.SourceStart, line.SourceEnd - line.SourceStart, line.Width, line.Top, line.Height, line.Baseline);
-			}
-
-			return new CssTextMetrics(layout.Size.Width, layout.Size.Height, lines);
+			return CreateMetrics(layout);
 		}
 		finally
 		{
 			TextLayout.Return(layout);
 		}
+	}
+
+	/// <summary>
+	/// Measures <paramref name="text"/> laid out with CSS in <paramref name="font"/> with the settings of a
+	/// <see cref="StringFormat"/>: tab stops, trimming, hotkey prefixes, alignment, direction, vertical text and the other
+	/// flags.
+	/// </summary>
+	/// <param name="text">The text.</param>
+	/// <param name="font">The font.</param>
+	/// <param name="layoutArea">
+	/// The size of the area the text is laid out in, in CSS pixels; a width or height of 0 is no limit. The size of the
+	/// text does not include the lines that do not fit in the height.
+	/// </param>
+	/// <param name="format">The format, or <see langword="null"/> for the default one. Its tab stops are in CSS pixels.</param>
+	/// <param name="options">The CSS properties, or <see langword="null"/> for the CSS initial values.</param>
+	/// <returns>The size and the lines of the text (no lines for an empty text), and how much of it fits.</returns>
+	/// <remarks>
+	/// <para>
+	/// The result is that of <see cref="Graphics.MeasureString(string, Font, SizeF, StringFormat)"/> at 96 dots per inch
+	/// with <see cref="TextLayoutMode.Css"/> and the same <see cref="Graphics.CssTextOptions"/>, without a
+	/// <see cref="Graphics"/>.
+	/// </para>
+	/// <para>
+	/// Tabs only advance to the tab stops where white space is preserved (<see cref="CssWhiteSpace.Pre"/>,
+	/// <see cref="CssWhiteSpace.PreWrap"/>): with the CSS initial value they collapse to a space, as in a browser.
+	/// <see cref="StringFormatFlags.NoWrap"/> keeps the text from wrapping whatever the options are.
+	/// </para>
+	/// </remarks>
+	/// <exception cref="ArgumentNullException"><paramref name="font"/> is <see langword="null"/>.</exception>
+	public static CssTextMetrics Measure(string? text, Font font, SizeF layoutArea, StringFormat? format, CssTextOptions? options = null)
+	{
+		Arguments.ThrowIfNull(font);
+		if (text is null || text.Length == 0)
+		{
+			return new CssTextMetrics(0, 0, [], 0, 0);
+		}
+
+		float px = font.GetSizeInPixels(96F);
+		TextLayoutFormat f = TextLayoutBridge.ToLayoutFormat(format, TextLayoutMode.Css, TextLayoutBridge.GetUnitsPerCssPixel(font, px), options ?? new CssTextOptions());
+		TextLayout layout = TextLayout.Rent();
+		try
+		{
+			layout.Run(text, TextLayoutBridge.CreateLayoutFont(font, px), new RectangleF(PointF.Empty, layoutArea), f);
+			return CreateMetrics(layout);
+		}
+		finally
+		{
+			TextLayout.Return(layout);
+		}
+	}
+
+	private static CssTextMetrics CreateMetrics(TextLayout layout)
+	{
+		var lines = new CssTextLine[layout.LineCount];
+		for (int k = 0; k < lines.Length; k++)
+		{
+			TextLayout.LineInfo line = layout.GetLineInfo(k);
+			lines[k] = new CssTextLine(line.SourceStart, line.SourceEnd - line.SourceStart, line.Width, line.Top, line.Height, line.Baseline);
+		}
+
+		return new CssTextMetrics(layout.Size.Width, layout.Size.Height, lines, layout.CharactersFitted, layout.LinesFilled);
 	}
 }

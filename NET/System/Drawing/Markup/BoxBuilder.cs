@@ -38,8 +38,9 @@ internal sealed class BoxBuilder
 	/// <summary>Makes the boxes of a block.</summary>
 	/// <param name="element">The element.</param>
 	/// <param name="style">Its style.</param>
+	/// <param name="link">The link it is in, or null.</param>
 	/// <returns>The box.</returns>
-	public Box Build(SvgElement element, BoxStyle style)
+	public Box Build(SvgElement element, BoxStyle style, MarkupLink? link = null)
 	{
 		var box = new Box(style);
 		if (style.Display == BoxDisplay.TableCell)
@@ -53,10 +54,76 @@ internal sealed class BoxBuilder
 			box.Marker = this.CreateMarker(element, style);
 		}
 
+		if (style.IsFlex)
+		{
+			box.HasExactHeight = true;
+			this.AddFlexItems(box, element, style, link);
+			return box;
+		}
+
 		var flow = new Flow(this, box);
-		flow.AddChildren(element, style, null, null);
+		flow.AddChildren(element, style, link, null);
 		flow.EndParagraph();
 		return box;
+	}
+
+	// Each element in a flex container is an item, and so is the text between two of them.
+	private void AddFlexItems(Box box, SvgElement element, BoxStyle style, MarkupLink? link)
+	{
+		Box? text = null;
+		Flow? flow = null;
+		foreach (SvgNode node in element.Children)
+		{
+			if (node is SvgTextNode textNode)
+			{
+				if (flow is null && string.IsNullOrWhiteSpace(textNode.Text))
+				{
+					continue;
+				}
+
+				AddTo().AddText(textNode.Text, style, link, null);
+			}
+			else if (node is SvgElement { LocalName: "br" or "wbr" } lineBreak)
+			{
+				AddTo().AddElement(lineBreak, style, link, null);
+			}
+			else if (node is SvgElement child && this.styles.Compute(child, style) is { } own && own.Display != BoxDisplay.None)
+			{
+				EndText();
+				var holder = new Box(style);
+				new Flow(this, holder).AddFlexItem(child, own.ToFlexItem(), link);
+				box.Children.AddRange(holder.Children);
+			}
+		}
+
+		EndText();
+
+		Flow AddTo()
+		{
+			if (flow is null)
+			{
+				BoxStyle own = style.CreateChild();
+				own.Display = BoxDisplay.Block;
+				own.Font = style.Font;
+				own.BaselineShift = 0F;
+				text = new Box(own);
+				flow = new Flow(this, text);
+			}
+
+			return flow;
+		}
+
+		void EndText()
+		{
+			flow?.EndParagraph();
+			if (text is { Children.Count: > 0 })
+			{
+				box.Children.Add(text);
+			}
+
+			text = null;
+			flow = null;
+		}
 	}
 
 	/// <summary>Makes the box of a child of the body.</summary>
@@ -288,17 +355,18 @@ internal sealed class BoxBuilder
 					return;
 			}
 
-			if (style.Display != BoxDisplay.Inline)
+			if (!style.IsInline)
 			{
 				this.EndParagraph();
 				this.box.Children.Add(this.builder.Build(element, style));
 				return;
 			}
 
-			if (element.LocalName == "a" && element.GetAttribute("href") is { } url)
+			link = this.CreateLink(element) ?? link;
+			if (style.IsInlineBox)
 			{
-				link = new MarkupLink(url.Trim(), element.GetAttribute("title"));
-				this.builder.Links.Add(link);
+				this.AddInlineBox(this.builder.Build(element, style.ToInlineBox(), link), style, parent, link, decoration);
+				return;
 			}
 
 			// Content without a box of its own still belongs to the link around it.
@@ -316,11 +384,74 @@ internal sealed class BoxBuilder
 			}
 		}
 
+		public void AddFlexItem(SvgElement element, BoxStyle style, MarkupLink? link)
+		{
+			switch (element.LocalName)
+			{
+				case "img":
+					this.AddContent(this.builder.CreateImage(element), style, link, null);
+					break;
+				case "object" when element.GetAttribute("name") is { Length: > 0 } name:
+					this.AddContent(new InlineContent { Object = this.builder.CreateObject(element, name, style) }, style, link, null);
+					break;
+				default:
+					this.box.Children.Add(this.builder.Build(element, style, this.CreateLink(element) ?? link));
+					break;
+			}
+		}
+
+		private MarkupLink? CreateLink(SvgElement element)
+		{
+			if (element.LocalName != "a" || element.GetAttribute("href") is not { } url)
+			{
+				return null;
+			}
+
+			var link = new MarkupLink(url.Trim(), element.GetAttribute("title"));
+			this.builder.Links.Add(link);
+			return link;
+		}
+
+		// The text of the paragraph has that of the box, so that a position in the document is one in both.
+		private void AddInlineBox(Box inner, BoxStyle style, BoxStyle parent, MarkupLink? link, InlineDecoration? decoration)
+		{
+			inner.KeepsMargins = true;
+			inner.HasExactHeight = true;
+			var paragraphs = new List<Paragraph>();
+			inner.AddParagraphs(paragraphs);
+			int start = this.text.Length;
+			for (int i = 0; i < paragraphs.Count; i++)
+			{
+				paragraphs[i].Start = this.text.Length - start;
+				this.text.Append(paragraphs[i].Text);
+				if (i < paragraphs.Count - 1)
+				{
+					this.text.Append(paragraphs[i].Separator);
+				}
+			}
+
+			bool hasText = this.text.Length > start;
+			if (!hasText)
+			{
+				this.text.Append('\uFFFC');
+			}
+
+			this.items.Add(new InlineItem(InlineKind.Content, style, start)
+			{
+				Length = this.text.Length - start,
+				Link = link,
+				Decoration = decoration,
+				Content = new InlineContent { Box = inner, HasText = hasText, NoWrap = parent.NoWrap },
+			});
+			this.afterSpace = false;
+			this.hasContent = true;
+		}
+
 		private static bool HasEdge(BoxStyle style, BoxSide side) => style.Margin[side].Value != 0 || style.Padding[side].Value != 0;
 
 		private void AddContent(InlineContent content, BoxStyle style, MarkupLink? link, InlineDecoration? decoration)
 		{
-			bool isBlock = style.Display != BoxDisplay.Inline;
+			bool isBlock = !style.IsInline;
 			if (isBlock)
 			{
 				this.EndParagraph();
@@ -356,7 +487,7 @@ internal sealed class BoxBuilder
 			}
 		}
 
-		private void AddText(string value, BoxStyle style, MarkupLink? link, InlineDecoration? decoration)
+		public void AddText(string value, BoxStyle style, MarkupLink? link, InlineDecoration? decoration)
 		{
 			value = style.TextTransform switch
 			{

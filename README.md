@@ -876,6 +876,16 @@ CssTextMetrics m = CssTextMeasurer.Measure(text, font, maxWidth: 200, new CssTex
 // m.Width, m.Height (CSS px), m.Lines: Start, Length, Width, Top, Height, Baseline
 ```
 
+Another overload takes a layout area and a `StringFormat`, with its tab stops, trimming, hotkey prefixes, alignment and
+flags. It measures as `Graphics.MeasureString` does with `TextLayoutMode.Css` and the same options at 96 dpi:
+
+```csharp
+format.SetTabStops(0, new float[] { 80, 120 });    // CSS px; tabs count where white space is preserved
+var options = new CssTextOptions { WhiteSpace = CssWhiteSpace.PreWrap };
+CssTextMetrics m = CssTextMeasurer.Measure(text, font, new SizeF(200, 0), format, options);
+// also m.CharactersFitted, m.LinesFilled
+```
+
 What the CSS layout does differently from GDI+ (all measured on Chromium 153, see `tools/CssTextCompare`): no padding,
 tracking or extra height; fractional advances (the font size truncated to 1/100 px) with kerning (GPOS, else the `kern`
 table, whose value Chromium splits between the two glyphs) and the standard ligatures, but no kerning across a soft
@@ -1051,9 +1061,21 @@ string selected = document.GetText(start, length);
 Markdown is CommonMark's blocks and inlines with GitHub's tables, task lists, strikethrough and bare links. HTML in
 Markdown is shown as text, never interpreted; link reference definitions (`[a]: url`) and syntax colors are not
 supported. HTML has the elements of documents and mail, `<style>` and `style` with type, class, id, attribute and
-structural selectors, `!important`, fonts, colors, margins, padding, borders, widths, lists and tables with spans and
-collapsed borders. Scripts, forms, flexbox, grid, floats, positioning, background images and CSS variables are not
-supported. `tests/System.Drawing.Markup.Tests` compares pages with what Chromium shows.
+structural selectors, `!important`, fonts, colors, margins, padding, borders, widths, lists, tables with spans and
+collapsed borders, `inline-block` and flexbox (`flex`, `flex-wrap`, `gap`, `order`, `justify-content`, `align-items`,
+`align-self`, `align-content`). `tests/System.Drawing.Markup.Tests` compares pages and the sizes of snippets with those
+of Chromium.
+
+Not supported: scripts, forms, `grid`, `float`, `position`, `transform`, multiple columns, background images, shadows,
+`max-height`, `aspect-ratio`, `object-fit`, percentage heights, `block-size` and `inline-size`, `text-indent`,
+`word-spacing`, `text-align: justify`, small caps, `table-layout: fixed`, `zoom`, `::before` and `::after`, viewport
+units, CSS variables, `calc()`, `min()` and `max()`. The conditions of `@media` rules other than the type of the medium
+are not looked at. `inline-table` is laid out as a block and `inline-grid` as text. A block that is not in a line or a flex container grows with its content when its `height` is
+less. An image is not stretched to the height of a flex row. An image that is not there yet and has a height takes its
+place as one that is, where a browser shows the alternative text of an image it cannot load.
+
+Code is in the font browsers use for `monospace` on the system (Consolas on Windows, Menlo on macOS, the one of
+fontconfig on Linux) unless `MarkupStyle.MonospaceFontFamily` is set.
 
 ## Texture brushes with hard pixel edges
 

@@ -18,7 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="../../System.Drawing.Managed.csproj" />
     <!--The texts, and what Chromium shows of them (Cases/make-references.js).-->
-    <None Include="Cases/*.md;Cases/*.html;Cases/*.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Cases/*.md;Cases/*.html;Cases/*.png;Cases/sizes.json" CopyToOutputDirectory="PreserveNewest" />
     <!--The fonts of the pictures, whatever is installed.-->
     <None Include="../../Resources/LiberationSans-*.ttf" Link="Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/CssTextCompare/fonts/mono-*.ttf" Link="Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

@@ -115,6 +115,18 @@ internal static class StyleShorthands
 			case "font":
 				ExpandFont(declaration, output);
 				break;
+			case "gap":
+				ExpandPair(value, output, "row-gap", "column-gap");
+				break;
+			case "overflow":
+				ExpandPair(value, output, "overflow-x", "overflow-y");
+				break;
+			case "flex-flow":
+				ExpandFlexFlow(value, output);
+				break;
+			case "flex":
+				ExpandFlex(value, output);
+				break;
 			default:
 				output.Add(declaration);
 				break;
@@ -181,6 +193,75 @@ internal static class StyleShorthands
 		output.Add(new CssDeclaration(name + "-width", width, false));
 		output.Add(new CssDeclaration(name + "-style", style, false));
 		output.Add(new CssDeclaration(name + "-color", color, false));
+	}
+
+	private static void ExpandFlexFlow(string value, List<CssDeclaration> output)
+	{
+		string direction = "row", wrap = "nowrap";
+		foreach (string part in Split(value))
+		{
+			if (IsCssWide(part))
+			{
+				direction = wrap = part;
+			}
+			else if (part.EndsWith("wrap", StringComparison.OrdinalIgnoreCase) || IsKeyword(part, "wrap-reverse"))
+			{
+				wrap = part;
+			}
+			else
+			{
+				direction = part;
+			}
+		}
+
+		output.Add(new CssDeclaration("flex-direction", direction, false));
+		output.Add(new CssDeclaration("flex-wrap", wrap, false));
+	}
+
+	// The factors to grow and to shrink, and the size before that: those not given are not the initial values.
+	private static void ExpandFlex(string value, List<CssDeclaration> output)
+	{
+		List<string> parts = Split(value);
+		string? grow = null, shrink = null, basis = null;
+		if (parts.Count == 1 && IsCssWide(parts[0]))
+		{
+			grow = shrink = basis = parts[0];
+		}
+		else if (parts.Count == 1 && IsKeyword(parts[0], "none"))
+		{
+			(grow, shrink, basis) = ("0", "0", "auto");
+		}
+		else if (parts.Count is > 0 and <= 3)
+		{
+			foreach (string part in parts)
+			{
+				bool isNumber = SvgValueParser.TryParseNumber(part, out _);
+				if (isNumber && grow is null)
+				{
+					grow = part;
+				}
+				else if (isNumber && shrink is null)
+				{
+					shrink = part;
+				}
+				else if (basis is null)
+				{
+					basis = part;
+				}
+				else
+				{
+					return;
+				}
+			}
+		}
+		else
+		{
+			return;
+		}
+
+		output.Add(new CssDeclaration("flex-grow", grow ?? "1", false));
+		output.Add(new CssDeclaration("flex-shrink", shrink ?? "1", false));
+		output.Add(new CssDeclaration("flex-basis", basis ?? "0%", false));
 	}
 
 	private static bool IsBorderStyle(string value) => value.ToLowerInvariant() is "none" or "hidden" or "solid" or "dashed" or "dotted"
