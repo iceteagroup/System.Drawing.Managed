@@ -4,7 +4,8 @@
 
 Fully managed replacement for System.Drawing.Common with its own imaging, drawing, text, SVG and metafile engine.
 
-It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](https://wpf-nt.org), and is used by
+It is the foundation of [WinForms-NT](https://winforms-nt.org), [WPF-NT](https://wpf-nt.org) and
+[MAUI-NT](https://maui-nt.org), and is used by
 [Wisej.NET](https://wisej.com).
 
 ## Targets
@@ -1171,8 +1172,7 @@ the targets it knows: `dotnet build System.Drawing.Managed.csproj -c Release -p:
   the repository variable `NUGET_USER` naming the nuget.org account that owns it); pushing a tag `v<version>` does the
   same with that version. `System.Drawing.Managed.Tests.sln` has
   the library and the xunit test projects (`tests/System.Drawing.*.Tests`).
-- `.github/workflows/ci.yml` builds every target of the library and runs the test projects (without
-  `Category=Benchmark`) on Linux and Windows, for net8.0 and net10.0, on every pull request and every push to the default branch. Locally:
+- The test projects are run by hand, without `Category=Benchmark`; no workflow runs them. For example:
   `dotnet test tests/System.Drawing.Svg.Tests -c Release -f net10.0 --filter "Category!=Benchmark"`.
 - The package carries a portable `.pdb` beside each assembly, with the source files in it (no Source Link: the public
   repository's commits are snapshots, so source URLs could not match them); the build is deterministic in GitHub Actions.

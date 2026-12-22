@@ -3,10 +3,12 @@
 ![SystemDrawing-NT: the System.Drawing API, fully managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/main/docs/nuget/images/banner.svg)
 
 **The System.Drawing API, rewritten from scratch in managed .NET.** It runs everywhere .NET runs: Windows,
-Linux, macOS, Android, iOS, containers, servers and the browser (WebAssembly). There's no GDI+, libgdiplus or native library, and no
+Linux, macOS, Android, iOS, containers, servers and the browser (WebAssembly). There's no GDI+, libgdiplus or native library.
+Only the members that need something the platform does not have, such as Windows handles or screen capture, throw
 PlatformNotSupportedException.
 
-It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](https://wpf-nt.org), and is used by
+It is the foundation of [WinForms-NT](https://winforms-nt.org), [WPF-NT](https://wpf-nt.org) and
+[MAUI-NT](https://maui-nt.org), and is used by
 [Wisej.NET](https://wisej.com).
 
 - **Clean room.** The engine was written from scratch and is checked against more than 1,300 real GDI+
@@ -16,7 +18,8 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org) and [WPF-NT](http
 - **Server friendly.** Thread-safe across instances, with pooled buffers. Peak memory is on par with GDI+, and an
   idle process gives the memory back.
 - **Drop-in.** The same types and namespaces: Bitmap, Graphics, Font, GraphicsPath, Region,
-  ImageAttributes, PrintDocument and the rest. Targets .NET Framework 4.8, .NET 8, 9, 10 and 11. In C# projects the
+  ImageAttributes, PrintDocument and the rest. Targets .NET Framework 4.8 and .NET 8, 9 and 10; applications on
+  later .NET versions use the .NET 10 build. In C# projects the
   package sets System.Drawing.Common aside automatically, in Visual Basic projects too except on Microsoft's Windows
   Forms, WPF and .NET Framework (see the README).
 
@@ -63,7 +66,7 @@ profiles (matrix and table, RGB and gray), AVIF/HEIC CICP colors and PNG gamma a
   save images in every format above. Run it with dotnet &lt;package folder&gt;/tools/mcp/systemdrawing-nt.dll --root &lt;folder&gt;
   (.NET 10 or later).
 
-Website: [system-drawing.org](https://system-drawing.org) · Source: [GitHub](https://github.com/iceteagroup/system.drawing.managed)
+Website: [systemdrawing-nt.org](https://systemdrawing-nt.org) · Source: [GitHub](https://github.com/iceteagroup/system.drawing.managed)
 · License: [MIT](https://github.com/iceteagroup/system.drawing.managed/blob/main/LICENSE.txt) (LICENSE.txt in the package)
 
 Created by Gianluca Pivato (Ice Tea Group), developed together with Claude (Anthropic's AI model). Copyright (c) Ice Tea Group LLC, MIT license.

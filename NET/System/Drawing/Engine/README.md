@@ -15,7 +15,7 @@ their doc comments) change only through the coordinator.
 
 | Stream | Folders | Scope (phase) |
 |---|---|---|
-| H | `tests/System.Drawing.Corpus/`, `docs/rewrite/HARNESS.md`, `.github/workflows/golden-*.yml` | Golden corpus and harness (0) |
+| H | `tests/System.Drawing.Corpus/`, `docs/rewrite/HARNESS.md` | Golden corpus and harness (0) |
 | P | `Engine/Pixels/` | PixelBuffer (owner), all GDI+ pixel formats, conversions, palettes, LockBits helpers, RotateFlip, resampling (1-2) |
 | R | `Engine/Raster/` | Scanline coverage rasterizer, compositor, scan-band regions, clip masks, pixel-offset rules (1) |
 | S | `Engine/Geometry/` | Flattening, transforms, stroker (joins, caps, dashes, compound, custom caps), Widen, hit testing (1) |
