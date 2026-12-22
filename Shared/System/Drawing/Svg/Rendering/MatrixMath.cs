@@ -21,7 +21,7 @@ internal static class MatrixMath
 		return new Matrix3x2(e[0], e[1], e[2], e[3], e[4], e[5]);
 	}
 
-	/// <summary>Returns true when the matrix maps axis-aligned rectangles to axis-aligned rectangles (scale, translation, 90° rotations).</summary>
+	/// <summary>Returns true when the matrix keeps the edges of a rectangle parallel to the axes (scale, translation, 90° rotations).</summary>
 	public static bool IsAxisAligned(Matrix3x2 m)
 		=> (Math.Abs(m.M12) < Epsilon && Math.Abs(m.M21) < Epsilon) || (Math.Abs(m.M11) < Epsilon && Math.Abs(m.M22) < Epsilon);
 

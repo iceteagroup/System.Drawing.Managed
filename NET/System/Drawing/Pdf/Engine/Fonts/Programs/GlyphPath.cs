@@ -649,7 +649,7 @@ namespace System.Drawing.Pdf.Engine.Fonts.Programs
 		/// <param name="y">The y coordinate of the end point.</param>
 		public void QuadTo(float cx, float cy, float x, float y)
 		{
-			// the cubic control points sit two thirds of the way from each end point to the quadratic control point.
+			// Degree elevation: each cubic handle is P + 2/3 (C - P), with P the nearer end and C the quadratic control.
 			var x0 = _x;
 			var y0 = _y;
 			CurveTo(
