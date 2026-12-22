@@ -27,7 +27,7 @@ Defaults to `samples/svg`, `samples/output` (git-ignored) and 9 timing iteration
 4. times both renderers in-process (below);
 5. writes `index.html` with the scores, the timings and the three images per sample.
 
-Point it at any folder of SVGs to compare other files. Requirements: the .NET 8 SDK (`dotnet` on the `PATH`), Node, and the `playwright`
+Point it at any folder of SVGs to compare other files. Requirements: the .NET 10 SDK (`dotnet` on the `PATH`), Node, and the `playwright`
 package with its Chromium (`npm i playwright && npx playwright install chromium`, or a pre-installed one).
 SvgRender reads external files only when asked, so samples must be self-contained.
 
