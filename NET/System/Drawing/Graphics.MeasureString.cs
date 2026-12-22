@@ -131,30 +131,7 @@ public sealed partial class Graphics
 		out int linesFilled)
 	{
 		Arguments.ThrowIfNull(font);
-		charactersFitted = 0;
-		linesFilled = 0;
-		if (text is null || text.Length == 0)
-		{
-			return SizeF.Empty;
-		}
-
-		TextLayout layout = TextLayout.Rent();
-		try
-		{
-			float emSize = this.GetEmSize(font);
-			layout.Run(
-				text,
-				TextLayoutBridge.CreateLayoutFont(font, emSize),
-				new RectangleF(PointF.Empty, layoutArea),
-				TextLayoutBridge.ToLayoutFormat(stringFormat, this.TextLayoutMode, TextLayoutBridge.GetUnitsPerCssPixel(font, emSize), this.cssTextOptions));
-			charactersFitted = layout.CharactersFitted;
-			linesFilled = layout.LinesFilled;
-			return layout.Size;
-		}
-		finally
-		{
-			TextLayout.Return(layout);
-		}
+		return TextMeasurer.Measure(text, font, this.GetEmSize(font), layoutArea, stringFormat, this.TextLayoutMode, this.cssTextOptions, out charactersFitted, out linesFilled);
 	}
 
 	/// <summary>

@@ -745,6 +745,16 @@ g.FractionalGridFitAdvances = true; // smooth text zoom on this Graphics only
 g.ScaleTransform(zoom, zoom);       // lay out at 100%, zoom as a vector transform
 ```
 
+`TextMeasurer` (an SDM extension) returns what `Graphics.MeasureString` returns, without a `Graphics`:
+
+```csharp
+SizeF size = TextMeasurer.MeasureString(text, font, maxWidth);        // pixels at 96 dpi
+SizeF scaled = TextMeasurer.MeasureString(text, font, maxWidth, format, dpi: 144);
+```
+
+The result is that of a new `Graphics` of an image with that resolution: in pixels, with the process's default
+`TextLayoutMode`. For another page unit, page scale or layout mode, and for a printer, measure with that `Graphics`.
+
 ### Color glyphs (emoji)
 
 `DrawString` draws color glyphs in color, in both layout modes (GDI+ draws none of these in color: it fills the glyph's

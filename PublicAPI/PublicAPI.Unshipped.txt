@@ -72,7 +72,11 @@ System.Drawing.Svg.SvgLimits.MaxRenderedElements.get -> int
 System.Drawing.Svg.SvgLimits.MaxRenderedElements.set -> void
 System.Drawing.Svg.SvgRenderOptions.CancellationToken.get -> System.Threading.CancellationToken
 System.Drawing.Svg.SvgRenderOptions.CancellationToken.set -> void
+System.Drawing.Text.TextMeasurer
 System.Drawing.TextureBrush.InterpolationMode.get -> System.Drawing.Drawing2D.InterpolationMode
 System.Drawing.TextureBrush.InterpolationMode.set -> void
 static System.Drawing.Markup.MarkupDocument.FromHtml(string! html, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
 static System.Drawing.Markup.MarkupDocument.FromMarkdown(string! text, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
+static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
+static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, out int charactersFitted, out int linesFilled, float dpi = 96) -> System.Drawing.SizeF
+static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, float width = 0, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
