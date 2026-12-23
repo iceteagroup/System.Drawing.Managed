@@ -9,6 +9,11 @@ namespace System.Drawing;
 /// <summary>
 /// Opt-in flag of an assembly: <see cref="ToolboxBitmapAttribute"/> looks for the toolbox bitmaps in another assembly named with the bitmap suffix of the configuration (System.Web.VisualStudio.11.0.dll).
 /// </summary>
+/// <remarks>
+/// Kept for source and binary compatibility. The suffix is a setting of the .NET Framework configuration
+/// (<c>system.drawing</c>, <c>bitmapSuffix</c>), which .NET does not have: there, as with System.Drawing.Common,
+/// <see cref="ToolboxBitmapAttribute"/> looks only for the images without a suffix and this attribute has no effect.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Assembly)]
 public class BitmapSuffixInSatelliteAssemblyAttribute : Attribute
 {
