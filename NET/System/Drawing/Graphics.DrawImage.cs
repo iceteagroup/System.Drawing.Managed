@@ -724,8 +724,9 @@ public partial class Graphics
 		sourceToDevice = sourceToWorld * this.GetWorldToDevice();
 		deviceToSource = default;
 		return IsFinite(sourceToDevice)
-			&& Math.Abs(sourceToDevice.GetDeterminant()) >= 1E-6F
-			&& Matrix3x2.Invert(sourceToDevice, out deviceToSource);
+			&& !IsDegenerate(sourceToDevice)
+			&& Matrix3x2.Invert(sourceToDevice, out deviceToSource)
+			&& IsFinite(deviceToSource);
 	}
 
 	/// <summary>
@@ -887,6 +888,23 @@ public partial class Graphics
 		=> MathCompat.IsFinite(m.M11) && MathCompat.IsFinite(m.M12)
 		&& MathCompat.IsFinite(m.M21) && MathCompat.IsFinite(m.M22)
 		&& MathCompat.IsFinite(m.M31) && MathCompat.IsFinite(m.M32);
+
+	/// <summary>
+	/// Whether a mapping flattens an image to a line or a point: an axis of length 0, or two parallel axes.
+	/// </summary>
+	/// <param name="m">The mapping.</param>
+	/// <returns><see langword="true"/> when the mapping is degenerate.</returns>
+	/// <remarks>
+	/// The determinant is compared with the lengths of the axes, not with a constant: it is the product of the two
+	/// scales, so an image reduced a thousand times or more in both directions has a tiny one and is still drawn.
+	/// </remarks>
+	private static bool IsDegenerate(Matrix3x2 m)
+	{
+		double determinant = ((double)m.M11 * m.M22) - ((double)m.M12 * m.M21);
+		double x = ((double)m.M11 * m.M11) + ((double)m.M12 * m.M12);
+		double y = ((double)m.M21 * m.M21) + ((double)m.M22 * m.M22);
+		return !(determinant * determinant > 1E-12 * x * y);
+	}
 
 	/// <summary>
 	/// The pixels of an image offset by whole pixels, as premultiplied ARGB, colour-adjusted when image attributes
