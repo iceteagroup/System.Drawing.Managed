@@ -46,7 +46,7 @@ public sealed partial class Graphics
 		Matrix3x2 sourceToWorld = SourceToWorld(upperLeft, upperRight, lowerLeft, srcRect);
 		Matrix3x2 worldToDevice = this.GetWorldToDevice();
 		Matrix3x2 sourceToDevice = sourceToWorld * worldToDevice;
-		if (!IsFinite(sourceToDevice) || Math.Abs(sourceToDevice.GetDeterminant()) < 1E-6F)
+		if (!IsFinite(sourceToDevice) || IsDegenerate(sourceToDevice))
 		{
 			return true;
 		}
