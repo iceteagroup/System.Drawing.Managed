@@ -1,6 +1,8 @@
-# IceTeaGroup.SystemDrawing-NT
+[![System.Drawing.Managed: same System.Drawing, every platform, faster. See how it works at systemdrawing-nt.org.](https://raw.githubusercontent.com/iceteagroup/System.Drawing.Managed/main/docs/images/banner/banner-dark.svg)](https://systemdrawing-nt.org)
 
-![SystemDrawing-NT: the System.Drawing API, fully managed](https://raw.githubusercontent.com/iceteagroup/system.drawing.managed/main/docs/nuget/images/banner.svg)
+[Doom](https://systemdrawing-nt.org/doom) · [Performance](https://systemdrawing-nt.org/performance) · [Examples](https://systemdrawing-nt.org/docs/examples/svg/) · [Docs](https://systemdrawing-nt.org/docs/)
+
+# IceTeaGroup.SystemDrawing-NT
 
 **The System.Drawing API, rewritten from scratch in managed .NET.** It runs everywhere .NET runs: Windows,
 Linux, macOS, Android, iOS, containers, servers and the browser (WebAssembly). There's no GDI+, libgdiplus or native library.
