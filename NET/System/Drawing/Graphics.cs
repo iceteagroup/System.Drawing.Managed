@@ -1541,7 +1541,7 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	}
 
 	/// <summary>Throws the <see cref="ArgumentException"/> GDI+ reports for a disposed <see cref="Graphics"/>.</summary>
-	private void ThrowIfDisposed()
+	internal void ThrowIfDisposed()
 	{
 		if (this.isDisposed)
 		{

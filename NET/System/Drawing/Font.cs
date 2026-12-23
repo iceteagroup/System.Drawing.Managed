@@ -655,9 +655,12 @@ namespace System.Drawing
 		/// as well as settings for page unit and page scale.
 		/// </param>
 		/// <returns>The line spacing, in the graphics unit, of this font.</returns>
+		/// <exception cref="ArgumentNullException"><paramref name="graphics"/> is <see langword="null"/>.</exception>
+		/// <exception cref="ArgumentException"><paramref name="graphics"/> is disposed.</exception>
 		public float GetHeight(Graphics graphics)
 		{
 			Arguments.ThrowIfNull(graphics);
+			graphics.ThrowIfDisposed();
 
 			// In the page unit with the page scale applied (GDI+), consistent with Graphics.MeasureString (GetEmSize).
 			float pixels = this.GetHeight(graphics.DpiY);

@@ -225,6 +225,21 @@ public class ApiParityFixesTests
 		}
 	}
 
+	// -- Font -------------------------------------------------------------------------------------------------------
+
+	// dotnet/winforms#8841: GDI+ can crash the process here; the documented result is an ArgumentException.
+	[Fact]
+	public void FontHeightOfADisposedGraphicsThrows()
+	{
+		using Bitmap bitmap = new(8, 8);
+		using Font font = new("Arial", 10F);
+		Graphics g = Graphics.FromImage(bitmap);
+		Assert.Equal(font.GetHeight(g.DpiY), font.GetHeight(g));
+		g.Dispose();
+		ArgumentException error = Assert.Throws<ArgumentException>(() => font.GetHeight(g));
+		Assert.Equal("Parameter is not valid.", error.Message);
+	}
+
 	// -- GraphicsPath -----------------------------------------------------------------------------------------------
 
 	[Fact]
