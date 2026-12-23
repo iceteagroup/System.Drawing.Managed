@@ -1114,6 +1114,17 @@ the process (`Graphics.DefaultStrictPixelOffset = true` at startup), or with the
 </ItemGroup>
 ```
 
+## Crisp rounded rectangles
+
+`DrawRoundedRectangle` centers the outline on the rectangle, as GDI+ does, so an anti-aliased outline with an even pen
+width has a soft line along each straight edge. `CrispRoundedRectangles` (beyond GDI+, off by default) draws the outline
+inside the rectangle instead, with crisp straight edges for every integer pen width, and anti-aliases the corners of
+`DrawRoundedRectangle` and `FillRoundedRectangle` whatever the `SmoothingMode`. The outline then has the bounds of the
+filled shape, so it also changes with odd pen widths: it no longer reaches past the right and bottom edges. Like
+`StrictPixelOffset` it is set per `Graphics` (`graphics.CrispRoundedRectangles = true`), for the process
+(`Graphics.DefaultCrispRoundedRectangles = true` at startup), or with the AppContext switch
+`System.Drawing.Managed.CrispRoundedRectangles`.
+
 ## Memory
 
 SDM keeps no pools of its own, runs no timer and never starts a garbage collection. Bitmap memory and temporary

@@ -58,6 +58,7 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 		this.PageUnit = GraphicsUnit.Display;
 		this.GraphicsType = GraphicsType.Screen;
 		this.StrictPixelOffset = DefaultStrictPixelOffset;
+		this.CrispRoundedRectangles = DefaultCrispRoundedRectangles;
 	}
 
 	/// <summary>

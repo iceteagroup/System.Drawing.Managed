@@ -96,6 +96,7 @@ public sealed partial class Graphics
 		this.CompositingMode = source.CompositingMode;
 		this.CompositingQuality = source.CompositingQuality;
 		this.StrictPixelOffset = source.StrictPixelOffset;
+		this.CrispRoundedRectangles = source.CrispRoundedRectangles;
 		this.FractionalGridFitAdvancesOverride = source.FractionalGridFitAdvancesOverride;
 		this.TextLayoutModeOverride = source.TextLayoutModeOverride;
 		this.CssTextOptionsSnapshot = source.CssTextOptionsSnapshot;

@@ -46,6 +46,7 @@ public sealed partial class Graphics
 		this.pageUnit = GraphicsUnit.Display;
 		this.GraphicsType = GraphicsType.Screen;
 		this.StrictPixelOffset = DefaultStrictPixelOffset;
+		this.CrispRoundedRectangles = DefaultCrispRoundedRectangles;
 	}
 
 	/// <summary>
@@ -68,6 +69,7 @@ public sealed partial class Graphics
 		this.pageUnit = GraphicsUnit.Display;
 		this.GraphicsType = GraphicsType.Screen;
 		this.StrictPixelOffset = DefaultStrictPixelOffset;
+		this.CrispRoundedRectangles = DefaultCrispRoundedRectangles;
 	}
 
 	/// <summary>Gets the drawing surface in device pixels (the image, or the frame of a recording metafile).</summary>
