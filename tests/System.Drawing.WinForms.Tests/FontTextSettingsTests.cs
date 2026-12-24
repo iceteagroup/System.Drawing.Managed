@@ -1,6 +1,8 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Collections;
 using System.ComponentModel;
+using System.ComponentModel.Design.Serialization;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Globalization;
@@ -301,5 +303,69 @@ public sealed class FontTextSettingsTests
 		}
 
 		return right < 0 ? Rectangle.Empty : Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
+	}
+
+	[Fact]
+	public void ConstructorSetsTheValues_ZeroLeavesThemUnset()
+	{
+		using Font set = new(Sans, 12F, FontStyle.Italic, GraphicsUnit.Point, 1, false, 600, 0.5F, 1.5F);
+		Assert.Equal(new Font(Sans, 12F, FontStyle.Italic) { Weight = 600, LetterSpacing = 0.5F, LineHeight = 1.5F }, set);
+		Assert.Equal(new Font(Sans, 12F), new Font(Sans, 12F, FontStyle.Regular, GraphicsUnit.Point, 1, false, 0, 0F, 0F));
+		Assert.Throws<ArgumentOutOfRangeException>(() => new Font(Sans, 12F, FontStyle.Regular, GraphicsUnit.Point, 1, false, 1001, 0F, 0F));
+		Assert.Throws<ArgumentOutOfRangeException>(() => new Font(Sans, 12F, FontStyle.Regular, GraphicsUnit.Point, 1, false, 0, float.NaN, 0F));
+		Assert.Throws<ArgumentOutOfRangeException>(() => new Font(Sans, 12F, FontStyle.Regular, GraphicsUnit.Point, 1, false, 0, 0F, -1F));
+	}
+
+	public static TheoryData<Font, int> Descriptors => new()
+	{
+		{ new Font(Sans, 12F), 2 },
+		{ new Font(Sans, 12F, FontStyle.Bold), 3 },
+		{ new Font(Sans, 12F, GraphicsUnit.Pixel), 4 },
+		{ new Font(Sans, 12F, FontStyle.Bold, GraphicsUnit.Point, 177), 5 },
+		{ new Font(Sans, 12F, FontStyle.Regular, GraphicsUnit.Point, 1, true), 6 },
+		{ new Font(Sans, 12F) { Weight = 600 }, 9 },
+		{ new Font(Sans, 12F) { LetterSpacing = 0.5F }, 9 },
+		{ new Font(Sans, 12F, FontStyle.Bold, GraphicsUnit.Pixel, 177, true) { LineHeight = 1.5F }, 9 },
+	};
+
+	[Theory]
+	[MemberData(nameof(Descriptors))]
+	public void InstanceDescriptorIsTheShortestConstructorThatKeepsTheFont(Font font, int count)
+	{
+		InstanceDescriptor descriptor = (InstanceDescriptor)new FontConverter().ConvertTo(font, typeof(InstanceDescriptor))!;
+		Assert.Equal(count, descriptor.Arguments.Count);
+		using Font copy = (Font)descriptor.Invoke()!;
+		Assert.Equal(font, copy);
+		Assert.Equal((font.GdiCharSet, font.GdiVerticalFont), (copy.GdiCharSet, copy.GdiVerticalFont));
+	}
+
+	[Fact]
+	public void ConverterKeepsTheFamilyThatIsNotInstalled()
+	{
+		const string Missing = "No Such Family";
+		FontConverter converter = new();
+		using Font font = new(Missing, 12F, FontStyle.Bold);
+		Assert.NotEqual(Missing, font.Name);
+		Assert.Equal(Missing + ", 12pt, style=Bold", converter.ConvertToInvariantString(font));
+		Assert.Equal(Missing, ((InstanceDescriptor)converter.ConvertTo(font, typeof(InstanceDescriptor))!).Arguments.Cast<object>().First());
+
+		PropertyDescriptorCollection properties = converter.GetProperties(font)!;
+		Assert.Equal(Missing, properties["Name"]!.GetValue(font));
+		Hashtable values = [];
+		foreach (PropertyDescriptor property in properties)
+		{
+			values[property.Name] = property.GetValue(font);
+		}
+
+		values["Size"] = 14F;
+		using Font larger = (Font)converter.CreateInstance(values)!;
+		Assert.Equal((Missing, 14F, FontStyle.Bold), (larger.OriginalFontName, larger.Size, larger.Style));
+	}
+
+	[Fact]
+	public void ConverterWritesTheNameOfAnInstalledFamily()
+	{
+		using Font font = new(Sans.ToUpperInvariant(), 12F);
+		Assert.Equal(Sans + ", 12pt", new FontConverter().ConvertToInvariantString(font));
 	}
 }

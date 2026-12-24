@@ -20,6 +20,9 @@ namespace System.Drawing;
 public class FontConverter : TypeConverter
 {
 	private const string StylePrefix = "style=";
+
+	// DEFAULT_CHARSET, the character set of a font made without one.
+	private const byte DefaultCharSet = 1;
 	private const string WeightPrefix = "weight=";
 	private const string LetterSpacingPrefix = "letterSpacing=";
 	private const string LineHeightPrefix = "lineHeight=";
@@ -263,7 +266,7 @@ public class FontConverter : TypeConverter
 
 				var sb = new StringBuilder();
 
-				sb.Append(font.Name);
+				sb.Append(font.RequestedName);
 				sb.Append(culture.TextInfo.ListSeparator[0]);
 				sb.Append(" ");
 				sb.Append(font.Size.ToString(culture.NumberFormat));
@@ -329,14 +332,25 @@ public class FontConverter : TypeConverter
 
 			if (destinationType == typeof(InstanceDescriptor))
 			{
-				var ci = typeof(Font).GetConstructor(new Type[] { typeof(string), typeof(float), typeof(FontStyle), typeof(GraphicsUnit) });
-				var args = new object[4];
-				args[0] = font.Name;
-				args[1] = font.Size;
-				args[2] = font.Style;
-				args[3] = font.Unit;
+				// The shortest constructor that has all that is set, as System.Drawing.Common. The last one is SDM's.
+				bool weight = font.ShouldSerializeWeight(), letterSpacing = font.ShouldSerializeLetterSpacing(), lineHeight = font.ShouldSerializeLineHeight();
+				int count =
+					weight || letterSpacing || lineHeight ? 9 :
+					font.GdiVerticalFont ? 6 :
+					font.GdiCharSet != DefaultCharSet ? 5 :
+					font.Unit != GraphicsUnit.Point ? 4 :
+					font.Style != FontStyle.Regular ? 3 : 2;
 
-				return new InstanceDescriptor(ci, args);
+				Type[] types = [typeof(string), typeof(float), typeof(FontStyle), typeof(GraphicsUnit), typeof(byte), typeof(bool), typeof(int), typeof(float), typeof(float)];
+				object[] args =
+				[
+					font.RequestedName, font.Size, font.Style, font.Unit, font.GdiCharSet, font.GdiVerticalFont,
+					weight ? font.Weight : 0, letterSpacing ? font.LetterSpacing : 0F, lineHeight ? font.LineHeight : 0F,
+				];
+				Array.Resize(ref types, count);
+				Array.Resize(ref args, count);
+
+				return new InstanceDescriptor(typeof(Font).GetConstructor(types), args);
 			}
 		}
 
@@ -351,7 +365,8 @@ public class FontConverter : TypeConverter
 	/// Returns the properties of a <see cref="Font"/>, sorted with <see cref="Font.Name"/>, <see cref="Font.Size"/>
 	/// and <see cref="Font.Unit"/> first, as System.Drawing.Common does. <see cref="Font.Weight"/>,
 	/// <see cref="Font.LetterSpacing"/> and <see cref="Font.LineHeight"/> are <see langword="null"/> when they are not set,
-	/// so that <see cref="CreateInstance"/> does not set them on the font it makes from the values.
+	/// so that <see cref="CreateInstance"/> does not set them on the font it makes from the values. <see cref="Font.Name"/> is
+	/// the family that was asked for, also when it is not installed and the font is drawn with another one.
 	/// </summary>
 	/// <param name="context">An <see cref="ITypeDescriptorContext"/> that provides a format context.</param>
 	/// <param name="value">The font.</param>
@@ -360,7 +375,7 @@ public class FontConverter : TypeConverter
 	[RequiresUnreferencedCode("The Type of value cannot be statically discovered.")]
 	public override PropertyDescriptorCollection GetProperties(ITypeDescriptorContext? context, object? value, Attribute[]? attributes)
 		=> value is Font
-			? new PropertyDescriptorCollection(TypeDescriptor.GetProperties(value, attributes).Cast<PropertyDescriptor>().Select(OptionalProperty.Wrap).ToArray())
+			? new PropertyDescriptorCollection(TypeDescriptor.GetProperties(value, attributes).Cast<PropertyDescriptor>().Select(FontProperty.Wrap).ToArray())
 				.Sort([nameof(Font.Name), nameof(Font.Size), nameof(Font.Unit)])
 			: base.GetProperties(context, value!, attributes)!;
 
@@ -422,13 +437,13 @@ public class FontConverter : TypeConverter
 
 	/// <summary>
 	/// <see cref="Font.Weight"/>, <see cref="Font.LetterSpacing"/> or <see cref="Font.LineHeight"/> as an optional value:
-	/// null when it is not set. A font does not change: a new value makes a new font (<see cref="CreateInstance"/>).
+	/// null when it is not set; or <see cref="Font.Name"/> as the family that was asked for. A font does not change: a new value makes a new font (<see cref="CreateInstance"/>).
 	/// </summary>
-	private sealed class OptionalProperty : PropertyDescriptor
+	private sealed class FontProperty : PropertyDescriptor
 	{
 		private readonly PropertyDescriptor property;
 
-		private OptionalProperty(PropertyDescriptor property, Type type)
+		private FontProperty(PropertyDescriptor property, Type type)
 			: base(property.Name, property.Attributes.Cast<Attribute>().Where(a => a is not ReadOnlyAttribute).ToArray())
 		{
 			this.property = property;
@@ -443,14 +458,18 @@ public class FontConverter : TypeConverter
 
 		public static PropertyDescriptor Wrap(PropertyDescriptor property) => property.Name switch
 		{
-			nameof(Font.Weight) => new OptionalProperty(property, typeof(int?)),
-			nameof(Font.LetterSpacing) or nameof(Font.LineHeight) => new OptionalProperty(property, typeof(float?)),
+			nameof(Font.Name) => new FontProperty(property, typeof(string)),
+			nameof(Font.Weight) => new FontProperty(property, typeof(int?)),
+			nameof(Font.LetterSpacing) or nameof(Font.LineHeight) => new FontProperty(property, typeof(float?)),
 			_ => property,
 		};
 
 		public override bool CanResetValue(object component) => false;
 
-		public override object? GetValue(object? component) => component is Font font && this.IsSet(font) ? this.property.GetValue(font) : null;
+		public override object? GetValue(object? component)
+			=> component is not Font font ? null :
+				this.Name == nameof(Font.Name) ? font.RequestedName :
+				this.IsSet(font) ? this.property.GetValue(font) : null;
 
 		public override void ResetValue(object component)
 		{
@@ -464,6 +483,7 @@ public class FontConverter : TypeConverter
 
 		private bool IsSet(Font font) => this.Name switch
 		{
+			nameof(Font.Name) => this.property.ShouldSerializeValue(font),
 			nameof(Font.Weight) => font.ShouldSerializeWeight(),
 			nameof(Font.LetterSpacing) => font.ShouldSerializeLetterSpacing(),
 			_ => font.ShouldSerializeLineHeight(),

@@ -158,6 +158,38 @@ namespace System.Drawing
 			=> this.Initialize(new FontFamily(StripVerticalName(familyName), true), familyName, emSize, style, unit, gdiCharSet, gdiVerticalFont);
 
 		/// <summary>
+		/// Initializes a new instance of the <see cref="Font"/> class with a weight, a letter spacing and a line height. It is
+		/// the constructor that designers write for a font that has any of them (<see cref="FontConverter"/>).
+		/// </summary>
+		/// <param name="familyName">A string representation of the <see cref="FontFamily"/> for the new <see cref="Font"/>.</param>
+		/// <param name="emSize">The em-size of the new font in the units specified by the unit parameter.</param>
+		/// <param name="style">The <see cref="FontStyle"/> of the new font.</param>
+		/// <param name="unit">The <see cref="GraphicsUnit"/> of the new font.</param>
+		/// <param name="gdiCharSet">A Byte that specifies a GDI character set to use for this font.</param>
+		/// <param name="gdiVerticalFont">A Boolean value indicating whether the new font is derived from a GDI vertical font.</param>
+		/// <param name="weight">The <see cref="Weight"/>, from 1 to 1000, or 0 to leave it unset.</param>
+		/// <param name="letterSpacing">The <see cref="LetterSpacing"/>, in <paramref name="unit"/>, or 0 to leave it unset.</param>
+		/// <param name="lineHeight">The <see cref="LineHeight"/>, a multiple of the font size, or 0 to leave it unset.</param>
+		/// <exception cref="ArgumentException">
+		/// <paramref name="emSize"/> is less than or equal to 0, evaluates to infinity, or is not a valid number.
+		/// </exception>
+		/// <exception cref="ArgumentOutOfRangeException">
+		/// <paramref name="weight"/>, <paramref name="letterSpacing"/> or <paramref name="lineHeight"/> is not valid.
+		/// </exception>
+		public Font(
+			string familyName,
+			float emSize,
+			FontStyle style,
+			GraphicsUnit unit,
+			byte gdiCharSet,
+			bool gdiVerticalFont,
+			int weight,
+			float letterSpacing,
+			float lineHeight)
+			: this(familyName, emSize, style, unit, gdiCharSet, gdiVerticalFont)
+			=> this.SetTextSettings(weight, letterSpacing, lineHeight);
+
+		/// <summary>
 		/// Initializes a new instance of the <see cref="Font"/> class that uses the
 		/// specified existing <see cref="Font"/> and <see cref="FontStyle"/> enumeration.
 		/// </summary>
@@ -584,7 +616,7 @@ namespace System.Drawing
 #pragma warning restore RCS1085 // Use auto-implemented property
 		{
 			get => this._originalFontName;
-			private set => this._originalFontName = value;
+			internal set => this._originalFontName = value;
 		}
 
 		/// <summary>
@@ -714,7 +746,8 @@ namespace System.Drawing
 
 		/// <summary>
 		/// Takes the weight, the letter spacing (in proportion to the size) and the line height set on another font: for a
-		/// font just made from it, with another size, unit, style or family, before anything uses it.
+		/// font just made from it, with another size, unit, style or family, before anything uses it. A font of the same
+		/// family also takes the family name that was asked for.
 		/// </summary>
 		/// <param name="source">The other font.</param>
 		/// <returns>This font.</returns>
@@ -724,7 +757,29 @@ namespace System.Drawing
 			this.weight = this.Bold == source.Bold ? source.weight : 0;
 			this.letterSpacing = this.Size == source.Size && this.Unit == source.Unit ? source.letterSpacing : source.letterSpacing * (this.Size / source.Size);
 			this.lineHeight = source.lineHeight;
+			if (this.FontFamily.Equals(source.FontFamily))
+			{
+				this.OriginalFontName = source.OriginalFontName;
+			}
+
 			return this;
+		}
+
+		/// <summary>
+		/// Gets the family name that was asked for when the font is drawn with another family, because that one is not
+		/// installed; otherwise <see cref="Name"/>.
+		/// </summary>
+		internal string RequestedName
+		{
+			get
+			{
+				string name = this.Name, requested = StripVerticalName(this.OriginalFontName);
+				return string.IsNullOrEmpty(requested)
+					|| string.Equals(requested, name, StringComparison.OrdinalIgnoreCase)
+					|| string.Equals(requested, this.FontFamily.CanonicalName, StringComparison.OrdinalIgnoreCase)
+						? name
+						: requested;
+			}
 		}
 
 		/// <summary>Returns a copy of this font with a weight, letter spacing and line height, which are checked.</summary>
@@ -735,10 +790,16 @@ namespace System.Drawing
 		internal Font With(int weight, float letterSpacing, float lineHeight)
 		{
 			Font font = (Font)this.Clone();
-			font.weight = weight is >= 0 and <= 1000 ? weight : throw new ArgumentOutOfRangeException(nameof(weight));
-			font.letterSpacing = MathCompat.IsFinite(letterSpacing) ? letterSpacing : throw new ArgumentOutOfRangeException(nameof(letterSpacing));
-			font.lineHeight = lineHeight >= 0 && MathCompat.IsFinite(lineHeight) ? lineHeight : throw new ArgumentOutOfRangeException(nameof(lineHeight));
+			font.SetTextSettings(weight, letterSpacing, lineHeight);
 			return font;
+		}
+
+		// Sets the weight, letter spacing and line height, 0 for unset, after checking them.
+		private void SetTextSettings(int weight, float letterSpacing, float lineHeight)
+		{
+			this.weight = weight is >= 0 and <= 1000 ? weight : throw new ArgumentOutOfRangeException(nameof(weight));
+			this.letterSpacing = MathCompat.IsFinite(letterSpacing) ? letterSpacing : throw new ArgumentOutOfRangeException(nameof(letterSpacing));
+			this.lineHeight = lineHeight >= 0 && MathCompat.IsFinite(lineHeight) ? lineHeight : throw new ArgumentOutOfRangeException(nameof(lineHeight));
 		}
 
 		/// <summary>Returns a font with a weight, letter spacing and line height.</summary>

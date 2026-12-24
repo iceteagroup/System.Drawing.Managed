@@ -88,6 +88,7 @@ System.Drawing.Graphics.CrispRoundedRectangles.get -> bool
 System.Drawing.Graphics.CrispRoundedRectangles.set -> void
 static System.Drawing.Graphics.DefaultCrispRoundedRectangles.get -> bool
 static System.Drawing.Graphics.DefaultCrispRoundedRectangles.set -> void
+System.Drawing.Font.Font(string! familyName, float emSize, System.Drawing.FontStyle style, System.Drawing.GraphicsUnit unit, byte gdiCharSet, bool gdiVerticalFont, int weight, float letterSpacing, float lineHeight) -> void
 System.Drawing.Font.LetterSpacing.get -> float
 System.Drawing.Font.LetterSpacing.init -> void
 System.Drawing.Font.LineHeight.get -> float

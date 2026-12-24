@@ -713,6 +713,11 @@ using var font = new Font("Segoe UI", 12) { Weight = 600, LetterSpacing = 0.5F, 
 - Fonts do not change: the properties are set when a font is created. `Equals`, `GetHashCode`, `Clone`, `FontConverter`
   (`"Segoe UI, 12pt, weight=600, letterSpacing=0.5, lineHeight=1.5"`) and serialization include them.
   `new Font(prototype, style)` keeps them, but for the weight when the style turns bold on or off.
+- Designers write `new Font(familyName, emSize, style, unit, gdiCharSet, gdiVerticalFont, weight, letterSpacing, lineHeight)`,
+  0 for those that are not set. A font without any of them is written with the shortest constructor, as
+  System.Drawing.Common's `FontConverter` does.
+- `FontConverter` writes the family that was asked for (`OriginalFontName`) when it is not installed and another one is
+  drawn, where System.Drawing.Common writes the family drawn: a form designed on Linux keeps its fonts.
 - A variable font takes any weight of its range. Other families use the installed face that CSS font matching selects,
   Segoe UI Semibold for Segoe UI at 600; bold is simulated for 600 and more when the family has no such face.
 - `CssTextOptions.LetterSpacing` and `LineHeight` win over those of the font when they are set.
