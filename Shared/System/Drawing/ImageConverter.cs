@@ -4,6 +4,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 // Modified by Ice Tea Group LLC. Modifications copyright (c) Ice Tea Group LLC.
 
+using System.Buffers.Binary;
 using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
@@ -29,7 +30,7 @@ namespace System.Drawing
 		/// <returns><see langword="true"/> if the conversion is possible; otherwise, <see langword="false"/>.</returns>
 		public override bool CanConvertFrom(ITypeDescriptorContext? context, Type? sourceType)
 		{
-			return sourceType == typeof(byte[]);
+			return sourceType == typeof(byte[]) || sourceType == typeof(Icon);
 		}
 
 		/// <summary>
@@ -54,10 +55,12 @@ namespace System.Drawing
 		/// <exception cref="NotSupportedException">Thrown if the conversion cannot be performed.</exception>
 		public override object? ConvertFrom(ITypeDescriptorContext? context, CultureInfo? culture, object value)
 		{
-			return
-				value is byte[] bytes
-					? Image.FromStream(new MemoryStream(bytes))
-					: base.ConvertFrom(context, culture, value);
+			return value switch
+			{
+				Icon icon => icon.ToBitmap(),
+				byte[] bytes => Image.FromStream(GetOleBitmapStream(bytes) ?? new MemoryStream(bytes)),
+				_ => base.ConvertFrom(context, culture, value),
+			};
 		}
 
 		/// <summary>
@@ -171,6 +174,54 @@ namespace System.Drawing
 		/// <param name="context">An <see cref="ITypeDescriptorContext"/> that provides a format context.</param>
 		/// <returns><see langword="true"/> if properties are supported; otherwise, <see langword="false"/>.</returns>
 		public override bool GetPropertiesSupported(ITypeDescriptorContext? context) => true;
+
+		/// <summary>
+		/// Returns the bitmap file inside an OLE object field of an Access (Jet) database (an embedded Paint picture), or null
+		/// when the bytes are not one. The checks are those of System.Drawing.Common.
+		/// </summary>
+		private static MemoryStream? GetOleBitmapStream(byte[] data)
+		{
+			// The header Access writes: signature, header size, object type, sizes of the object and class names, their
+			// offsets, and the size of the object (-1, -1). The names follow it.
+			const int HeaderSize = 20;
+			if (data.Length < HeaderSize
+				|| UInt16(0) != 0x1C15
+				|| UInt32(4) != 2 // OT_EMBEDDED
+				|| UInt32(16) != uint.MaxValue)
+			{
+				return null;
+			}
+
+			int nameLength = UInt16(8), classLength = UInt16(10);
+			if (UInt16(12) != HeaderSize
+				|| UInt16(14) != HeaderSize + nameLength
+				|| UInt16(2) != HeaderSize + nameLength + classLength)
+			{
+				return null;
+			}
+
+			// The OLE 1.0 EmbeddedObject ([MS-OLEDS] 2.2.5): version, format (2, FMTID_EMBED), class name (with its length),
+			// empty topic and item names, and the data (with its length).
+			ReadOnlySpan<byte> paint = "PBrush\0"u8;
+			int position = HeaderSize + nameLength + classLength;
+			int dataPosition = position + 12 + paint.Length + 12;
+			if (data.Length < dataPosition
+				|| UInt32(position + 4) != 2
+				|| UInt32(position + 8) != paint.Length
+				|| !data.AsSpan(position + 12, paint.Length).SequenceEqual(paint)
+				|| UInt32(dataPosition - 12) != 0
+				|| UInt32(dataPosition - 8) != 0)
+			{
+				return null;
+			}
+
+			uint length = UInt32(dataPosition - 4);
+			return length <= data.Length - dataPosition ? new MemoryStream(data, dataPosition, (int)length) : null;
+
+			ushort UInt16(int offset) => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset));
+
+			uint UInt32(int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset));
+		}
 
 		/// <summary>Returns the <see cref="SvgImage"/> the context edits (a property of one component), or null.</summary>
 		private static SvgImage? GetSvgImage(ITypeDescriptorContext? context)

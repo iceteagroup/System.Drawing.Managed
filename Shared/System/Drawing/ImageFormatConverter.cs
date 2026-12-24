@@ -88,6 +88,14 @@ namespace System.Drawing
 				return ImageFormat.Tiff;
 			else if (strFormat.Equals("Wmf", StringComparison.OrdinalIgnoreCase))
 				return ImageFormat.Wmf;
+			else if (strFormat.Equals("Heif", StringComparison.OrdinalIgnoreCase))
+				return ImageFormat.Heif;
+			else if (strFormat.Equals("Webp", StringComparison.OrdinalIgnoreCase))
+				return ImageFormat.Webp;
+			else if (strFormat.Equals("Svg", StringComparison.OrdinalIgnoreCase))
+				return ImageFormat.Svg;
+			else if (strFormat.Equals("Pdf", StringComparison.OrdinalIgnoreCase))
+				return ImageFormat.Pdf;
 
 			// If no match found, throw a format exception.
 			throw new FormatException(String.Format(SR.ConvertInvalidPrimitive, strFormat, nameof(ImageFormat)));
@@ -187,6 +195,7 @@ namespace System.Drawing
 				ImageFormat.Tiff,
 				ImageFormat.Exif,
 				ImageFormat.Icon,
+				ImageFormat.Heif,
 				ImageFormat.Webp,
 				ImageFormat.Svg,
 				ImageFormat.Pdf
