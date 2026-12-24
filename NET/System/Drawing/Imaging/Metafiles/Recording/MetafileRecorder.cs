@@ -690,6 +690,12 @@ internal sealed class MetafileRecorder : GraphicsRecorder
 			this.Comment(CssTextRecord.Write(g.CssTextOptionsSnapshot, TextLayoutBridge.GetUnitsPerCssPixel(font, g.GetEmSize(font))));
 		}
 
+		if (FontTextRecord.Of(font) is var settings && settings != default)
+		{
+			// Likewise for the weight, letter spacing and line height of the font.
+			this.Comment(settings.Write());
+		}
+
 		int at = this.Begin(EmfPlusRecordKind.DrawString, (ushort)(flags | fontId));
 		this.records.U32(brushId);
 		this.records.U32(formatId);

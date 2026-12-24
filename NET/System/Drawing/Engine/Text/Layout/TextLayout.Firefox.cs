@@ -267,12 +267,13 @@ internal sealed partial class TextLayout
 	private void SetFirefoxMetrics()
 	{
 		CssLayoutOptions options = this.css!;
+		(CssLineHeightKind lineHeightKind, float lineHeight) = this.GetCssLineHeight();
 		(int ascent, int descent, int normal) = this.GetFirefoxNormalMetrics(this.font.Face);
 		long sizeUnits = RoundHalfUp(this.FirefoxFontPixels() * AppUnitsPerPixel);
-		long line = options.LineHeightKind switch
+		long line = lineHeightKind switch
 		{
-			CssLineHeightKind.Number => RoundHalfUp(sizeUnits * (double)options.LineHeight),
-			CssLineHeightKind.Pixels => RoundHalfUp(options.LineHeight * (double)AppUnitsPerPixel),
+			CssLineHeightKind.Number => RoundHalfUp(sizeUnits * (double)lineHeight),
+			CssLineHeightKind.Pixels => RoundHalfUp(lineHeight * (double)AppUnitsPerPixel),
 			_ => normal * AppUnitsPerPixel,
 		};
 

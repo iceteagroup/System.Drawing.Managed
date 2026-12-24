@@ -204,7 +204,7 @@ internal sealed partial class TextLayout
 			return this.format.FontSettings?.Features;
 		}
 
-		return css.LetterSpacing != 0
+		return this.letterSpacing != 0
 			? FontFeatureSettings.Combine(css.Features, (FeatureTags.Liga, 0), (FeatureTags.Clig, 0))
 			: css.Features;
 	}

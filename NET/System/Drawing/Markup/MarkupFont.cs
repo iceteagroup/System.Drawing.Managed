@@ -18,7 +18,7 @@ internal sealed class MarkupFont
 	/// <param name="key">What makes the font.</param>
 	public MarkupFont(MarkupFontKey key)
 	{
-		this.Font = new Font(key.Family, key.Size, key.Style, GraphicsUnit.World);
+		this.Font = Font.Create(key.Family, key.Size, key.Style, GraphicsUnit.World, key.Weight, 0F, 0F);
 		this.Options = new CssTextOptions
 		{
 			WhiteSpace = CssWhiteSpace.Pre,
@@ -28,7 +28,7 @@ internal sealed class MarkupFont
 		CssTextLine line = CssTextMeasurer.Measure("x", this.Font, options: this.Options).Lines[0];
 		this.Height = line.Height;
 		this.Baseline = line.Baseline;
-		GdiFontMetrics metrics = key.Family.GetMetrics(key.Style & (FontStyle.Bold | FontStyle.Italic));
+		GdiFontMetrics metrics = key.Weight != 0 ? this.Font.Face.Metrics : key.Family.GetMetrics(key.Style & (FontStyle.Bold | FontStyle.Italic));
 		this.XHeight = metrics.XHeight > 0 ? key.Size * metrics.XHeight / metrics.EmHeight : key.Size / 2F;
 
 		// The height is set, so that a character of another font does not move the baseline of the text drawn.
@@ -118,4 +118,5 @@ internal sealed class MarkupFont
 /// <param name="Size">The size in CSS pixels.</param>
 /// <param name="Style">The style, with the decorations.</param>
 /// <param name="LetterSpacing">The space added after each character, in CSS pixels.</param>
-internal readonly record struct MarkupFontKey(FontFamily Family, float Size, FontStyle Style, float LetterSpacing);
+/// <param name="Weight">The weight, or 0 for that of the style.</param>
+internal readonly record struct MarkupFontKey(FontFamily Family, float Size, FontStyle Style, float LetterSpacing, int Weight);

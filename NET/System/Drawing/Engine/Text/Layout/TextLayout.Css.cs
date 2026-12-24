@@ -198,6 +198,7 @@ internal sealed partial class TextLayout
 		}
 
 		CssLayoutOptions options = this.css!;
+		(CssLineHeightKind lineHeightKind, float lineHeight) = this.GetCssLineHeight();
 		LayoutFace face = this.font.Face;
 		float unitsPerPixel = options.UnitsPerPixel;
 		float px = this.CssFontPixels();
@@ -206,10 +207,10 @@ internal sealed partial class TextLayout
 		float ascent = RoundHalfUp(a * perUnit);
 		float descent = RoundHalfUp(d * perUnit);
 		float gap = MathF.Max(0F, RoundHalfUp(g * perUnit));
-		float line = options.LineHeightKind switch
+		float line = lineHeightKind switch
 		{
-			CssLineHeightKind.Number => FloorToLayoutUnit(px * options.LineHeight),
-			CssLineHeightKind.Pixels => FloorToLayoutUnit(options.LineHeight),
+			CssLineHeightKind.Number => FloorToLayoutUnit(px * lineHeight),
+			CssLineHeightKind.Pixels => FloorToLayoutUnit(lineHeight),
 			_ => ascent + descent + gap,
 		};
 
@@ -217,6 +218,15 @@ internal sealed partial class TextLayout
 		float halfLeading = MathF.Floor((line - (ascent + descent)) / 2F);
 		this.lineHeight = line * unitsPerPixel;
 		this.ascent = (halfLeading + ascent) * unitsPerPixel;
+	}
+
+	/// <summary>Returns the line height of the CSS settings, or that of the font when theirs is <c>normal</c>.</summary>
+	private (CssLineHeightKind Kind, float Value) GetCssLineHeight()
+	{
+		CssLayoutOptions options = this.css!;
+		return options.LineHeightKind == CssLineHeightKind.Normal && this.font.LineHeight > 0
+			? (CssLineHeightKind.Number, this.font.LineHeight)
+			: (options.LineHeightKind, options.LineHeight);
 	}
 
 	/// <summary>
@@ -229,13 +239,13 @@ internal sealed partial class TextLayout
 	private void SetCssLineBoxes()
 	{
 		this.lineTops = this.lineHeights = this.lineAscents = null;
-		if (this.Firefox || this.css!.LineHeightKind != CssLineHeightKind.Normal || this.lineCount == 0 || this.vertical)
+		if (this.Firefox || this.GetCssLineHeight().Kind != CssLineHeightKind.Normal || this.lineCount == 0 || this.vertical)
 		{
 			return;
 		}
 
 		float[]? above = null, below = null;
-		float unitsPerPixel = this.css.UnitsPerPixel;
+		float unitsPerPixel = this.css!.UnitsPerPixel;
 		float baseAbove = this.ascent, baseBelow = this.lineHeight - this.ascent;
 		for (int k = 0; k < this.lineCount; k++)
 		{
@@ -569,33 +579,40 @@ internal sealed partial class TextLayout
 
 	/// <summary>
 	/// Adds CSS <c>letter-spacing</c> after each typographic character unit (a grapheme cluster: the head of a shaped
-	/// cluster) and <c>word-spacing</c> to each word separator (CSS Text 3, 8.1 and 8.2).
+	/// cluster) and <c>word-spacing</c> to each word separator (CSS Text 3, 8.1 and 8.2). The GDI layout takes the letter
+	/// spacing of the font the same way.
 	/// </summary>
-	private void ApplyCssSpacing()
+	private void ApplySpacing(float wordSpacing)
 	{
-		CssLayoutOptions css = this.css!;
 		for (int i = 0; i < this.length; i++)
 		{
-			CharKind kind = this.kinds[i];
-			if (kind is not (CharKind.Glyph or CharKind.Space) || (this.shaped && this.clusterRole[i] == RoleContinuation))
+			if (!this.TakesSpacing(i))
 			{
 				continue;
 			}
 
-			// Marks join the character before them (unshaped marks have no advance of their own).
-			if (kind == CharKind.Glyph && this.advances[i] == 0 && IsMark(char.IsSurrogate(this.chars[i]) && i + 1 < this.length ? char.ConvertToUtf32(this.chars[i], this.chars[i + 1]) : this.chars[i]))
+			float extra = this.letterSpacing;
+			if (this.kinds[i] == CharKind.Space && IsWordSeparator(this.chars[i]))
 			{
-				continue;
-			}
-
-			float extra = css.LetterSpacing;
-			if (kind == CharKind.Space && IsWordSeparator(this.chars[i]))
-			{
-				extra += css.WordSpacing;
+				extra += wordSpacing;
 			}
 
 			this.advances[i] += extra;
 		}
+	}
+
+	/// <summary>Returns whether code unit <paramref name="i"/> has letter spacing after it: it starts a typographic character unit.</summary>
+	private bool TakesSpacing(int i)
+	{
+		CharKind kind = this.kinds[i];
+		if (kind is not (CharKind.Glyph or CharKind.Space) || (this.shaped && this.clusterRole[i] == RoleContinuation))
+		{
+			return false;
+		}
+
+		// Marks join the character before them (unshaped marks have no advance of their own).
+		return kind != CharKind.Glyph || this.advances[i] != 0
+			|| !IsMark(char.IsSurrogate(this.chars[i]) && i + 1 < this.length ? char.ConvertToUtf32(this.chars[i], this.chars[i + 1]) : this.chars[i]);
 	}
 
 	/// <summary>Returns whether <paramref name="c"/> is a CSS word separator (CSS Text 3, 8.1).</summary>

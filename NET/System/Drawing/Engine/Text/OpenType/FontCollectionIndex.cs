@@ -11,6 +11,9 @@ namespace System.Drawing.Engine.Text.OpenType;
 /// </summary>
 internal class FontCollectionIndex
 {
+	/// <summary>The weight from which CSS simulates bold when the family has no such face.</summary>
+	public const int BoldWeight = 600;
+
 	private readonly object sync = new();
 	private readonly List<FontFaceInfo> faces = new();
 
@@ -137,6 +140,60 @@ internal class FontCollectionIndex
 		}
 
 		return Simulate(best!, style);
+	}
+
+	/// <summary>
+	/// Chooses the face of <paramref name="familyName"/> for a CSS <c>font-weight</c>, or returns <see langword="null"/>
+	/// when the family does not exist. The faces of the typographic family count too: the weights other than regular and
+	/// bold are GDI families of their own (Segoe UI Semibold, of the typographic family Segoe UI).
+	/// </summary>
+	/// <param name="familyName">The family.</param>
+	/// <param name="style">The style; its bold flag is not used.</param>
+	/// <param name="weight">The weight, 1 to 1000.</param>
+	/// <returns>The face; bold is simulated for a weight of 600 or more when the face is lighter.</returns>
+	public FontMatch? Match(string familyName, FontStyleFlags style, int weight)
+	{
+		IReadOnlyList<FontFaceInfo> family = this.FindFamily(familyName);
+		if (family.Count == 0)
+		{
+			return null;
+		}
+
+		NameMaps names = this.maps ?? this.BuildMaps();
+		IEnumerable<FontFaceInfo> candidates = names.ByTypographicFamily.TryGetValue(familyName.Trim(), out FontFaceInfo[]? typographic)
+			? family.Union(typographic)
+			: family;
+		bool wantItalic = (style & FontStyleFlags.Italic) != 0;
+		FontFaceInfo? best = null;
+		int bestScore = int.MaxValue;
+		foreach (FontFaceInfo f in candidates)
+		{
+			int score = (f.IsItalic == wantItalic ? 0 : 1_000_000) + (Math.Abs(f.WidthClass - 5) * 10_000) + GetWeightDistance(f.Weight, weight);
+			if (score < bestScore)
+			{
+				bestScore = score;
+				best = f;
+			}
+		}
+
+		return new FontMatch(best!, weight >= BoldWeight && best!.Weight < BoldWeight, wantItalic && !best!.IsItalic);
+	}
+
+	/// <summary>
+	/// Returns how far a face is from a weight in the order of CSS font matching (CSS Fonts 4, 5.2): from 400 to 500 the
+	/// weights up to 500, then the lighter ones, then the heavier; below 400 the lighter ones first; above 500 the heavier.
+	/// </summary>
+	private static int GetWeightDistance(int weight, int desired)
+	{
+		int distance = Math.Abs(weight - desired);
+		if (distance == 0)
+		{
+			return 0;
+		}
+
+		return desired is >= 400 and <= 500
+			? weight > desired && weight <= 500 ? distance : weight < desired ? 1000 + distance : 2000 + distance
+			: weight < desired == desired < 400 ? distance : 1000 + distance;
 	}
 
 	/// <summary>Adds faces to the index.</summary>

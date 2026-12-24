@@ -275,7 +275,7 @@ public sealed partial class Font
 		this.ThrowIfDisposedForHandle();
 		logFont = default;
 		logFont.lfHeight = -(int)MathF.Round(this.GetSizeInPixels(dpi));
-		logFont.lfWeight = this.Bold ? 700 : 400;
+		logFont.lfWeight = this.weight != 0 ? this.weight : this.Bold ? 700 : 400;
 		logFont.lfItalic = this.Italic ? (byte)1 : (byte)0;
 		logFont.lfUnderline = this.Underline ? (byte)1 : (byte)0;
 		logFont.lfStrikeOut = this.Strikeout ? (byte)1 : (byte)0;

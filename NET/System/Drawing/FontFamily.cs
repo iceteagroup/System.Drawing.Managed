@@ -21,6 +21,8 @@ namespace System.Drawing
 		// The installed families of the font index version, one reference read and written whole: a multi-word struct
 		// would tear under concurrent readers and writers.
 		private static InstalledFamilies? installedFamilies;
+		private static readonly uint WeightAxis = Tags.Make("wght");
+
 		private readonly LayoutFace?[] layoutFaces = new LayoutFace?[4];
 		private GdiFontMetrics?[]? metrics;
 
@@ -350,6 +352,57 @@ namespace System.Drawing
 			GdiFontMetrics result = this.MatchLayoutFace((FontStyleFlags)key)?.Face.Metrics ?? this.GetLayoutFace(style).Metrics;
 			cache[key] = result;
 			return result;
+		}
+
+		/// <summary>
+		/// Returns the face used to draw this family at a CSS weight: a variable font at that weight, else the face of the
+		/// family CSS font matching selects, with bold simulated for 600 and more when that face is lighter.
+		/// </summary>
+		/// <param name="style">The style; its bold flag is not used.</param>
+		/// <param name="weight">The weight, 1 to 1000.</param>
+		/// <returns>The face.</returns>
+		internal LayoutFace GetLayoutFace(FontStyle style, int weight)
+		{
+			FontStyleFlags flags = (FontStyleFlags)(style & FontStyle.Italic);
+			FontMatch? match = this.Index.Match(this.CanonicalName, flags, weight);
+			if (match is not null && !match.Face.IsVariable && (match.SimulateBold || match.SimulateItalic))
+			{
+				foreach (string substitute in GetMetricCompatibleNames(this.CanonicalName))
+				{
+					FontMatch? candidate = InstalledFonts.Index.Match(substitute, flags, weight);
+					if (candidate is { SimulateBold: false, SimulateItalic: false })
+					{
+						match = candidate;
+						break;
+					}
+				}
+			}
+
+			LayoutFace? face = match is null ? null : InstalledFonts.GetLayoutFace(match);
+			if (face is { SimulateBold: true, Face.Fvar: { } fvar } && fvar.Axes.Any(a => a.Tag == WeightAxis && a.Max >= FontCollectionIndex.BoldWeight))
+			{
+				// The axis reaches the weight that no named instance has.
+				face = InstalledFonts.GetLayoutFace(match! with { SimulateBold = false });
+			}
+
+			if (face is null)
+			{
+				// The font file cannot be loaded: the default font, as without a weight.
+				return this.GetLayoutFace(weight >= FontCollectionIndex.BoldWeight ? style | FontStyle.Bold : style & ~FontStyle.Bold);
+			}
+
+			return FontVariationSettings.FromWeight(weight).Apply(face);
+		}
+
+		/// <summary>Returns the weight of the face of <see cref="GetLayoutFace(FontStyle)"/>, 700 when its bold is simulated.</summary>
+		/// <param name="style">The style.</param>
+		/// <returns>The weight.</returns>
+		internal int GetWeight(FontStyle style)
+		{
+			bool bold = (style & FontStyle.Bold) != 0;
+			return this.MatchLayoutFace((FontStyleFlags)(style & (FontStyle.Bold | FontStyle.Italic))) is not { } match ? (bold ? 700 : 400)
+				: match.SimulateBold ? 700
+				: MathCompat.Clamp(match.Face.Weight, 1, 1000);
 		}
 
 		private LayoutFace ResolveLayoutFace(FontStyleFlags style)
