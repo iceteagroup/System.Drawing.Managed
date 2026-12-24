@@ -713,19 +713,18 @@ namespace System.Drawing
 			};
 
 		/// <summary>
-		/// Returns a font of the same family with another size, style and unit that keeps the weight, the letter spacing
-		/// (in proportion to the size) and the line height set on this font. The weight is kept as by
-		/// <see cref="Font(Font, FontStyle)"/>.
+		/// Takes the weight, the letter spacing (in proportion to the size) and the line height set on another font: for a
+		/// font just made from it, with another size, unit, style or family, before anything uses it.
 		/// </summary>
-		/// <param name="emSize">The em size of the new font, in <paramref name="unit"/>.</param>
-		/// <param name="style">The style of the new font.</param>
-		/// <param name="unit">The unit of the new font.</param>
-		/// <returns>The new font.</returns>
-		internal Font WithSize(float emSize, FontStyle style, GraphicsUnit unit)
+		/// <param name="source">The other font.</param>
+		/// <returns>This font.</returns>
+		/// <remarks>When only one of them is bold, the weight is not taken: it would win over the style of this font.</remarks>
+		internal Font CopyTextSettings(Font source)
 		{
-			Font font = new(this.FontFamily, emSize, style, unit);
-			font.CopyTextSettings(this);
-			return font;
+			this.weight = this.Bold == source.Bold ? source.weight : 0;
+			this.letterSpacing = this.Size == source.Size && this.Unit == source.Unit ? source.letterSpacing : source.letterSpacing * (this.Size / source.Size);
+			this.lineHeight = source.lineHeight;
+			return this;
 		}
 
 		/// <summary>Returns a copy of this font with a weight, letter spacing and line height, which are checked.</summary>
@@ -770,15 +769,6 @@ namespace System.Drawing
 		/// <summary>Returns whether <see cref="LineHeight"/> is set (also the convention of <see cref="TypeDescriptor"/>).</summary>
 		/// <returns><see langword="true"/> when it is.</returns>
 		internal bool ShouldSerializeLineHeight() => this.lineHeight != 0;
-
-		// The weight, letter spacing (scaled to the size of this font) and line height of another font. A style that turns
-		// bold on or off replaces the weight, which would win over it.
-		private void CopyTextSettings(Font source)
-		{
-			this.weight = this.Bold == source.Bold ? source.weight : 0;
-			this.letterSpacing = this.Size == source.Size ? source.letterSpacing : source.letterSpacing * (this.Size / source.Size);
-			this.lineHeight = source.lineHeight;
-		}
 
 		private GdiFontMetrics GetMetrics()
 			=> this.weight != 0 ? this.Face.Metrics : this.face?.Metrics ?? this.FontFamily.GetMetrics(this.Style);

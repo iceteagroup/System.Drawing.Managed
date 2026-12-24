@@ -53,7 +53,7 @@ public sealed class FontTextSettingsTests
 		Assert.Equal((600, 1F, 1.5F), (underlined.Weight, underlined.LetterSpacing, underlined.LineHeight));
 		Assert.Equal((700, 1F, 1.5F), (bold.Weight, bold.LetterSpacing, bold.LineHeight));
 
-		using Font larger = set.WithSize(24F, FontStyle.Regular, GraphicsUnit.Point);
+		using Font larger = new Font(set.FontFamily, 24F).CopyTextSettings(set);
 		Assert.Equal((600, 2F, 1.5F), (larger.Weight, larger.LetterSpacing, larger.LineHeight));
 	}
 
