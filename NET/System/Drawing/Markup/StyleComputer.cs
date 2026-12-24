@@ -48,6 +48,9 @@ internal sealed class StyleComputer
 			Family = font.FontFamily,
 			FontSize = MathCompat.Clamp(size, 0.1F, MarkupLimits.MaxFontSize),
 			Bold = font.Bold,
+			Weight = font.ShouldSerializeWeight() ? font.Weight : 0,
+			LetterSpacing = font.LetterSpacing * (size / font.Size),
+			LineHeightFactor = font.ShouldSerializeLineHeight() ? font.LineHeight : null,
 			Italic = font.Italic,
 			Underline = font.Underline,
 			Strikeout = font.Strikeout,
@@ -231,6 +234,7 @@ internal sealed class StyleComputer
 				s.Family = this.ParseFamily(value) ?? s.Family;
 				break;
 			case "font-weight":
+				s.Weight = 0;
 				s.Bold = keyword switch
 				{
 					"bold" or "bolder" => true,
@@ -525,7 +529,7 @@ internal sealed class StyleComputer
 			case "background-color": to.BackColor = from.BackColor; break;
 			case "accent-color": to.AccentColor = from.AccentColor; break;
 			case "font-family": to.Family = from.Family; break;
-			case "font-weight": to.Bold = from.Bold; break;
+			case "font-weight": (to.Bold, to.Weight) = (from.Bold, from.Weight); break;
 			case "font-style": to.Italic = from.Italic; break;
 			case "letter-spacing": to.LetterSpacing = from.LetterSpacing; break;
 			case "line-height":

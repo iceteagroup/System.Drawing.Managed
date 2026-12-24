@@ -1,6 +1,7 @@
 // Copyright (c) Ice Tea Group LLC.
 
 using System.Drawing.Engine.Text.Layout;
+using System.Drawing.Engine.Text.OpenType;
 
 namespace System.Drawing.Text;
 
@@ -309,7 +310,19 @@ internal static class TextLayoutBridge
 	/// <param name="emSize">The em size in layout (world) units.</param>
 	/// <returns>The layout font.</returns>
 	public static LayoutFont CreateLayoutFont(Font font, float emSize)
-		=> new(font.Face, emSize, font.Underline, font.Strikeout, FontFallbackSource.Get(font.Style));
+	{
+		// The fallback fonts are regular or bold: bold for the weights CSS takes a bold face for.
+		FontStyle style = !font.ShouldSerializeWeight() ? font.Style
+			: font.Weight >= FontCollectionIndex.BoldWeight ? font.Style | FontStyle.Bold : font.Style & ~FontStyle.Bold;
+		return new LayoutFont(
+			font.Face,
+			emSize,
+			font.Underline,
+			font.Strikeout,
+			FontFallbackSource.Get(style),
+			font.LetterSpacing == 0 ? 0F : font.LetterSpacing * (emSize / font.Size),
+			font.ShouldSerializeLineHeight() ? font.LineHeight : 0F);
+	}
 
 	/// <summary>Returns the layout font of a family and style at <paramref name="emSize"/> layout units.</summary>
 	/// <param name="family">The family.</param>

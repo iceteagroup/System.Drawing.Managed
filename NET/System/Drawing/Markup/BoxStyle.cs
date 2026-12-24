@@ -170,6 +170,9 @@ internal sealed class BoxStyle
 	public FontFamily Family = null!;
 	public float FontSize;
 	public bool Bold;
+
+	/// <summary>The weight set on the font of the document, or 0; a <c>font-weight</c> replaces it.</summary>
+	public int Weight;
 	public bool Italic;
 	public bool Underline;
 	public bool Strikeout;
@@ -240,7 +243,8 @@ internal sealed class BoxStyle
 		this.Family,
 		this.FontSize,
 		(this.Bold ? FontStyle.Bold : 0) | (this.Italic ? FontStyle.Italic : 0) | (this.Underline ? FontStyle.Underline : 0) | (this.Strikeout ? FontStyle.Strikeout : 0),
-		this.LetterSpacing);
+		this.LetterSpacing,
+		this.Weight);
 
 	/// <summary>Gets a value indicating whether white space is kept.</summary>
 	public bool KeepsSpace => this.WhiteSpace is BoxWhiteSpace.Pre or BoxWhiteSpace.PreWrap;
@@ -294,6 +298,7 @@ internal sealed class BoxStyle
 		Family = this.Family,
 		FontSize = this.FontSize,
 		Bold = this.Bold,
+		Weight = this.Weight,
 		Italic = this.Italic,
 		Underline = this.Underline,
 		Strikeout = this.Strikeout,

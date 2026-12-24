@@ -1106,17 +1106,15 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 
 		// Like GDI+, emSize is in world units and the text is laid out like DrawString in the layout rectangle. With the
 		// process-wide CSS layout (System.Drawing.Managed.TextLayoutMode=Css) a world unit is a CSS pixel.
-		this.AddText(s, family, style, emSize, layoutRect, TextLayoutBridge.ToLayoutFormat(format, TextLayoutBridge.DefaultTextLayoutMode, 1F));
+		this.AddText(s, TextLayoutBridge.CreateLayoutFont(family, (FontStyle)style, emSize), layoutRect, TextLayoutBridge.ToLayoutFormat(format, TextLayoutBridge.DefaultTextLayoutMode, 1F));
 	}
 
 	/// <summary>Adds the outlines of a text laid out with any format.</summary>
 	/// <param name="s">The text.</param>
-	/// <param name="family">The font family.</param>
-	/// <param name="style">The <see cref="FontStyle"/>.</param>
-	/// <param name="emSize">The size of the em square, in world units.</param>
+	/// <param name="font">The font, its size in world units.</param>
 	/// <param name="layoutRect">The layout rectangle.</param>
 	/// <param name="format">The layout format.</param>
-	internal void AddText(string s, FontFamily family, int style, float emSize, RectangleF layoutRect, TextLayoutFormat format)
+	internal void AddText(string s, LayoutFont font, RectangleF layoutRect, TextLayoutFormat format)
 	{
 		TextLayout layout = TextLayout.Rent();
 		TextGeometry geometry = TextGeometry.Rent();
@@ -1124,7 +1122,7 @@ public sealed partial class GraphicsPath : MarshalByRefObject, ICloneable, IDisp
 		{
 			layout.Run(
 				s,
-				TextLayoutBridge.CreateLayoutFont(family, (FontStyle)style, emSize),
+				font,
 				layoutRect,
 				format);
 			geometry.BuildOutlines(layout, new GraphicsPathSink(this));

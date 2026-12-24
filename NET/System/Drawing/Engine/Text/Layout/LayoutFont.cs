@@ -11,7 +11,9 @@ internal readonly struct LayoutFont
 	/// <param name="underline">Whether the text is underlined.</param>
 	/// <param name="strikeout">Whether the text is struck out.</param>
 	/// <param name="fallback">The fallback faces, or <see langword="null"/> for none.</param>
-	public LayoutFont(LayoutFace face, float emSize, bool underline, bool strikeout, IFallbackFontSource? fallback)
+	/// <param name="letterSpacing">The space added after each character, in layout units.</param>
+	/// <param name="lineHeight">The line height as a multiple of the em size, or 0 for that of the face.</param>
+	public LayoutFont(LayoutFace face, float emSize, bool underline, bool strikeout, IFallbackFontSource? fallback, float letterSpacing = 0F, float lineHeight = 0F)
 	{
 		Arguments.ThrowIfNull(face);
 		this.Face = face;
@@ -19,6 +21,8 @@ internal readonly struct LayoutFont
 		this.Underline = underline;
 		this.Strikeout = strikeout;
 		this.Fallback = fallback;
+		this.LetterSpacing = letterSpacing;
+		this.LineHeight = lineHeight;
 	}
 
 	/// <summary>Gets the face of the font.</summary>
@@ -35,4 +39,13 @@ internal readonly struct LayoutFont
 
 	/// <summary>Gets the fallback faces, or <see langword="null"/>.</summary>
 	public IFallbackFontSource? Fallback { get; }
+
+	/// <summary>Gets the space added after each character, in layout units (a letter spacing of the CSS settings wins).</summary>
+	public float LetterSpacing { get; }
+
+	/// <summary>
+	/// Gets the line height as a multiple of the em size, or 0 for that of the face (a line height of the CSS settings
+	/// wins).
+	/// </summary>
+	public float LineHeight { get; }
 }

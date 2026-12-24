@@ -18,6 +18,8 @@ internal sealed class FontVariationSettings
 	private static readonly ConcurrentDictionary<string, FontVariationSettings> Interned = new(StringComparer.Ordinal);
 	private static readonly ConditionalWeakTable<LayoutFace, ConcurrentDictionary<FontVariationSettings, LayoutFace>> Varied = new();
 
+	private static readonly ConcurrentDictionary<int, FontVariationSettings> Weights = new();
+
 	private FontVariationSettings((uint Tag, float Value)[] settings, string key)
 	{
 		this.Settings = settings;
@@ -76,6 +78,12 @@ internal sealed class FontVariationSettings
 
 		return Varied.GetValue(face, static _ => new ConcurrentDictionary<FontVariationSettings, LayoutFace>()).GetOrAdd(this, settings => settings.Create(face, fvar));
 	}
+
+	/// <summary>Returns the settings of a <c>wght</c> axis value.</summary>
+	/// <param name="weight">The weight.</param>
+	/// <returns>The settings.</returns>
+	public static FontVariationSettings FromWeight(int weight)
+		=> Weights.GetOrAdd(weight, static w => Parse("\"wght\" " + w.ToString(CultureInfo.InvariantCulture))!);
 
 	/// <inheritdoc/>
 	public override string ToString() => this.Key;

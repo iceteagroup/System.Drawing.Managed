@@ -42,6 +42,11 @@ namespace System.Drawing
 		// the face used to draw and measure the font, resolved on first use.
 		private LayoutFace? face;
 
+		// Weight, LetterSpacing and LineHeight as set; 0 when they are not (then the font's own values apply).
+		private int weight;
+		private float letterSpacing;
+		private float lineHeight;
+
 		/// <summary>
 		/// Initializes a new instance of the <see cref="Font"/> class.
 		/// </summary>
@@ -160,8 +165,16 @@ namespace System.Drawing
 		/// <param name="newStyle">
 		/// The <see cref="FontStyle"/> to apply to the new <see cref="Font"/>.
 		/// Multiple values of the <see cref="FontStyle"/> enumeration can be combined with the OR operator.</param>
+		/// <remarks>
+		/// The new font keeps the <see cref="LetterSpacing"/> and the <see cref="LineHeight"/> of <paramref name="prototype"/>,
+		/// and its <see cref="Weight"/> unless <paramref name="newStyle"/> turns <see cref="FontStyle.Bold"/> on or off: the
+		/// new style then gives the weight.
+		/// </remarks>
 		public Font(Font prototype, FontStyle newStyle)
-			=> this.Initialize(prototype.FontFamily, prototype.OriginalFontName, prototype.Size, newStyle, prototype.Unit, DEFAULTCHARSET, false);
+		{
+			this.Initialize(prototype.FontFamily, prototype.OriginalFontName, prototype.Size, newStyle, prototype.Unit, DEFAULTCHARSET, false);
+			this.CopyTextSettings(prototype);
+		}
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="Font"/> class.
@@ -356,6 +369,18 @@ namespace System.Drawing
 				{
 					unit = (GraphicsUnit)enumerator.Value;
 				}
+				else if (string.Equals(enumerator.Name, nameof(this.Weight), StringComparison.OrdinalIgnoreCase))
+				{
+					this.Weight = Convert.ToInt32(enumerator.Value, CultureInfo.InvariantCulture);
+				}
+				else if (string.Equals(enumerator.Name, nameof(this.LetterSpacing), StringComparison.OrdinalIgnoreCase))
+				{
+					this.LetterSpacing = Convert.ToSingle(enumerator.Value, CultureInfo.InvariantCulture);
+				}
+				else if (string.Equals(enumerator.Name, nameof(this.LineHeight), StringComparison.OrdinalIgnoreCase))
+				{
+					this.LineHeight = Convert.ToSingle(enumerator.Value, CultureInfo.InvariantCulture);
+				}
 			}
 
 			this.Initialize(new FontFamily(StripVerticalName(familyName), true), familyName, emSize, style, unit, DEFAULTCHARSET, IsVerticalName(familyName));
@@ -365,7 +390,7 @@ namespace System.Drawing
 		/// <summary>
 		/// Gets the face used to draw and measure this font, with the styles GDI+ simulates.
 		/// </summary>
-		internal LayoutFace Face => this.face ??= this.FontFamily.GetLayoutFace(this.Style);
+		internal LayoutFace Face => this.face ??= this.weight == 0 ? this.FontFamily.GetLayoutFace(this.Style) : this.FontFamily.GetLayoutFace(this.Style, this.weight);
 
 #if SDC_INTEROP
 		/// <summary>
@@ -473,6 +498,71 @@ namespace System.Drawing
 		/// glyph outlines must be slanted (GDI+ simulates the missing italic face).
 		/// </summary>
 		internal bool SimulateItalic => this.Face.SimulateItalic;
+
+		/// <summary>
+		/// Gets the space added after each character when text is measured and drawn, in the unit of the font
+		/// (<see cref="Unit"/>), as CSS <c>letter-spacing</c>. 0, the default, adds none; a negative value brings the
+		/// characters closer. This is an extension of System.Drawing.Managed.
+		/// </summary>
+		/// <remarks>Fonts do not change: set it when creating one, <c>new Font("Segoe UI", 12) { LetterSpacing = 0.5F }</c>.</remarks>
+		/// <exception cref="ArgumentOutOfRangeException">The value is not a finite number.</exception>
+		[ReadOnly(true)]
+		public float LetterSpacing
+		{
+			get => this.letterSpacing;
+			init => this.letterSpacing = MathCompat.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(nameof(value));
+		}
+
+		/// <summary>
+		/// Gets the height of a line of text, as a multiple of the font size (<c>1.5F</c>), as a CSS <c>line-height</c>
+		/// number. When it is not set, it is that of the font itself (its line spacing). This is an extension of
+		/// System.Drawing.Managed.
+		/// </summary>
+		/// <remarks>
+		/// Fonts do not change: set it when creating one, <c>new Font("Segoe UI", 12) { LineHeight = 1.5F }</c>. The text is
+		/// centered in the height of its line, as in CSS, and <see cref="Height"/> and <see cref="GetHeight()"/> return it.
+		/// </remarks>
+		/// <exception cref="ArgumentOutOfRangeException">The value is not a finite number greater than 0.</exception>
+		[ReadOnly(true)]
+		public float LineHeight
+		{
+			get
+			{
+				if (this.lineHeight > 0)
+				{
+					return this.lineHeight;
+				}
+
+				GdiFontMetrics metrics = this.GetMetrics();
+				return (float)metrics.LineSpacing / metrics.EmHeight;
+			}
+
+			init => this.lineHeight = value > 0 && MathCompat.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(nameof(value));
+		}
+
+		/// <summary>
+		/// Gets the weight of the font, from 1 to 1000, as CSS <c>font-weight</c> (400 is regular, 700 bold). When it is not
+		/// set, it is that of the font itself: the weight of the face that <see cref="Style"/> selects. This is an extension
+		/// of System.Drawing.Managed.
+		/// </summary>
+		/// <remarks>
+		/// <para>
+		/// Fonts do not change: set it when creating one, <c>new Font("Segoe UI", 12) { Weight = 600 }</c>. A weight that is
+		/// set wins over <see cref="FontStyle.Bold"/>.
+		/// </para>
+		/// <para>
+		/// A variable font takes any weight of its range. Of other families, the installed face that CSS font matching
+		/// selects is used, also one that Windows lists as a family of its own (Segoe UI Semibold for Segoe UI at 600); bold
+		/// is simulated for 600 and more when the family has no such face.
+		/// </para>
+		/// </remarks>
+		/// <exception cref="ArgumentOutOfRangeException">The value is not from 1 to 1000.</exception>
+		[ReadOnly(true)]
+		public int Weight
+		{
+			get => this.weight != 0 ? this.weight : this.FontFamily.GetWeight(this.Style);
+			init => this.weight = value is >= 1 and <= 1000 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+		}
 
 		/// <summary>
 		/// Gets the face name of this <see cref="Font"/>.
@@ -617,7 +707,81 @@ namespace System.Drawing
 			{
 				OriginalFontName = this.OriginalFontName,
 				SystemFontName = this.SystemFontName,
+				weight = this.weight,
+				letterSpacing = this.letterSpacing,
+				lineHeight = this.lineHeight,
 			};
+
+		/// <summary>
+		/// Returns a font of the same family with another size, style and unit that keeps the weight, the letter spacing
+		/// (in proportion to the size) and the line height set on this font. The weight is kept as by
+		/// <see cref="Font(Font, FontStyle)"/>.
+		/// </summary>
+		/// <param name="emSize">The em size of the new font, in <paramref name="unit"/>.</param>
+		/// <param name="style">The style of the new font.</param>
+		/// <param name="unit">The unit of the new font.</param>
+		/// <returns>The new font.</returns>
+		internal Font WithSize(float emSize, FontStyle style, GraphicsUnit unit)
+		{
+			Font font = new(this.FontFamily, emSize, style, unit);
+			font.CopyTextSettings(this);
+			return font;
+		}
+
+		/// <summary>Returns a copy of this font with a weight, letter spacing and line height, which are checked.</summary>
+		/// <param name="weight">The weight, or 0 to leave it unset.</param>
+		/// <param name="letterSpacing">The letter spacing, in <see cref="Unit"/>.</param>
+		/// <param name="lineHeight">The line height, or 0 to leave it unset.</param>
+		/// <returns>The font.</returns>
+		internal Font With(int weight, float letterSpacing, float lineHeight)
+		{
+			Font font = (Font)this.Clone();
+			font.weight = weight is >= 0 and <= 1000 ? weight : throw new ArgumentOutOfRangeException(nameof(weight));
+			font.letterSpacing = MathCompat.IsFinite(letterSpacing) ? letterSpacing : throw new ArgumentOutOfRangeException(nameof(letterSpacing));
+			font.lineHeight = lineHeight >= 0 && MathCompat.IsFinite(lineHeight) ? lineHeight : throw new ArgumentOutOfRangeException(nameof(lineHeight));
+			return font;
+		}
+
+		/// <summary>Returns a font with a weight, letter spacing and line height.</summary>
+		/// <param name="family">The family.</param>
+		/// <param name="emSize">The em size, in <paramref name="unit"/>.</param>
+		/// <param name="style">The style.</param>
+		/// <param name="unit">The unit.</param>
+		/// <param name="weight">The weight, or 0 to leave it unset.</param>
+		/// <param name="letterSpacing">The letter spacing, in <paramref name="unit"/>.</param>
+		/// <param name="lineHeight">The line height, or 0 to leave it unset.</param>
+		/// <returns>The font.</returns>
+		internal static Font Create(FontFamily family, float emSize, FontStyle style, GraphicsUnit unit, int weight, float letterSpacing, float lineHeight)
+			=> new(family, emSize, style, unit)
+			{
+				weight = weight,
+				letterSpacing = letterSpacing,
+				lineHeight = lineHeight,
+			};
+
+		/// <summary>Returns whether <see cref="Weight"/> is set (also the convention of <see cref="TypeDescriptor"/>).</summary>
+		/// <returns><see langword="true"/> when it is.</returns>
+		internal bool ShouldSerializeWeight() => this.weight != 0;
+
+		/// <summary>Returns whether <see cref="LetterSpacing"/> is set (also the convention of <see cref="TypeDescriptor"/>).</summary>
+		/// <returns><see langword="true"/> when it is.</returns>
+		internal bool ShouldSerializeLetterSpacing() => this.letterSpacing != 0;
+
+		/// <summary>Returns whether <see cref="LineHeight"/> is set (also the convention of <see cref="TypeDescriptor"/>).</summary>
+		/// <returns><see langword="true"/> when it is.</returns>
+		internal bool ShouldSerializeLineHeight() => this.lineHeight != 0;
+
+		// The weight, letter spacing (scaled to the size of this font) and line height of another font. A style that turns
+		// bold on or off replaces the weight, which would win over it.
+		private void CopyTextSettings(Font source)
+		{
+			this.weight = this.Bold == source.Bold ? source.weight : 0;
+			this.letterSpacing = this.Size == source.Size ? source.letterSpacing : source.letterSpacing * (this.Size / source.Size);
+			this.lineHeight = source.lineHeight;
+		}
+
+		private GdiFontMetrics GetMetrics()
+			=> this.weight != 0 ? this.Face.Metrics : this.face?.Metrics ?? this.FontFamily.GetMetrics(this.Style);
 
 		/// <inheritdoc/>
 		public void Dispose()
@@ -680,8 +844,13 @@ namespace System.Drawing
 		/// <returns>The height, in pixels, of this <see cref="Font"/>.</returns>
 		public float GetHeight(float dpi)
 		{
+			if (this.lineHeight > 0)
+			{
+				return this.lineHeight * this.GetSizeInPixels(dpi);
+			}
+
 			// From the font index when the face is not loaded (Height on every font of a list loaded every face).
-			GdiFontMetrics metrics = this.face?.Metrics ?? this.FontFamily.GetMetrics(this.Style);
+			GdiFontMetrics metrics = this.GetMetrics();
 			return metrics.LineSpacing * this.GetSizeInPixels(dpi) / metrics.EmHeight;
 		}
 
@@ -713,12 +882,20 @@ namespace System.Drawing
 				font.GdiCharSet == this.GdiCharSet &&
 				font.Style == this.Style &&
 				font.Size == this.Size &&
-				font.Unit == this.Unit;
+				font.Unit == this.Unit &&
+				font.weight == this.weight &&
+				font.letterSpacing == this.letterSpacing &&
+				font.lineHeight == this.lineHeight;
 		}
 
 		/// <inheritdoc/>
 		public override int GetHashCode()
-			=> HashCode.Combine(this.FontFamily, this.GdiVerticalFont, this.GdiCharSet, this.Style, this.Size, this.Unit);
+		{
+			int hash = HashCode.Combine(this.FontFamily, this.GdiVerticalFont, this.GdiCharSet, this.Style, this.Size, this.Unit);
+			return this.weight == 0 && this.letterSpacing == 0 && this.lineHeight == 0
+				? hash
+				: HashCode.Combine(hash, this.weight, this.letterSpacing, this.lineHeight);
+		}
 
 		/// <inheritdoc/>
 		public override string ToString()
@@ -765,6 +942,22 @@ namespace System.Drawing
 			si.AddValue("Size", this.Size);
 			si.AddValue("Style", this.Style);
 			si.AddValue("Unit", this.Unit);
+
+			// Only when they are set: the data of other fonts does not change.
+			if (this.weight != 0)
+			{
+				si.AddValue(nameof(this.Weight), this.weight);
+			}
+
+			if (this.letterSpacing != 0)
+			{
+				si.AddValue(nameof(this.LetterSpacing), this.letterSpacing);
+			}
+
+			if (this.lineHeight != 0)
+			{
+				si.AddValue(nameof(this.LineHeight), this.lineHeight);
+			}
 		}
 	}
 }

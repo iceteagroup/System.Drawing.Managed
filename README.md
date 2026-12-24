@@ -694,6 +694,31 @@ faces are added to the installed fonts and stand in for Arial, the generic sans-
 match Arial; the glyph shapes and some kerning pairs differ slightly. "Arial Narrow" and light weights use the regular
 face. Where Arial is installed (Windows) nothing changes. SDM does not ship Arial.
 
+### Weight, letter spacing and line height
+
+`Font` has three optional properties beyond System.Drawing.Common's, named as in CSS. `DrawString`, `MeasureString`,
+`MeasureCharacterRanges`, `TextMeasurer` and `CssTextMeasurer` use them in both layout modes; a font without them measures
+and draws as before.
+
+| Property | Value | When it is not set |
+|---|---|---|
+| `Weight` | 1 to 1000 (400 regular, 700 bold); wins over `FontStyle.Bold` | the weight of the font's face |
+| `LetterSpacing` | the space after each character, in the font's `Unit` | 0 |
+| `LineHeight` | a multiple of the font size (`1.5F`); `Height` and `GetHeight` return it | the font's line spacing |
+
+```csharp
+using var font = new Font("Segoe UI", 12) { Weight = 600, LetterSpacing = 0.5F, LineHeight = 1.5F };
+```
+
+- Fonts do not change: the properties are set when a font is created. `Equals`, `GetHashCode`, `Clone`, `FontConverter`
+  (`"Segoe UI, 12pt, weight=600, letterSpacing=0.5, lineHeight=1.5"`) and serialization include them.
+  `new Font(prototype, style)` keeps them, but for the weight when the style turns bold on or off.
+- A variable font takes any weight of its range. Other families use the installed face that CSS font matching selects,
+  Segoe UI Semibold for Segoe UI at 600; bold is simulated for 600 and more when the family has no such face.
+- `CssTextOptions.LetterSpacing` and `LineHeight` win over those of the font when they are set.
+- `GraphicsPath.AddString` takes a family and a style, not a `Font`: it does not have them. The conversion to
+  System.Drawing.Common's `Font` loses them.
+
 ### Installed fonts: startup and memory
 
 Hosts with hundreds of fonts and one process per user (WinForms-NT, Wisej) pay for fonts once per host, not per

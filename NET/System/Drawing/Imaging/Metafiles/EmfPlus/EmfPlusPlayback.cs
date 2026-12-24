@@ -211,6 +211,13 @@ internal sealed partial class EmfPlusPlayback : IDisposable
 		switch (kind)
 		{
 			case EmfPlusRecordKind.Comment:
+				if (FontTextRecord.TryRead(data, out FontTextRecord fontText))
+				{
+					// It follows the comment of the CSS layout, if any.
+					this.fontText = fontText;
+					return WmfRecordStatus.Played;
+				}
+
 				this.isCssText = CssTextRecord.TryRead(data, out this.cssTextOptions);
 				return WmfRecordStatus.Played;
 			case EmfPlusRecordKind.Header:

@@ -118,6 +118,9 @@ internal sealed partial class TextLayout
 	private float tracking;
 	private float padding;
 	private float lineHeight;
+
+	// The space after each character: of the CSS settings, else of the font.
+	private float letterSpacing;
 	private float ascent;
 	private float avail;
 	private float alongLength;
@@ -363,10 +366,12 @@ internal sealed partial class TextLayout
 	/// </summary>
 	private float FitAdvance(int i)
 	{
+		// The letter spacing is added as it is: the text drawn is as wide as the text measured.
+		float spacing = this.letterSpacing != 0 && this.TakesSpacing(i) ? this.letterSpacing : 0F;
 		if (this.shaped && this.clusterRole[i] is RoleHead or RoleHeadRtl)
 		{
 			// A shaped cluster: the sum of the grid-fitted advances of its glyphs.
-			return this.FitCluster(i);
+			return this.FitCluster(i) + spacing;
 		}
 
 		if (this.KeepsLinearAdvances(this.faces[this.faceOf[i]]))
@@ -374,14 +379,14 @@ internal sealed partial class TextLayout
 			return this.advances[i];
 		}
 
-		float pixels = this.advances[i] / this.tracking * this.fitScale;
+		float pixels = (this.advances[i] - spacing) / this.tracking * this.fitScale;
 		int glyph = this.glyphs[i];
 		if (glyph >= 0 && pixels != 0 && this.kinds[i] is CharKind.Glyph or CharKind.Space)
 		{
 			pixels = this.HintedPixels(this.faces[this.faceOf[i]], glyph, pixels);
 		}
 
-		return MathF.Round(pixels) / this.fitScale;
+		return (MathF.Round(pixels) / this.fitScale) + spacing;
 	}
 
 	/// <summary>
@@ -475,8 +480,9 @@ internal sealed partial class TextLayout
 
 		// CSS font-variation-settings: the faces of the text at the axis values set.
 		this.font = this.Variations is { } variations
-			? new LayoutFont(variations.Apply(font.Face), font.EmSize, font.Underline, font.Strikeout, font.Fallback)
+			? new LayoutFont(variations.Apply(font.Face), font.EmSize, font.Underline, font.Strikeout, font.Fallback, font.LetterSpacing, font.LineHeight)
 			: font;
+		this.letterSpacing = this.css is { LetterSpacing: not 0F } spaced ? spaced.LetterSpacing : font.LetterSpacing;
 		this.lineTops = this.lineHeights = this.lineAscents = null;
 		this.faces.Clear();
 		this.faces.Add(this.font.Face);
@@ -500,6 +506,12 @@ internal sealed partial class TextLayout
 		if (this.css is not null)
 		{
 			this.SetCssMetrics();
+		}
+		else if (this.font.LineHeight > 0)
+		{
+			// The ascent + descent box is centred in the line, as in CSS.
+			this.lineHeight = this.font.LineHeight * em;
+			this.ascent += (this.lineHeight - ((face.Metrics.CellAscent + face.Metrics.CellDescent) * this.scale)) / 2F;
 		}
 
 		// The metric-compatible clones of Arial (Liberation Sans, embedded in the library as the stand-in for Arial, and
@@ -1087,15 +1099,20 @@ internal sealed partial class TextLayout
 		if (this.css is not null)
 		{
 			this.SetCssBreakKerning();
-			if (this.css.HasSpacing)
+			if (this.letterSpacing != 0 || this.css.WordSpacing != 0)
 			{
-				this.ApplyCssSpacing();
+				this.ApplySpacing(this.css.WordSpacing);
 			}
 		}
 
 		if (this.format.Kerning && this.css is null)
 		{
 			this.ApplyKerning();
+		}
+
+		if (this.letterSpacing != 0 && this.css is null)
+		{
+			this.ApplySpacing(0F);
 		}
 	}
 
@@ -1953,9 +1970,10 @@ internal sealed partial class TextLayout
 				continue;
 			}
 
-			// The underline spans the advance of the character, without the tracking added by the layout.
+			// The underline spans the advance of the character, without the tracking and the letter spacing of the font.
+			float spacing = this.css is null && this.letterSpacing != 0 && this.TakesSpacing(i) ? this.letterSpacing : 0F;
 			float baseline = this.LineTop(this.lineOf[i]) + this.LineAscent(this.lineOf[i]);
-			float right = this.posStart[i] + ((this.posEnd[i] - this.posStart[i]) / this.tracking);
+			float right = this.posStart[i] + ((this.posEnd[i] - this.posStart[i] - spacing) / this.tracking);
 			this.decorations.Add(this.UnderlineRect(this.posStart[i], right, baseline));
 		}
 	}
@@ -2002,7 +2020,7 @@ internal sealed partial class TextLayout
 
 		along += 2 * this.padding;
 		float extra = this.format.IsTypographic ? 0F : this.font.EmSize * ExtraHeightPerEm;
-		bool simple = visible == 1 && !this.hasTabs && !this.trimmed && !this.vertical && !this.rightToLeft
+		bool simple = visible == 1 && !(this.font.LineHeight > 0) && !this.hasTabs && !this.trimmed && !this.vertical && !this.rightToLeft
 			&& this.format.HotkeyPrefix == HotkeyPrefixMode.None && this.IsSimpleText();
 		this.simpleLineHeight = simple ? (this.font.Face.Metrics.CellAscent + this.font.Face.Metrics.CellDescent) * this.scale : 0F;
 		float cross = simple ? this.simpleLineHeight + extra : (visible * this.lineHeight) + extra;

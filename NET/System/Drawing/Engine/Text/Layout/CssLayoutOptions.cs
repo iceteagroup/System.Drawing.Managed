@@ -119,9 +119,6 @@ internal sealed class CssLayoutOptions
 	/// <summary>Gets or sets the variation axis values (CSS <c>font-variation-settings</c>), or null.</summary>
 	public OpenType.FontVariationSettings? Variations { get; set; }
 
-	/// <summary>Gets a value indicating whether the text has spacing (letter or word spacing).</summary>
-	public bool HasSpacing => this.LetterSpacing != 0 || this.WordSpacing != 0;
-
 	/// <summary>Gets or sets the <c>white-space</c> property.</summary>
 	public CssWhiteSpaceMode WhiteSpace { get; set; } = CssWhiteSpaceMode.PreWrap;
 

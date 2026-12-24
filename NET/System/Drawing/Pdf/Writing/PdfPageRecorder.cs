@@ -328,7 +328,7 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 
 		using GraphicsPath path = new();
 		float emSize = g.GetEmSize(font);
-		path.AddText(text, font.FontFamily, (int)font.Style, emSize, layout, GetLayoutFormat(g, font, emSize, format));
+		path.AddText(text, TextLayoutBridge.CreateLayoutFont(font, emSize), layout, GetLayoutFormat(g, font, emSize, format));
 		if (path.PointCount == 0)
 		{
 			return;

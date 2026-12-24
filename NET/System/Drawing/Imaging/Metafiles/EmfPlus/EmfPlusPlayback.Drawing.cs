@@ -388,12 +388,17 @@ internal sealed partial class EmfPlusPlayback
 	private bool isCssText;
 	private CssTextOptions? cssTextOptions;
 
+	// The settings of FontTextRecord, for the font of the next text.
+	private FontTextRecord fontText;
+
 	private WmfRecordStatus DrawString(ushort flags, ref EmfPlusReader r)
 	{
 		bool isCss = this.isCssText;
 		CssTextOptions? options = this.cssTextOptions;
 		this.isCssText = false;
 		this.cssTextOptions = null;
+		FontTextRecord fontSettings = this.fontText;
+		this.fontText = default;
 
 		// BrushId, FormatID, Length, LayoutRect, String.
 		uint brushId = r.U32();
@@ -407,7 +412,7 @@ internal sealed partial class EmfPlusPlayback
 		}
 
 		StringFormat? format = formatId < EmfLimits.MaxPlusObjects ? this.objects[formatId] as StringFormat : null;
-		Font font = plusFont.GetFont(this.ToWorld(plusFont.EmSize, plusFont.Unit));
+		Font font = plusFont.GetFont(this.ToWorld(plusFont.EmSize, plusFont.Unit), fontSettings);
 		TextLayoutMode? mode = this.graphics.TextLayoutModeOverride;
 		CssTextOptions? before = this.graphics.CssTextOptionsSnapshot;
 		if (isCss)
