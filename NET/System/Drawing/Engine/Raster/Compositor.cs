@@ -385,6 +385,13 @@ internal sealed partial class Compositor
 
 	private void Rasterize(Polygon polygon, bool antialias, float pixelCenter)
 	{
+		var sink = new Sink(this);
+		this.Rasterize(polygon, antialias, pixelCenter, ref sink);
+	}
+
+	private void Rasterize<TSink>(Polygon polygon, bool antialias, float pixelCenter, ref TSink sink)
+		where TSink : struct, ICoverageSink
+	{
 		Arguments.ThrowIfNull(polygon);
 		Rectangle bounds = this.DrawBounds();
 		if (bounds.Width <= 0 || bounds.Height <= 0)
@@ -392,7 +399,6 @@ internal sealed partial class Compositor
 			return;
 		}
 
-		var sink = new Sink(this);
 		if (antialias && this.BoxFilter)
 		{
 			this.Supersampler().Rasterize(polygon.Contours, polygon.FillRule, bounds, pixelCenter, ref sink);

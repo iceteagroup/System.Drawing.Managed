@@ -374,8 +374,16 @@ gain because all cores are already busy. `ParallelRows` now allows one parallel 
 gate), runs serially when the thread pool has queued work (`ThreadPool.PendingWorkItemCount > 0`), caps the degree of
 parallelism at the core count, and can be turned off with the `AppContext` switch
 `System.Drawing.Managed.DisableParallelRendering`. Nested loops always run on the calling thread. Results are
-identical either way (each row or column writes only its own pixels); the engine itself (NET/System/Drawing/Engine)
-has no parallel loops.
+identical either way (each row or column writes only its own pixels).
+
+`DrawImage` resamples large images the same way (`Compositor.Parallel.cs`). The shape is rasterized once; blocks of rows
+of its coverage are then sampled and blended by workers that each have a compositor and a sampler of their own and share
+the texels (`ImageSampler.Fork`). The decision uses the destination area left by the clip times a cost per pixel for the
+interpolation mode, so a large image drawn through a small dirty region stays on one thread. A draw also stays on one
+thread while other large image draws occupy a quarter of the cores or more. With two bicubic enlargements at once on four
+cores, splitting them lowered the median latency (110 to 65 ms) but raised the 95th percentile (120 to 180 ms); with the
+limit, throughput and latency of two, four and eight concurrent draws are those of the serial code within run-to-run
+noise. An image drawn onto itself without a copy of its texels depends on the row order and always runs serially.
 
 ### 6-9. Per-thread scratch
 

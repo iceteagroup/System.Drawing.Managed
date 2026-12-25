@@ -79,7 +79,8 @@ internal enum WrapModeKind
 /// HighQualityBilinear, GDI+ may use a box filter; nearest-neighbour rounding at exact .5; widening of a
 /// fractional source rectangle to whole texels).</para>
 /// <para>An instance is not thread-safe (it caches per-column weights); create one per draw call and dispose it to
-/// return its pooled buffers. Sampling allocates nothing per row once the buffers have grown to the span width.</para>
+/// return its pooled buffers. Sampling allocates nothing per row once the buffers have grown to the span width.
+/// Workers of a parallel draw sample with instances of their own that share the texels (<see cref="Fork"/>).</para>
 /// </remarks>
 internal sealed partial class ImageSampler : IPaintSource, IDisposable
 {
@@ -118,6 +119,11 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	// Axis-aligned nearest/bilinear draw of a source that needs converting: rows are converted when read (TexRow),
 	// two at a time, instead of copying the whole source first (see LazyRow).
 	private readonly bool lazyRows;
+
+	// The source whose memory is read while drawing (null when the texels are a copy), and the sampler this one was
+	// forked from.
+	private readonly PixelBuffer? liveSource;
+	private readonly ImageSampler? parent;
 
 	// The texels (a pooled copy when texRented; the source's own memory or nothing otherwise).
 	private byte[] texData;
@@ -304,6 +310,40 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 			this.texRented = true;
 			this.texPitch = this.texWidth;
 		}
+
+		this.liveSource = this.texRented ? null : source;
+	}
+
+	/// <summary>Initializes a new instance of the <see cref="ImageSampler"/> class for <see cref="Fork"/>.</summary>
+	private ImageSampler(ImageSampler parent)
+	{
+		this.parent = parent;
+		this.liveSource = parent.liveSource;
+		this.texOrigin = parent.texOrigin;
+		this.texPitch = parent.texPitch;
+		this.texWidth = parent.texWidth;
+		this.texHeight = parent.texHeight;
+		this.originX = parent.originX;
+		this.originY = parent.originY;
+		this.matrix = parent.matrix;
+		this.offset = parent.offset;
+		this.filter = parent.filter;
+		this.wrap = parent.wrap;
+		this.border = parent.border;
+		this.scaleX = parent.scaleX;
+		this.scaleY = parent.scaleY;
+		this.axisAligned = parent.axisAligned;
+		this.directBytes = parent.directBytes;
+		this.texData = parent.texData;
+		this.lazyRows = parent.lazyRows;
+		this.separable = parent.separable;
+		this.lazySource = parent.lazySource;
+		this.lazyAdjust = parent.lazyAdjust;
+		this.boxX = parent.boxX;
+		this.boxY = parent.boxY;
+		this.prepW = parent.prepW;
+		this.prepH = parent.prepH;
+		this.ringCap = parent.ringCap;
 	}
 
 	private enum Filter
@@ -319,6 +359,39 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	public bool IsOpaque => false;
 
 	/// <summary>
+	/// Gets the approximate time to sample one pixel, in nanoseconds on one core of a server (measured for
+	/// 1920 × 1080 draws): decides whether a draw is worth several threads.
+	/// </summary>
+	internal int PixelCost
+	{
+		get
+		{
+			switch (this.filter)
+			{
+				case Filter.Nearest:
+				case Filter.Bilinear:
+					return this.axisAligned ? 3 : 9;
+			}
+
+			bool prefilter = this.filter != Filter.Bicubic;
+			float sx = prefilter ? Math.Max(1, this.scaleX) : 1;
+			float sy = prefilter ? Math.Max(1, this.scaleY) : 1;
+			int kernel = this.filter == Filter.HighQualityBilinear ? 2 : 4;
+
+			// Unrotated: two short passes, and every source texel is converted once. Rotated: the kernel of every pixel.
+			return this.axisAligned
+				? 8 + (int)Math.Min(sx * sy, 1 << 16)
+				: 60 + (int)Math.Min(4 * kernel * kernel * sx * sy, 1 << 24);
+		}
+	}
+
+	/// <summary>
+	/// Gets the number of device rows whose source rows the kernel of one row spans: a run of rows that starts in the
+	/// middle of a draw prepares about that many again.
+	/// </summary>
+	internal int RowOverlap => this.separable && this.ringCap > 0 ? Math.Max(1, (int)Math.Min(this.ringCap * this.boxY / Math.Max(this.scaleY, 1e-3f), 1 << 20)) : 0;
+
+	/// <summary>
 	/// Convenience form: samples one span with a temporary sampler (use an instance for repeated rows).
 	/// </summary>
 	public static void Sample(PixelBuffer source, RectangleF sourceRect, Matrix3x2 deviceToSource, InterpolationKind interpolation, int y, int x0, Span<uint> destination, bool halfPixelOffset = false, WrapModeKind wrap = WrapModeKind.Clamp)
@@ -326,6 +399,26 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 		using ImageSampler s = new ImageSampler(source, sourceRect, deviceToSource, interpolation, halfPixelOffset, wrap);
 		s.Sample(y, x0, destination);
 	}
+
+	/// <summary>
+	/// Returns a sampler of the same draw for another thread: it reads the same texels, with caches of its own, and
+	/// gives the same pixels. This sampler must not be disposed before it.
+	/// </summary>
+	/// <returns>The sampler; dispose it.</returns>
+	internal ImageSampler Fork()
+	{
+		Arguments.ThrowIfDisposed(this.disposed, this);
+		return new ImageSampler(this);
+	}
+
+	/// <summary>
+	/// Returns whether sampling reads memory that drawing into <paramref name="target"/> writes (an image drawn onto
+	/// itself without a copy of its texels): the result then depends on the order of the rows.
+	/// </summary>
+	/// <param name="target">The drawing target.</param>
+	/// <returns><see langword="true"/> when they share memory.</returns>
+	internal bool ReadsFrom(PixelBuffer target)
+		=> this.liveSource is { } source && ((ReadOnlySpan<byte>)source.Span).Overlaps(target.Span);
 
 	/// <summary>Returns the pooled buffers; the sampler cannot be used afterwards.</summary>
 	public void Dispose()
@@ -978,8 +1071,20 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	/// </summary>
 	private void EnsureTexels()
 	{
-		if (this.lazyRows && !this.texRented && this.lazySource is PixelBuffer source)
+		if (this.lazyRows && this.texData.Length == 0 && this.lazySource is PixelBuffer source)
 		{
+			if (this.parent is { } owner)
+			{
+				// One copy for all the workers of the draw.
+				lock (owner)
+				{
+					owner.EnsureTexels();
+				}
+
+				this.texData = owner.texData;
+				return;
+			}
+
 			this.texData = CopyTexels(source, this.lazyAdjust, this.originX, this.originY, this.texWidth, this.texHeight);
 			this.texRented = true;
 		}
@@ -1027,7 +1132,7 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	{
 		if (j >= 0)
 		{
-			return this.lazyRows && !this.texRented
+			return this.lazyRows && this.texData.Length == 0
 				? this.LazyRow(j)
 				: MemoryMarshal.Cast<byte, uint>(this.texData.AsSpan()).Slice(this.texOrigin + (j * this.texPitch), this.texWidth);
 		}
