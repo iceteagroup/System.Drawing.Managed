@@ -2,13 +2,15 @@
   <!--
     Packs System.Drawing.Managed.nuspec as it is published (build SDM in Release first) into artifacts/feed, with the
     version $(SdmPackageVersion): dotnet pack Pack/Pack.csproj
+    The optional GPU package: dotnet pack Pack/Pack.csproj -p:SdmNuspec=Gpu/System.Drawing.Managed.Gpu.nuspec
   -->
   <PropertyGroup>
+    <SdmNuspec Condition="'$(SdmNuspec)' == ''">System.Drawing.Managed.nuspec</SdmNuspec>
     <TargetFramework>netstandard2.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <NoBuild>true</NoBuild>
-    <NuspecFile>$(MSBuildThisFileDirectory)../../../System.Drawing.Managed.nuspec</NuspecFile>
+    <NuspecFile>$(MSBuildThisFileDirectory)../../../$(SdmNuspec)</NuspecFile>
     <NuspecBasePath>$(MSBuildThisFileDirectory)../../../</NuspecBasePath>
     <NuspecProperties>version=$(SdmPackageVersion)</NuspecProperties>
     <PackageOutputPath>$(MSBuildThisFileDirectory)../artifacts/feed</PackageOutputPath>

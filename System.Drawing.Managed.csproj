@@ -55,11 +55,11 @@
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
   <ItemGroup>
-    <!--Side folders (engine and SVG renderer tests, tools, samples, docs and the package's MSBuild files) are not part of the library.-->
-    <Compile Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
-    <None Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
-    <EmbeddedResource Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
-    <Content Remove="tests/**;tools/**;samples/**;docs/**;Package/**" />
+    <!--Side folders (engine and SVG renderer tests, tools, samples, docs, the package's MSBuild files and the GPU package) are not part of the library.-->
+    <Compile Remove="tests/**;tools/**;samples/**;docs/**;Package/**;Gpu/**" />
+    <None Remove="tests/**;tools/**;samples/**;docs/**;Package/**;Gpu/**" />
+    <EmbeddedResource Remove="tests/**;tools/**;samples/**;docs/**;Package/**;Gpu/**" />
+    <Content Remove="tests/**;tools/**;samples/**;docs/**;Package/**;Gpu/**" />
   </ItemGroup>
   <!--SDC_INTEROP: the casts to and from System.Drawing.Common (System.Drawing.dll on .NET Framework), only on Windows
       targets. Without them netX.0 has no reference to System.Drawing.Common, so an application's dynamic code (the

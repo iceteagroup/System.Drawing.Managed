@@ -1,0 +1,86 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The optional GPU package of System.Drawing.Managed (IceTeaGroup.SystemDrawing-NT.Gpu, packed from the .nuspec next to
+    this file by the workflow publish.yml, with the version of SDM). It implements the internal hook
+    System.Drawing.Engine.PixelAccelerator with compute shaders (Shaders/) on wgpu-native.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <AssemblyName>System.Drawing.Managed.Gpu</AssemblyName>
+    <RootNamespace>System.Drawing</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>../itg-public.snk</AssemblyOriginatorKeyFile>
+    <CodeAnalysisRuleSet>../System.Drawing.Managed.ruleset</CodeAnalysisRuleSet>
+    <AssemblyVersion>4.0.0.0</AssemblyVersion>
+    <FileVersion>4.2.1.1</FileVersion>
+    <Company>Ice Tea Group LLC</Company>
+    <Copyright>Copyright (c) Ice Tea Group LLC</Copyright>
+    <DebugType>portable</DebugType>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EmbedAllSources>true</EmbedAllSources>
+    <IsPackable>false</IsPackable>
+    <WarningsAsErrors>$(WarningsAsErrors);nullable;CS1591;RS0016;RS0017;RS0025;RS0036;RS0037</WarningsAsErrors>
+    <NoWarn>$(NoWarn);CS8632;RS0022;RS0026;RS0027</NoWarn>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' != 'net48'">
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../System.Drawing.Managed.csproj" />
+    <EmbeddedResource Include="Shaders/*" LogicalName="System.Drawing.Gpu.Shaders.%(Filename)%(Extension)" />
+    <AdditionalFiles Include="../stylecop.json" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt;PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="System.Drawing.Gpu.Tests" Key="0024000004800000140100000602000000240000525341310008000001000100b90d984e2702723ee1a509180609b94d6784648e28c79bc3e506971c8cccf5a0f027b6952886577a4f92fdd32a1a52b6af7d34fe8cf30df0e5f0f6044508c1ee48f4c7731c5abcb94ac326a8c4105de49c33459cade452a4703941eedc609cc4c32e83d0d76b0d837aad528abf734bc41f93ca9f0abc376fece7887a09086ec74eed17a57ed9b99bc8f6fe0f4ba418f0e348e4aca5e273a63d95743d0306447a9f2f91aefecb86d1fae1bd0491b81f56fc3cbb280775aa9a0e776a0d1648fc06d8761104480ce1f2c85c7657786f2648488cb4ab5c506421ec9130200b58f39a66012e864c87c93c50462663d292c8713bc3106c8e752d20a3e7bf83c10473c0" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="StyleCop.Analyzers" Version="1.2.0-beta.556" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="4.14.0" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <!--The structs (Rectangle, Size) come from the framework, the classes from SDM.-->
+    <Reference Include="System.Drawing" Aliases="sdc" />
+  </ItemGroup>
+
+  <!--
+    wgpu-native: the release archives of github.com/gfx-rs/wgpu-native, checked against the hashes below and unpacked to
+    bin/wgpu-native. They are not in the repository. "dotnet build -t:FetchWgpuNative -f net8.0" gets all of them, which
+    the package needs; a build for the tests gets the one of the machine (SdmWgpuNative=host).
+  -->
+  <PropertyGroup>
+    <WgpuNativeVersion>29.0.1.1</WgpuNativeVersion>
+    <WgpuNativeFolder>$(MSBuildProjectDirectory)/bin/wgpu-native/</WgpuNativeFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <WgpuNative Include="win-x64" Archive="windows-x86_64-msvc" File="wgpu_native.dll" Sha256="7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132" />
+    <WgpuNative Include="win-x86" Archive="windows-i686-msvc" File="wgpu_native.dll" Sha256="ad59d4eadfcfe667999a37e096cc551ecf3f56c387b5a7fd5f61baebf105f54a" />
+    <WgpuNative Include="win-arm64" Archive="windows-aarch64-msvc" File="wgpu_native.dll" Sha256="4a876421a8c1e5fe72f849b3722214280fe485cb1c56f77f8b0c82414be5b29f" />
+    <WgpuNative Include="linux-x64" Archive="linux-x86_64" File="libwgpu_native.so" Sha256="95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a" />
+    <WgpuNative Include="linux-arm64" Archive="linux-aarch64" File="libwgpu_native.so" Sha256="015fcdf1dbae82e614a783cc38017e5399ae0927a889fe9b69c9b664bc61b47a" />
+  </ItemGroup>
+  <Target Name="FetchWgpuNative" Outputs="%(WgpuNative.Identity)">
+    <PropertyGroup>
+      <_WgpuRid>%(WgpuNative.Identity)</_WgpuRid>
+      <_WgpuZip>wgpu-%(WgpuNative.Archive)-release.zip</_WgpuZip>
+      <_WgpuHash>%(WgpuNative.Sha256)</_WgpuHash>
+      <_WgpuFile>$(WgpuNativeFolder)$(_WgpuRid)/%(WgpuNative.File)</_WgpuFile>
+      <_WgpuTemp>$(WgpuNativeFolder)download/$(_WgpuRid)/</_WgpuTemp>
+      <_WgpuFetch Condition="!Exists('$(_WgpuFile)') And ('$(SdmWgpuNative)' != 'host' Or '$(_WgpuRid)' == '$(NETCoreSdkPortableRuntimeIdentifier)')">true</_WgpuFetch>
+    </PropertyGroup>
+    <DownloadFile Condition="'$(_WgpuFetch)' == 'true'" SourceUrl="https://github.com/gfx-rs/wgpu-native/releases/download/v$(WgpuNativeVersion)/$(_WgpuZip)" DestinationFolder="$(_WgpuTemp)" Retries="3" />
+    <VerifyFileHash Condition="'$(_WgpuFetch)' == 'true'" File="$(_WgpuTemp)$(_WgpuZip)" Algorithm="SHA256" Hash="$(_WgpuHash)" />
+    <Unzip Condition="'$(_WgpuFetch)' == 'true'" SourceFiles="$(_WgpuTemp)$(_WgpuZip)" DestinationFolder="$(_WgpuTemp)x" />
+    <Copy Condition="'$(_WgpuFetch)' == 'true'" SourceFiles="$(_WgpuTemp)x/lib/%(WgpuNative.File)" DestinationFiles="$(_WgpuFile)" />
+    <RemoveDir Condition="'$(_WgpuFetch)' == 'true'" Directories="$(_WgpuTemp)" />
+  </Target>
+</Project>

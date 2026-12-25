@@ -1,0 +1,13 @@
+#nullable enable
+System.Drawing.GpuAcceleration
+System.Drawing.GpuGraphicsExtensions
+System.Drawing.GpuMode
+System.Drawing.GpuMode.Auto = 1 -> System.Drawing.GpuMode
+System.Drawing.GpuMode.Default = 0 -> System.Drawing.GpuMode
+System.Drawing.GpuMode.Off = 2 -> System.Drawing.GpuMode
+static System.Drawing.GpuAcceleration.GaussianBlur(System.Drawing.Bitmap! bitmap, System.Drawing.Rectangle area, float radius, System.Drawing.Imaging.BlurEdgeMode edgeMode, System.Drawing.GpuMode mode) -> void
+static System.Drawing.GpuAcceleration.Mode.get -> System.Drawing.GpuMode
+static System.Drawing.GpuAcceleration.Mode.set -> void
+static System.Drawing.GpuAcceleration.Status.get -> string!
+static System.Drawing.GpuAcceleration.WarmUp() -> bool
+static System.Drawing.GpuGraphicsExtensions.SetGpuMode(this System.Drawing.Graphics! graphics, System.Drawing.GpuMode mode) -> void

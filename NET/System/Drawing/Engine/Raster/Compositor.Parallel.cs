@@ -36,7 +36,8 @@ internal sealed partial class Compositor
 	/// <param name="sampler">The image.</param>
 	/// <param name="antialias">Whether to antialias.</param>
 	/// <param name="pixelCenter">0 or 0.5, see <see cref="RasterSettings.PixelCenter"/>.</param>
-	public void FillPolygon(Polygon polygon, ImageSampler sampler, bool antialias, float pixelCenter)
+	/// <param name="acceleration">Whether a <see cref="PixelAccelerator"/> may resample the image.</param>
+	public void FillPolygon(Polygon polygon, ImageSampler sampler, bool antialias, float pixelCenter, AcceleratorMode acceleration = AcceleratorMode.Default)
 	{
 		this.SetSource(sampler);
 		Rectangle bounds = Rectangle.Intersect(this.DrawBounds(), DeviceBounds(polygon));
@@ -48,6 +49,24 @@ internal sealed partial class Compositor
 			return;
 		}
 
+		if (PixelAccelerator.Current is { } accelerator && !sampler.ReadsFrom(this.target))
+		{
+			if (!this.TryFillAccelerated(accelerator, polygon, sampler, bounds, acceleration, antialias, pixelCenter, out AcceleratorTiming timing))
+			{
+				this.SetSource(sampler);
+				this.FillImage(polygon, sampler, bounds, pixelCost, antialias, pixelCenter);
+			}
+
+			timing.Stop();
+			return;
+		}
+
+		this.FillImage(polygon, sampler, bounds, pixelCost, antialias, pixelCenter);
+	}
+
+	/// <summary>Resamples and blends a large image (the current source) on the CPU.</summary>
+	private void FillImage(Polygon polygon, ImageSampler sampler, Rectangle bounds, int pixelCost, bool antialias, float pixelCenter)
+	{
 		int others = Interlocked.Increment(ref imageDraws) - 1;
 		try
 		{
@@ -73,7 +92,7 @@ internal sealed partial class Compositor
 	}
 
 	/// <summary>
-	/// The parallel form of <see cref="FillPolygon(Polygon, ImageSampler, bool, float)"/> (after
+	/// The parallel form of <see cref="FillPolygon(Polygon, ImageSampler, bool, float, AcceleratorMode)"/> (after
 	/// <see cref="SetSource(Paint.IPaintSource)"/>): the same pixels. The sampler must not read the target's memory.
 	/// </summary>
 	internal void FillParallel(Polygon polygon, ImageSampler sampler, int pixelCost, int maxDegree, bool antialias, float pixelCenter)

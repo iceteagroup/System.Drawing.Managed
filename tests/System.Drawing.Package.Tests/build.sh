@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Packs System.Drawing.Managed.nuspec (SDM must be built in Release first: dotnet build -c Release at the repository
-# root) and builds every scenario against the package, the way consumers get its build/buildTransitive targets.
+# root, and the GPU package with its native libraries: dotnet build Gpu -c Release, then
+# dotnet build Gpu -t:FetchWgpuNative -f net8.0) and builds every scenario against the package, the way consumers get its build/buildTransitive targets.
 # Usage: tests/System.Drawing.Package.Tests/build.sh [--clean]   (--clean removes artifacts/ at the end)
 set -u
 cd "$(dirname "$0")"
@@ -10,8 +11,9 @@ pass() { echo "PASS  $1"; }
 fail() { echo "FAIL  $1"; failures=$((failures + 1)); }
 
 # A fresh package: the scenarios restore it into artifacts/packages (NuGet.config), never the machine's cache.
-rm -rf artifacts/feed artifacts/packages/iceteagroup.systemdrawing-nt artifacts/build
+rm -rf artifacts/feed artifacts/packages/iceteagroup.systemdrawing-nt artifacts/packages/iceteagroup.systemdrawing-nt.gpu artifacts/build
 dotnet pack Pack/Pack.csproj -nologo -v q || { echo "pack failed"; exit 1; }
+dotnet pack Pack/Pack.csproj -nologo -v q -p:SdmNuspec=Gpu/System.Drawing.Managed.Gpu.nuspec || { echo "pack of the GPU package failed"; exit 1; }
 
 # build <project> <description>: the project must build.
 build() {
@@ -51,6 +53,13 @@ if [ -n "$(find artifacts/build/bin/Vb.Sdc -name 'System.Drawing.Common.dll' 2>/
 build_fails Vb.OptOut BC30560 "(m) Visual Basic opt-out: System.Drawing.Common stays, ambiguous"
 build_fails Vb.WinForms BC30560 "(n) Visual Basic Windows Forms: ambiguous"
 if dotnet build Vb.WinForms -nologo -v n 2>&1 | grep -q "Visual Basic has no extern aliases"; then pass "(n) the package's message"; else fail "(n) no message from the package"; fi
+
+build Gpu.Console "(o) console with the GPU package, .NET and .NET Framework"
+if out=$(dotnet artifacts/build/bin/Gpu.Console/debug_net10.0/Gpu.Console.dll 2>&1); then pass "(o) runs: $out"; else fail "(o) run: $out"; fi
+for rid in win-x64 win-x86 win-arm64; do
+	if [ -f "artifacts/build/bin/Gpu.Console/debug_net48/wgpu/$rid/wgpu_native.dll" ]; then pass "(o) .NET Framework: the native library for $rid is in the output"; else fail "(o) .NET Framework: no native library for $rid in the output"; fi
+done
+if [ -n "$(find artifacts/build/bin/Console.Net10 -name '*wgpu*' -o -name 'System.Drawing.Managed.Gpu*' 2>/dev/null)" ]; then fail "(d) SDM alone brings native libraries"; else pass "(d) SDM alone brings no native libraries"; fi
 
 echo
 echo "$failures failed"

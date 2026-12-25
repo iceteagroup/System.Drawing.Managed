@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>IceTeaGroup.SystemDrawing-NT.Gpu</id>
+    <title>SystemDrawing-NT GPU</title>
+    <tags>System.Drawing SystemDrawing Graphics Bitmap Imaging DrawImage Blur DropShadow Resize Rotate GPU Direct3D Vulkan WebGPU</tags>
+    <copyright>Copyright (c) Ice Tea Group LLC</copyright>
+    <authors>Gianluca Pivato, Ice Tea Group</authors>
+    <owners>IceTeaGroup</owners>
+    <version>$version$</version>
+    <projectUrl>https://systemdrawing-nt.org</projectUrl>
+    <license type="expression">MIT</license>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <readme>README.md</readme>
+    <repository type="git" url="https://github.com/iceteagroup/system.drawing.managed" />
+    <icon>images/sdm-logo.png</icon>
+    <description>
+        Optional GPU acceleration for IceTeaGroup.SystemDrawing-NT: Gaussian blurs, drop shadows, and images that are
+        scaled, rotated or skewed, with compute shaders (Direct3D 12 on Windows, Vulkan on Linux). One line turns it on
+        and the drawing code stays the same. The package times the CPU and the GPU of the computer it runs on, uses the
+        GPU only where it is faster, and falls back to the CPU by itself.
+    </description>
+    <language>en-US</language>
+    <!-- The two assemblies share an internal contract: exactly the same version. -->
+    <dependencies>
+        <group targetFramework="net8.0">
+            <dependency id="IceTeaGroup.SystemDrawing-NT" version="[$version$]" />
+        </group>
+        <group targetFramework=".NETFramework4.8">
+            <dependency id="IceTeaGroup.SystemDrawing-NT" version="[$version$]" />
+        </group>
+    </dependencies>
+  </metadata>
+  <!-- Paths from the root of the repository. Before packing: dotnet build Gpu -c Release, and
+       dotnet build Gpu -t:FetchWgpuNative -f net8.0 for the native libraries. -->
+  <files>
+      <file src="sdm-logo.png" target="images/" />
+      <file src="LICENSE.txt" target="" />
+      <file src="Gpu/LICENSE-wgpu-native.txt" target="" />
+      <file src="Gpu/nuget/README.md" target="" />
+      <file src="Gpu/build/IceTeaGroup.SystemDrawing-NT.Gpu.targets" target="build/net48/" />
+      <file src="Gpu/build/IceTeaGroup.SystemDrawing-NT.Gpu.targets" target="buildTransitive/net48/" />
+      <file src="Gpu/bin/Release/net48/System.Drawing.Managed.Gpu.dll" target="lib/net48/" />
+      <file src="Gpu/bin/Release/net48/System.Drawing.Managed.Gpu.pdb" target="lib/net48/" />
+      <file src="Gpu/bin/Release/net48/System.Drawing.Managed.Gpu.xml" target="lib/net48/" />
+      <file src="Gpu/bin/Release/net8.0/System.Drawing.Managed.Gpu.dll" target="lib/net8.0/" />
+      <file src="Gpu/bin/Release/net8.0/System.Drawing.Managed.Gpu.pdb" target="lib/net8.0/" />
+      <file src="Gpu/bin/Release/net8.0/System.Drawing.Managed.Gpu.xml" target="lib/net8.0/" />
+      <file src="Gpu/bin/wgpu-native/win-x64/wgpu_native.dll" target="runtimes/win-x64/native/" />
+      <file src="Gpu/bin/wgpu-native/win-x86/wgpu_native.dll" target="runtimes/win-x86/native/" />
+      <file src="Gpu/bin/wgpu-native/win-arm64/wgpu_native.dll" target="runtimes/win-arm64/native/" />
+      <file src="Gpu/bin/wgpu-native/linux-x64/libwgpu_native.so" target="runtimes/linux-x64/native/" />
+      <file src="Gpu/bin/wgpu-native/linux-arm64/libwgpu_native.so" target="runtimes/linux-arm64/native/" />
+  </files>
+</package>

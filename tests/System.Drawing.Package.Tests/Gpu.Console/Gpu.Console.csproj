@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- (o) The optional GPU package, on .NET and on .NET Framework (which has no runtimes folder: the package's targets
+       copy the native libraries). It runs with and without a GPU. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net10.0;net48</TargetFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="IceTeaGroup.SystemDrawing-NT.Gpu" Version="$(SdmPackageVersion)" />
+  </ItemGroup>
+</Project>

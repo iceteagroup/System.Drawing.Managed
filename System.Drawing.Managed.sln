@@ -5,6 +5,8 @@ VisualStudioVersion = 17.12.35323.107
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "System.Drawing.Managed", "System.Drawing.Managed.csproj", "{528D8F66-B32E-4F16-95F4-922B1D8D6194}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "System.Drawing.Managed.Gpu", "Gpu\System.Drawing.Managed.Gpu.csproj", "{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -15,6 +17,12 @@ Global
 		{528D8F66-B32E-4F16-95F4-922B1D8D6194}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{528D8F66-B32E-4F16-95F4-922B1D8D6194}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{528D8F66-B32E-4F16-95F4-922B1D8D6194}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.GlobalSection(SolutionConfigurationPlatforms).ActiveCfg = GlobalSection(SolutionConfigurationPlatforms)|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.GlobalSection(SolutionConfigurationPlatforms).Build.0 = GlobalSection(SolutionConfigurationPlatforms)|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

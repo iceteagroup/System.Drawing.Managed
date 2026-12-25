@@ -1,6 +1,7 @@
 // Copyright (c) Ice Tea Group LLC.
 
 using System.Drawing.Drawing2D;
+using System.Drawing.Engine;
 using System.Drawing.Engine.Pixels;
 using System.Drawing.Engine.Raster;
 using System.Numerics;
@@ -77,6 +78,10 @@ namespace System.Drawing.Imaging
 		/// <paramref name="radius"/> is negative or not a number, or <paramref name="edgeMode"/> is not defined.
 		/// </exception>
 		public static void GaussianBlur(Bitmap bitmap, Rectangle area, float radius, BlurEdgeMode edgeMode)
+			=> GaussianBlur(bitmap, area, radius, edgeMode, AcceleratorMode.Default);
+
+		/// <summary>The public blur, with the setting of the GPU package for this call.</summary>
+		internal static void GaussianBlur(Bitmap bitmap, Rectangle area, float radius, BlurEdgeMode edgeMode, AcceleratorMode acceleration)
 		{
 			Arguments.ThrowIfNull(bitmap);
 			float deviation = CheckRadius(radius, nameof(radius));
@@ -94,7 +99,13 @@ namespace System.Drawing.Imaging
 			BitmapData data = bitmap.LockBits(r, ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
 			try
 			{
-				Engine.Pixels.GaussianBlur.BlurPArgb(Pixels(data, r.Height), data.Stride, new Rectangle(0, 0, r.Width, r.Height), deviation, deviation, (BlurEdge)edgeMode);
+				AcceleratorTiming timing = default;
+				if (PixelAccelerator.Current?.TryBlur(new BlurJob(data.Scan0, data.Stride, r.Size, deviation, (BlurEdge)edgeMode, null), acceleration, out timing) != true)
+				{
+					Engine.Pixels.GaussianBlur.BlurPArgb(Pixels(data, r.Height), data.Stride, new Rectangle(0, 0, r.Width, r.Height), deviation, deviation, (BlurEdge)edgeMode);
+				}
+
+				timing.Stop();
 			}
 			finally
 			{
@@ -179,7 +190,13 @@ namespace System.Drawing.Imaging
 			try
 			{
 				Span<byte> pixels = Pixels(data, region.Height);
-				Engine.Pixels.GaussianBlur.BlurAlpha(pixels, data.Stride, new Rectangle(0, 0, region.Width, region.Height), deviation, deviation, BlurEdge.Transparent, alpha);
+				AcceleratorTiming timing = default;
+				if (PixelAccelerator.Current?.TryBlur(new BlurJob(data.Scan0, data.Stride, region.Size, deviation, BlurEdge.Transparent, alpha), graphics.Acceleration, out timing) != true)
+				{
+					Engine.Pixels.GaussianBlur.BlurAlpha(pixels, data.Stride, new Rectangle(0, 0, region.Width, region.Height), deviation, deviation, BlurEdge.Transparent, alpha);
+				}
+
+				timing.Stop();
 				uint premultiplied = ColorMath.Premultiply(unchecked((uint)color.ToArgb()));
 				for (int y = 0; y < region.Height; y++)
 				{

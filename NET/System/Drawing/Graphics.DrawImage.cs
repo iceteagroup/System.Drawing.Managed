@@ -690,7 +690,7 @@ public partial class Graphics
 		using ImageSampler sampler = new(source, sampleRect, sampleTransform, interpolation, halfPixel, wrap, border, snapshot: ReferenceEquals(source, compositor.Target));
 		Polygon polygon = new(FillRule.NonZero);
 		polygon.Contours.Add(corners);
-		compositor.FillPolygon(polygon, sampler, antialiasEdges, pixelCenter);
+		compositor.FillPolygon(polygon, sampler, antialiasEdges, pixelCenter, this.Acceleration);
 	}
 
 	/// <summary>

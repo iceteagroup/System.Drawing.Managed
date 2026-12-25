@@ -332,6 +332,12 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	private CssTextOptions? cssTextOptions;
 
 	/// <summary>
+	/// Gets or sets whether the optional GPU package may run operations of this <see cref="Graphics"/> (its
+	/// <c>SetGpuMode</c>). Not part of the saved state.
+	/// </summary>
+	internal Engine.AcceleratorMode Acceleration { get; set; }
+
+	/// <summary>
 	/// Gets or sets a value indicating whether new <see cref="Graphics"/> objects apply the
 	/// <see cref="PixelOffsetMode"/> exactly as GDI+ does: the initial value of <see cref="StrictPixelOffset"/>.
 	/// This is an extension of System.Drawing.Managed.

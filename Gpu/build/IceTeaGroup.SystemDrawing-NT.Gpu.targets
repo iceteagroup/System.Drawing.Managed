@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    .NET Framework does not know the runtimes folder of NuGet packages: the native libraries are copied to the output,
+    one folder per processor architecture (wgpu\win-x64, wgpu\win-x86, wgpu\win-arm64), and the package loads the one of
+    the process.
+  -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../../runtimes/win-x64/native/wgpu_native.dll" Link="wgpu\win-x64\wgpu_native.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../runtimes/win-x86/native/wgpu_native.dll" Link="wgpu\win-x86\wgpu_native.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../runtimes/win-arm64/native/wgpu_native.dll" Link="wgpu\win-arm64\wgpu_native.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>

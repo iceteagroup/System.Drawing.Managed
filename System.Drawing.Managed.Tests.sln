@@ -37,6 +37,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "System.Drawing.Mcp.Tests", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "System.Drawing.Markup.Tests", "tests\System.Drawing.Markup.Tests\System.Drawing.Markup.Tests.csproj", "{8B0C2C52-6E0B-4B0E-9C5F-3D1F1E7A4B26}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "System.Drawing.Managed.Gpu", "Gpu\System.Drawing.Managed.Gpu.csproj", "{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "System.Drawing.Gpu.Tests", "tests\System.Drawing.Gpu.Tests\System.Drawing.Gpu.Tests.csproj", "{A7D2F4B3-58C6-4E19-8B0A-91C3E7F5D264}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -99,6 +103,18 @@ Global
 		{8B0C2C52-6E0B-4B0E-9C5F-3D1F1E7A4B26}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8B0C2C52-6E0B-4B0E-9C5F-3D1F1E7A4B26}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8B0C2C52-6E0B-4B0E-9C5F-3D1F1E7A4B26}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.GlobalSection(SolutionConfigurationPlatforms).ActiveCfg = GlobalSection(SolutionConfigurationPlatforms)|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.GlobalSection(SolutionConfigurationPlatforms).Build.0 = GlobalSection(SolutionConfigurationPlatforms)|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6C1B8E0D-3E0B-4B0E-9B57-2F9E6D1A7C41}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A7D2F4B3-58C6-4E19-8B0A-91C3E7F5D264}.GlobalSection(SolutionConfigurationPlatforms).ActiveCfg = GlobalSection(SolutionConfigurationPlatforms)|Any CPU
+		{A7D2F4B3-58C6-4E19-8B0A-91C3E7F5D264}.GlobalSection(SolutionConfigurationPlatforms).Build.0 = GlobalSection(SolutionConfigurationPlatforms)|Any CPU
+		{A7D2F4B3-58C6-4E19-8B0A-91C3E7F5D264}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A7D2F4B3-58C6-4E19-8B0A-91C3E7F5D264}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A7D2F4B3-58C6-4E19-8B0A-91C3E7F5D264}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A7D2F4B3-58C6-4E19-8B0A-91C3E7F5D264}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

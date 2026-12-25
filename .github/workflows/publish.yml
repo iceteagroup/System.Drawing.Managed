@@ -74,6 +74,13 @@ jobs:
       - name: Publish the MCP server
         run: dotnet publish tools/Mcp -c Release -o bin/Release/mcp -p:SdmPackageLayout=true -nologo
 
+      # The optional GPU package: its native libraries come from the releases of wgpu-native, checked against the hashes
+      # in the project.
+      - name: Build the GPU package
+        run: |
+          dotnet build Gpu -c Release -nologo
+          dotnet build Gpu -t:FetchWgpuNative -f net8.0 -nologo
+
       - name: Pack SystemDrawing-NT
         run: |
           nuget pack System.Drawing.Managed.nuspec -Version "$VERSION" -OutputDirectory artifacts/packages -NoPackageAnalysis
@@ -84,6 +91,17 @@ jobs:
         with:
           name: packages
           path: artifacts/packages/*.nupkg
+          retention-days: 14
+
+      # Packed with the same version, but in an artifact of its own that the push job does not take: to publish it with
+      # every release, pack it into artifacts/packages above.
+      - name: Pack SystemDrawing-NT.Gpu
+        run: nuget pack Gpu/System.Drawing.Managed.Gpu.nuspec -BasePath . -Version "$VERSION" -OutputDirectory artifacts/packages-gpu -NoPackageAnalysis
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-gpu
+          path: artifacts/packages-gpu/*.nupkg
           retention-days: 14
 
   push:
