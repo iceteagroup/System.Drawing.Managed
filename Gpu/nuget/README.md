@@ -36,6 +36,17 @@ It is made for large pictures. Small ones stay on the CPU, which finishes them b
 
 ![Your code calls SystemDrawing-NT as always. For every large operation the package compares the expected CPU and GPU time on this computer, copies included, and picks the GPU or the CPU. Every measured time improves the next choice.](https://raw.githubusercontent.com/iceteagroup/System.Drawing.Managed/main/Gpu/images/how-it-works.png)
 
+Even a small, old card can be worth it. An AMD Radeon Pro WX 2100 (2 GB) next to a Core i7-8700K, on Windows 11 with
+.NET 10:
+
+| 3840 x 2160 pixels | CPU | With this package | |
+|---|--:|--:|--:|
+| Rotate, high-quality bicubic | 183 ms | 36 ms | 5.1x |
+| Gaussian blur, radius 12 | 176 ms | 77 ms | 2.3x |
+| Drop shadow, enlarge, bilinear rotation | | | stay on the CPU, same speed |
+
+On .NET Framework 4.8 in a 32-bit process, the same rotation is 17.5 times faster and the same blur 5.4 times.
+
 ## Fine control
 
 For one Graphics instead of the whole process:

@@ -37,8 +37,8 @@ Everything else, such as shapes, text, gradients, SVG and codecs, is not affecte
 
 ![Your code calls SDM as always. For every large operation the package compares the expected CPU and GPU time on this computer, copies included, and picks the GPU or the CPU. Every measured time improves the next choice.](images/how-it-works.png)
 
-GPUs differ too much for a fixed rule. A workstation card with 2 GB of memory loses most of these operations to a modern
-CPU, and only the measurement on the computer itself can tell. So the package does this:
+GPUs and CPUs differ too much for a fixed rule, and only a measurement on the computer itself can tell. So the package
+does this:
 
 1. **Measure.** When the GPU starts, it times every kind of operation once on the CPU and once on the GPU, and the
    copies between them. Starting and measuring take a few seconds, in the background.
@@ -49,6 +49,25 @@ CPU, and only the measurement on the computer itself can tell. So the package do
    gets another try now and then, less and less often, so a wrong prediction does not last.
 
 An operation also goes to the CPU when the GPU is busy with another thread: nothing waits in line.
+
+### An example
+
+A small, old graphics card: an AMD Radeon Pro WX 2100 (2 GB) next to an Intel Core i7-8700K (6 cores) on Windows 11.
+Times in milliseconds, on the CPU and as the package decides:
+
+| Operation | Size | .NET 10: CPU | With the package | | .NET Framework 4.8, 32 bit: CPU | With the package | |
+|---|---|--:|--:|--:|--:|--:|--:|
+| Rotate, high-quality bicubic | 1920 x 1080 | 45.6 | **10.3** | 4.5x | 223.6 | **14.9** | 15.1x |
+| Rotate, high-quality bicubic | 3840 x 2160 | 183.3 | **36.0** | 5.1x | 903.7 | **51.6** | 17.5x |
+| Gaussian blur, radius 12 | 1920 x 1080 | 24.0 | 24.6 | same | 92.5 | **16.0** | 5.8x |
+| Gaussian blur, radius 12 | 3840 x 2160 | 175.9 | **76.6** | 2.3x | 415.6 | **77.4** | 5.4x |
+| Enlarge 2x, high-quality bicubic | 3840 x 2160 | 23.0 | 22.9 | same | 185.4 | **62.5** | 3.0x |
+| Drop shadow, radius 12 | 3840 x 2160 | 72.0 | 72.0 | same | 208.2 | **136.0** | 1.5x |
+| Rotate, bilinear | 3840 x 2160 | 16.1 | 16.1 | same | 53.2 | 55.7 | same |
+
+Bold times ran on the GPU, the others on the CPU because the package expected no gain. A GPU that has been idle needs a
+few milliseconds more, which the package also learns: here a single 1080p blur is faster on the CPU, although a long
+series of them would be faster on the GPU.
 
 ## Settings
 
