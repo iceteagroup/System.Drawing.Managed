@@ -1,0 +1,139 @@
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/banner-dark.png"><img src="images/banner-light.png" alt="SystemDrawing-NT: your drawing code, now on the GPU. Blur, shadow, resize and rotation, on the GPU where your computer gains and on the CPU where it doesn't." width="100%"></picture>
+</p>
+
+# IceTeaGroup.SystemDrawing-NT.Gpu
+
+Optional GPU acceleration for [System.Drawing.Managed](../README.md) (SDM). One line turns it on, and the drawing code
+stays the same:
+
+```csharp
+using System.Drawing;
+
+GpuAcceleration.Mode = GpuMode.Auto;
+```
+
+From then on, SDM times large operations on the CPU and on the GPU of the computer it runs on, and uses the GPU only
+where it is faster. Without a usable GPU nothing changes and nothing throws.
+
+SDM itself stays fully managed: the native library ([wgpu-native](https://github.com/gfx-rs/wgpu-native)) comes only with
+this package.
+
+## What it accelerates
+
+![The accelerated operations: Gaussian blur, drop shadow, resize, and rotate and skew.](images/operations.png)
+
+| Operation | Runs on the GPU when | Always on the CPU |
+|---|---|---|
+| `ImageEffects.GaussianBlur` | the radius is about 2 to 135 pixels | smaller and larger radii |
+| `ImageEffects.DropShadow` | the same, for the blur of the shadow | the shape itself and the blending |
+| `DrawImage`, scaled | `Bicubic` or `HighQualityBicubic` | the other interpolation modes, reductions to an eighth or less |
+| `DrawImage`, rotated or skewed | also `Bilinear` | nearest neighbour, `HighQualityBilinear` |
+
+Everything else, such as shapes, text, gradients, SVG and codecs, is not affected. Neither are areas below 65,536 pixels
+(256 x 256), which take less time than a trip to the GPU, and `DrawImage` calls with a wrap mode that repeats the image.
+
+## How it decides
+
+![Your code calls SDM as always. For every large operation the package compares the expected CPU and GPU time on this computer, copies included, and picks the GPU or the CPU. Every measured time improves the next choice.](images/how-it-works.png)
+
+GPUs differ too much for a fixed rule. A workstation card with 2 GB of memory loses most of these operations to a modern
+CPU, and only the measurement on the computer itself can tell. So the package does this:
+
+1. **Measure.** When the GPU starts, it times every kind of operation once on the CPU and once on the GPU, and the
+   copies between them. This takes about a second, in the background.
+2. **Predict.** For each operation it works out the time both would take, from the number of pixels, the filter and the
+   bytes to copy. It chooses the GPU only when the CPU would take at least 25 % longer.
+3. **Learn.** It times the real operations too, and corrects the predictions for each kind and size. If the
+   GPU turns out slower than expected, for example because it ran out of memory, the CPU takes over.
+
+An operation also goes to the CPU when the GPU is busy with another thread: nothing waits in line.
+
+## Settings
+
+`GpuAcceleration.Mode` applies to the process, `SetGpuMode` to one `Graphics`:
+
+```csharp
+using Graphics g = Graphics.FromImage(target);
+g.SetGpuMode(GpuMode.Auto);
+g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+g.RotateTransform(5);
+g.DrawImage(photo, new Rectangle(0, 0, 3000, 2000));
+```
+
+| Process | `Graphics` | Result |
+|---|---|---|
+| `Default` | `Default` | CPU |
+| `Default` | `Auto` | the faster one |
+| `Auto` | `Default` or `Auto` | the faster one |
+| `Auto` | `Off` | CPU |
+| `Off` | any | CPU |
+
+`GpuMode.Off` for the process is final, so an application or its administrator can always rule out the GPU.
+
+`ImageEffects.GaussianBlur` works on a `Bitmap` and has no `Graphics`. It follows the process setting, or takes its own:
+
+```csharp
+GpuAcceleration.GaussianBlur(photo, new Rectangle(0, 0, 3840, 2160), 24, BlurEdgeMode.Duplicate, GpuMode.Auto);
+```
+
+### Start it early
+
+The GPU starts in the background at the first large operation, and the CPU does the work in the meantime. A
+service or a benchmark can start it before that:
+
+```csharp
+GpuAcceleration.Mode = GpuMode.Auto;
+bool ready = GpuAcceleration.WarmUp();       // One to three seconds; false when the CPU does all the work.
+Console.WriteLine(GpuAcceleration.Status);   // The GPU, what it does faster, and why the CPU did the last one.
+```
+
+`Status` is one line of text for logs. Its wording can change between versions.
+
+## What you can rely on
+
+- **The same pictures.** The shaders run SDM's own algorithms. Their pixels differ from the CPU's by at most 1 of 255
+  levels per channel; edges, clipping and blending are always computed by SDM.
+- **All or nothing.** The bitmap changes only after the GPU has delivered the complete result. If the driver
+  fails or resets halfway, the CPU does that operation from the start, and the GPU stays off for the rest of the process.
+- **Thread-safe.** Any number of threads can draw at the same time.
+- **Quiet when idle.** The GPU memory is released after ten seconds without work.
+
+## Requirements
+
+| | |
+|---|---|
+| Frameworks | .NET 8 and later, .NET Framework 4.8 |
+| Windows | x64, x86 and Arm64, with a Direct3D 12 GPU |
+| Linux | x64 and Arm64 with glibc, with a Vulkan GPU |
+| Elsewhere | macOS, Android, iOS and the browser: the CPU does the work |
+
+Software renderers (WARP, llvmpipe) do not count as GPUs. The package always has exactly the version of
+`IceTeaGroup.SystemDrawing-NT` it was built with.
+
+## Build and test
+
+```bash
+dotnet build Gpu -c Release                          # The assembly, for net8.0 and net48
+dotnet build Gpu -t:FetchWgpuNative -f net8.0        # The native libraries, checked against SHA-256 hashes
+dotnet test tests/System.Drawing.Gpu.Tests           # Also runs on a software renderer
+tests/System.Drawing.Package.Tests/build.sh          # Packs both packages and builds applications with them
+```
+
+To see what your own computer gains, run the console application of the package tests with the argument `bench`: it
+prints the times with and without the package.
+
+| Folder | |
+|---|---|
+| `GpuAcceleration.cs`, `GpuMode.cs`, `GpuGraphicsExtensions.cs` | The public API |
+| `Engine/GpuEngine.cs` | The entry point: settings, start, admission, fallback |
+| `Engine/GpuSpeed.cs`, `Engine/GpuWork.cs` | The measurements and the choice |
+| `Engine/GpuOperations.cs`, `Shaders/` | The operations and their compute shaders (WGSL) |
+| `Engine/GpuDevice.cs`, `Engine/Wgpu.cs` | The device and the native calls |
+
+SDM knows only the internal class `System.Drawing.Engine.PixelAccelerator`. While this package is not in use, that is one
+null check for each large operation.
+
+## License
+
+[MIT](../LICENSE.txt). wgpu-native is licensed under MIT or Apache 2.0: [LICENSE-wgpu-native.txt](LICENSE-wgpu-native.txt).
