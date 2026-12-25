@@ -1,5 +1,5 @@
 <p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="images/banner-dark.png"><img src="images/banner-light.png" alt="SystemDrawing-NT: your drawing code, now on the GPU. Blur, shadow, resize and rotation, on the GPU where your computer gains and on the CPU where it doesn't." width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/banner-dark.svg"><img src="images/banner-light.svg" alt="SystemDrawing-NT: your drawing code, now on the GPU. Blur, shadow, resize and rotation, on the GPU where your computer gains and on the CPU where it doesn't." width="100%"></picture>
 </p>
 
 # IceTeaGroup.SystemDrawing-NT.Gpu

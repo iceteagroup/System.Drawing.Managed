@@ -1,4 +1,4 @@
-![SystemDrawing-NT: your drawing code, now on the GPU. Blur, shadow, resize and rotation, on the GPU where your computer gains and on the CPU where it doesn't.](https://raw.githubusercontent.com/iceteagroup/System.Drawing.Managed/main/Gpu/images/banner-dark.png)
+![SystemDrawing-NT: your drawing code, now on the GPU. Blur, shadow, resize and rotation, on the GPU where your computer gains and on the CPU where it doesn't.](https://raw.githubusercontent.com/iceteagroup/System.Drawing.Managed/main/Gpu/images/banner-dark.svg)
 
 # IceTeaGroup.SystemDrawing-NT.Gpu
 
