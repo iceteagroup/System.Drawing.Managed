@@ -226,8 +226,7 @@ internal sealed class GpuEngine : PixelAccelerator
 	{
 		lock (this.sync)
 		{
-			this.device?.Destroy();
-			this.device = null;
+			this.ReleaseDevice();
 			this.speed = null;
 			this.state = State.NotStarted;
 			this.message = string.Empty;
@@ -341,7 +340,20 @@ internal sealed class GpuEngine : PixelAccelerator
 	{
 		this.message = e.Message;
 		this.state = State.Failed;
+
+		// While the GPU starts, its measurement goes on: Start releases it.
+		if (measureOnGpu == null)
+		{
+			this.ReleaseDevice();
+		}
+
 		return false;
+	}
+
+	private void ReleaseDevice()
+	{
+		this.device?.Release();
+		this.device = null;
 	}
 
 	private void Start()
@@ -370,11 +382,16 @@ internal sealed class GpuEngine : PixelAccelerator
 				{
 					this.state = State.Ready;
 				}
+				else
+				{
+					this.ReleaseDevice();
+				}
 			}
 			catch (Exception e) when (e is GpuException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or PlatformNotSupportedException)
 			{
 				this.message = e is GpuException ? e.Message : "the native library wgpu_native cannot be loaded. " + e.Message;
 				this.state = State.Unavailable;
+				this.ReleaseDevice();
 			}
 		}
 	}

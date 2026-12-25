@@ -308,5 +308,23 @@ internal static unsafe class Wgpu
 	public static extern void wgpuBindGroupRelease(nint group);
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuAdapterRelease(nint adapter);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuBindGroupLayoutRelease(nint layout);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuComputePipelineRelease(nint pipeline);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuShaderModuleRelease(nint module);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuQueueRelease(nint queue);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuDeviceRelease(nint device);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern void wgpuDeviceDestroy(nint device);
 }

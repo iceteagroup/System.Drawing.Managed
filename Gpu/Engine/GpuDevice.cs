@@ -40,6 +40,7 @@ internal sealed unsafe class GpuDevice
 	// Written by the map callback; in native memory, because a lost device may run the callback late.
 	private readonly int* mapped = (int*)Marshal.AllocHGlobal(sizeof(int));
 	private nint encoder;
+	private bool released;
 
 	private GpuDevice(nint device, string description, Limits limits)
 	{
@@ -64,8 +65,11 @@ internal sealed unsafe class GpuDevice
 		if (instance == 0)
 		{
 			// Only the API used: by default wgpu starts all of them, OpenGL with a hidden window too.
-			InstanceExtras extras = new() { SType = 0x00030004, Backends = instanceBackend };
-			InstanceDescriptor settings = new() { Next = &extras };
+			// wgpu aborts the process unless the structure is aligned to 8 bytes, which locals are not in 32 bit.
+			byte* memory = stackalloc byte[sizeof(InstanceExtras) + 8];
+			InstanceExtras* extras = (InstanceExtras*)(((nuint)memory + 7) & ~(nuint)7);
+			*extras = new InstanceExtras { SType = 0x00030004, Backends = instanceBackend };
+			InstanceDescriptor settings = new() { Next = extras };
 			instance = wgpuCreateInstance(&settings);
 			if (instance == 0)
 			{
@@ -82,6 +86,18 @@ internal sealed unsafe class GpuDevice
 			throw new GpuException($"no GPU with {api}.");
 		}
 
+		try
+		{
+			return Open(adapter, api, allowSoftware);
+		}
+		finally
+		{
+			wgpuAdapterRelease(adapter);
+		}
+	}
+
+	private static GpuDevice Open(nint adapter, string api, bool allowSoftware)
+	{
 		AdapterInfo info;
 		_ = wgpuAdapterGetInfo(adapter, &info);
 		string name = info.Device.ToString();
@@ -113,6 +129,30 @@ internal sealed unsafe class GpuDevice
 
 	/// <summary>Ends the device: every later operation fails.</summary>
 	public void Destroy() => wgpuDeviceDestroy(this.device);
+
+	/// <summary>Ends the device and frees its memory. No operation may use it any more.</summary>
+	public void Release()
+	{
+		this.released = true;
+		this.trimmer.Dispose();
+		wgpuDeviceDestroy(this.device);
+		foreach ((nint handle, _) in this.buffers.Values)
+		{
+			wgpuBufferRelease(handle);
+		}
+
+		foreach ((nint pipeline, nint layout) in this.pipelines.Values)
+		{
+			wgpuBindGroupLayoutRelease(layout);
+			wgpuComputePipelineRelease(pipeline);
+		}
+
+		this.buffers.Clear();
+		this.pipelines.Clear();
+		wgpuQueueRelease(this.queue);
+		_ = wgpuDevicePoll(this.device, 0, null);
+		wgpuDeviceRelease(this.device);
+	}
 
 	/// <summary>Starts recording an operation.</summary>
 	public void Begin()
@@ -277,6 +317,7 @@ internal sealed unsafe class GpuDevice
 			PipelineDescriptor descriptor = new() { Module = wgpuDeviceCreateShaderModule(this.device, &module), EntryPoint = new StringView { Data = main, Length = (nuint)entry.Length } };
 			ThrowIfFailed();
 			nint pipeline = wgpuDeviceCreateComputePipeline(this.device, &descriptor);
+			wgpuShaderModuleRelease(descriptor.Module);
 			ThrowIfFailed();
 			(nint, nint) compiled = (pipeline, wgpuComputePipelineGetBindGroupLayout(pipeline, 0));
 			this.pipelines.Add(shader, compiled);
@@ -341,6 +382,12 @@ internal sealed unsafe class GpuDevice
 
 	private void ReleaseBuffers()
 	{
+		// The timer can fire once more after it is disposed.
+		if (this.released)
+		{
+			return;
+		}
+
 		foreach ((nint handle, _) in this.buffers.Values)
 		{
 			wgpuBufferRelease(handle);
