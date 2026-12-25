@@ -124,9 +124,10 @@ internal sealed unsafe class GpuDevice
 			throw new GpuException($"{name} gave no device. {error}");
 		}
 
+		string driver = info.Description.ToString();
 		return new GpuDevice(device, $"{name} ({api})", limits)
 		{
-			Identity = $"{name} ({api})\t{info.Description}\t{info.VendorId:x4}:{info.DeviceId:x4}",
+			Identity = $"{name} ({api})\t{(driver.Length == 0 ? GpuSpeedCache.WindowsDrivers() : driver)}\t{info.VendorId:x4}:{info.DeviceId:x4}",
 		};
 	}
 

@@ -141,7 +141,9 @@ public class SpeedTests : GpuTest
 		Start();
 		string file = Assert.Single(Directory.GetFiles(this.CacheFolder));
 		string[] lines = File.ReadAllLines(file);
-		DateTime written = File.GetLastWriteTimeUtc(file);
+
+		// The driver: another one is measured again.
+		Assert.Matches("[0-9]", lines[0].Split('\t')[1]);
 
 		// Not measured again: these times would not come out twice.
 		string made = "0 0 0 0 0 0 0 1 1 1 1 1";

@@ -106,7 +106,8 @@ does the work until the GPU is ready.
 
 The first process on a computer compiles all shaders and measures. It saves the results in a small file for each user,
 next to SDM's font index: `%LOCALAPPDATA%\SystemDrawing-NT` on Windows, `$XDG_CACHE_HOME/systemdrawing-nt` (else
-`~/.cache/systemdrawing-nt`) on Linux. Later processes read the file and only open the GPU. They compile a shader when an
+`~/.cache/systemdrawing-nt`) on Linux. Later processes read the file and only open the GPU: 0.4 seconds instead of 3 to 4 on
+the computer of the table above. They compile a shader when an
 operation first needs it, also in the background: the CPU does the work until it is ready.
 
 The results are measured again after a week, and when the GPU, its driver, the operating system, .NET or the package

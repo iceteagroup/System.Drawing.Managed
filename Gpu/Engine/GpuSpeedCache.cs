@@ -4,6 +4,8 @@ using System.Drawing.Engine.Text.OpenType;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security;
+using Microsoft.Win32;
 
 namespace System.Drawing.Gpu;
 
@@ -83,6 +85,42 @@ internal static class GpuSpeedCache
 			{
 			}
 		}
+	}
+
+	/// <summary>
+	/// Returns the versions of the display drivers that Windows has installed, because Direct3D 12 does not report the
+	/// driver; an empty string elsewhere.
+	/// </summary>
+	public static string WindowsDrivers()
+	{
+		if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+		{
+			return string.Empty;
+		}
+
+		List<string> versions = new();
+		try
+		{
+			// The device class of the display adapters: a key 0000, 0001, ... per adapter.
+			using RegistryKey? adapters = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+			foreach (string name in adapters?.GetSubKeyNames() ?? [])
+			{
+				if (int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+				{
+					using RegistryKey? adapter = adapters!.OpenSubKey(name);
+					if (adapter?.GetValue("DriverVersion") is string version)
+					{
+						versions.Add(version);
+					}
+				}
+			}
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException)
+		{
+			// Without it a new driver is measured after a few days.
+		}
+
+		return string.Join(" ", versions);
 	}
 
 	/// <summary>Returns the file: a process of another architecture or runtime has a CPU speed, and a file, of its own.</summary>
