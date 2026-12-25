@@ -46,7 +46,7 @@ public static class GpuAcceleration
 	public static string Status => GpuEngine.Instance.Status;
 
 	/// <summary>
-	/// Starts the GPU, compiles its shaders and measures its speed now, on the calling thread (one to two seconds),
+	/// Starts the GPU, compiles its shaders and measures its speed now, on the calling thread (a few seconds),
 	/// instead of in the background at the first large operation.
 	/// </summary>
 	/// <returns>

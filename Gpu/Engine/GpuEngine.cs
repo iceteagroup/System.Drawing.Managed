@@ -289,10 +289,10 @@ internal sealed class GpuEngine : PixelAccelerator
 
 		int slot = GpuSpeed.Slot(work);
 		double expected = 0;
-		if (this.speed is { } known && !known.GpuWins(work, out expected))
+		if (this.speed is { } known && !known.Choose(work, out expected))
 		{
 			timing = new AcceleratorTiming(this, Stopwatch.GetTimestamp(), slot, expected);
-			return this.Reject("the CPU was expected to be faster");
+			return this.Reject(known.GpuWins(work, out _) ? "to check its time" : "the CPU was expected to be faster");
 		}
 
 		if (Interlocked.CompareExchange(ref this.busy, 1, 0) != 0)

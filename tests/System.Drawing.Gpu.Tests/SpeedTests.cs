@@ -47,6 +47,39 @@ public class SpeedTests : GpuTest
 		Assert.True(speed.GpuWins(large, out _));
 	}
 
+	/// <summary>
+	/// The GPU is expected to lose at a size it never does, but would win (seen with 1080p blurs): it gets tries, and
+	/// then the work. One that is far slower gets none.
+	/// </summary>
+	[Fact]
+	public void TheSlowerOneIsTriedNowAndThen()
+	{
+		GpuWork work = GpuWork.Blur(new Size(1000, 1000), shadow: false);
+		GpuSpeed speed = Speed(6.5);
+		Assert.False(speed.GpuWins(work, out _));
+		int onGpu = Run(speed, 20, gpu: 3, cpu: 6.5);
+		Assert.InRange(onGpu, 12, 18);
+		Assert.True(speed.GpuWins(work, out _));
+
+		// As slow as expected: a try after 2, 4, 8, ... operations.
+		speed = Speed(5);
+		Assert.InRange(Run(speed, 1000, gpu: 7, cpu: 5), 5, 9);
+		Assert.Equal(0, Run(Speed(1), 1000, gpu: 6, cpu: 1));
+
+		int Run(GpuSpeed s, int count, double gpu, double cpu)
+		{
+			int runs = 0;
+			for (int i = 0; i < count; i++)
+			{
+				bool chosen = s.Choose(work, out double expected);
+				s.Learn(GpuSpeed.Slot(work), chosen, expected, chosen ? gpu : cpu);
+				runs += chosen ? 1 : 0;
+			}
+
+			return runs;
+		}
+	}
+
 	/// <summary>One slow run (another program used the GPU) does not change the choice.</summary>
 	[Fact]
 	public void OneSlowRunIsForgotten()

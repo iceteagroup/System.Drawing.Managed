@@ -41,11 +41,12 @@ GPUs differ too much for a fixed rule. A workstation card with 2 GB of memory lo
 CPU, and only the measurement on the computer itself can tell. So the package does this:
 
 1. **Measure.** When the GPU starts, it times every kind of operation once on the CPU and once on the GPU, and the
-   copies between them. This takes about a second, in the background.
+   copies between them. Starting and measuring take a few seconds, in the background.
 2. **Predict.** For each operation it works out the time both would take, from the number of pixels, the filter and the
    bytes to copy. It chooses the GPU only when the CPU would take at least 25 % longer.
 3. **Learn.** It times the real operations too, and corrects the predictions for each kind and size. If the
-   GPU turns out slower than expected, for example because it ran out of memory, the CPU takes over.
+   GPU turns out slower than expected, for example because it ran out of memory, the CPU takes over. The slower one
+   gets another try now and then, less and less often, so a wrong prediction does not last.
 
 An operation also goes to the CPU when the GPU is busy with another thread: nothing waits in line.
 
@@ -84,7 +85,7 @@ service or a benchmark can start it before that:
 
 ```csharp
 GpuAcceleration.Mode = GpuMode.Auto;
-bool ready = GpuAcceleration.WarmUp();       // One to three seconds; false when the CPU does all the work.
+bool ready = GpuAcceleration.WarmUp();       // A few seconds; false when the CPU does all the work.
 Console.WriteLine(GpuAcceleration.Status);   // The GPU, what it does faster, and why the CPU did the last one.
 ```
 

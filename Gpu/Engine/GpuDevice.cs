@@ -24,6 +24,9 @@ internal sealed unsafe class GpuDevice
 	private static readonly ErrorCallback ErrorReported = OnError;
 	private static readonly MapCallback BufferMapped = OnMapped;
 
+	// One for the process: every further one would load and start the graphics driver again.
+	private static nint instance;
+
 	private static string? error;
 
 	private readonly nint device;
@@ -55,10 +58,21 @@ internal sealed unsafe class GpuDevice
 	/// <exception cref="GpuException">There is none.</exception>
 	public static GpuDevice Create(bool allowSoftware)
 	{
-		(int backend, string api) = Backend();
+		(int backend, ulong instanceBackend, string api) = Backend();
 		NativeLibraryLoader.Load();
 		error = null;
-		nint instance = wgpuCreateInstance(0);
+		if (instance == 0)
+		{
+			// Only the API used: by default wgpu starts all of them, OpenGL with a hidden window too.
+			InstanceExtras extras = new() { SType = 0x00030004, Backends = instanceBackend };
+			InstanceDescriptor settings = new() { Next = &extras };
+			instance = wgpuCreateInstance(&settings);
+			if (instance == 0)
+			{
+				throw new GpuException($"{api} cannot be started.");
+			}
+		}
+
 		nint adapter = 0;
 		AdapterOptions options = new() { PowerPreference = 2, Backend = backend };
 		wgpuInstanceRequestAdapter(instance, &options, new CallbackInfo { Mode = 3, Callback = Marshal.GetFunctionPointerForDelegate(ObjectReceived), User1 = (nint)(&adapter) });
@@ -270,16 +284,17 @@ internal sealed unsafe class GpuDevice
 		}
 	}
 
-	private static (int Backend, string Name) Backend()
+	/// <summary>Returns the API of the system: WGPUBackendType, WGPUInstanceBackend and its name.</summary>
+	private static (int Backend, ulong InstanceBackend, string Name) Backend()
 	{
 		if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
 		{
-			return (4, "Direct3D 12");
+			return (4, 1 << 3, "Direct3D 12");
 		}
 
 		if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
 		{
-			return (6, "Vulkan");
+			return (6, 1 << 0, "Vulkan");
 		}
 
 		throw new GpuException("only Windows and Linux are supported.");

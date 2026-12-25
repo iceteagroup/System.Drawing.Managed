@@ -35,6 +35,11 @@ internal sealed class GpuSpeed
 	private readonly float[] cpuFactor = new float[Operations * Buckets];
 	private readonly float[] gpuFactor = new float[Operations * Buckets];
 
+	// The measured operations, and how many the faster one had done when the other one was last tried.
+	private readonly int[] cpuRuns = new int[Operations * Buckets];
+	private readonly int[] gpuRuns = new int[Operations * Buckets];
+	private readonly int[] triedAt = new int[Operations * Buckets];
+
 	/// <summary>Initializes a new instance of the <see cref="GpuSpeed"/> class from known times (milliseconds).</summary>
 	public GpuSpeed(double fixedTime, double byteTime, double[] shaderTime, double[] cpuTime)
 	{
@@ -114,7 +119,39 @@ internal sealed class GpuSpeed
 		return wins;
 	}
 
-	/// <summary>Moves the prediction towards the measured time, a quarter of the way: one slow run changes little.</summary>
+	/// <summary>
+	/// Returns whether the next operation runs on the GPU: where it wins, except that the slower one gets a try after 2,
+	/// 4, 8, 16, ... operations of the faster one, unless it is expected to take twice the time. Without it a wrong
+	/// prediction for one that never runs would stay.
+	/// </summary>
+	/// <param name="work">The operation.</param>
+	/// <param name="expected">The uncorrected time expected of the chosen one.</param>
+	public bool Choose(in GpuWork work, out double expected)
+	{
+		bool wins = this.GpuWins(work, out expected);
+		int slot = Slot(work);
+		int runs = (wins ? this.gpuRuns : this.cpuRuns)[slot];
+		if (runs < 2 || (runs & (runs - 1)) != 0 || this.triedAt[slot] == runs)
+		{
+			return wins;
+		}
+
+		double gpu = this.Gpu(work), cpu = this.Cpu(work);
+		double gpuNow = gpu * this.gpuFactor[slot], cpuNow = cpu * this.cpuFactor[slot];
+		if (Math.Max(gpuNow, cpuNow) > 2 * Math.Min(gpuNow, cpuNow))
+		{
+			return wins;
+		}
+
+		this.triedAt[slot] = runs;
+		expected = wins ? cpu : gpu;
+		return !wins;
+	}
+
+	/// <summary>
+	/// Moves the prediction towards the measured time: half of the way at first, later a quarter, so one slow run changes
+	/// little.
+	/// </summary>
 	public void Learn(int slot, bool onGpu, double expected, double measured)
 	{
 		if (!(expected > 0))
@@ -124,7 +161,9 @@ internal sealed class GpuSpeed
 
 		float ratio = (float)Math.Min(Math.Max(measured / expected, 0.05), 20);
 		ref float factor = ref (onGpu ? this.gpuFactor : this.cpuFactor)[slot];
-		factor += (ratio - factor) / 4;
+		ref int runs = ref (onGpu ? this.gpuRuns : this.cpuRuns)[slot];
+		runs = Math.Min(runs + 1, 1 << 30);
+		factor += (ratio - factor) / Math.Min(runs + 1, 4);
 	}
 
 	/// <summary>Returns where the times of similar operations are filed.</summary>

@@ -59,6 +59,26 @@ internal static unsafe class Wgpu
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
+	public struct InstanceDescriptor
+	{
+		public InstanceExtras* Next;
+		public nuint RequiredFeatureCount;
+		public nint RequiredFeatures;
+		public nint RequiredLimits;
+	}
+
+	// WGPUInstanceExtras: what follows the flags keeps its default, zero.
+	[StructLayout(LayoutKind.Sequential)]
+	public struct InstanceExtras
+	{
+		public nint Next;
+		public int SType;
+		public ulong Backends;
+		public ulong Flags;
+		public fixed ulong Rest[32];
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
 	public struct CallbackInfo
 	{
 		public nint Next;
@@ -195,7 +215,7 @@ internal static unsafe class Wgpu
 	public static extern uint wgpuGetVersion();
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-	public static extern nint wgpuCreateInstance(nint descriptor);
+	public static extern nint wgpuCreateInstance(InstanceDescriptor* descriptor);
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern ulong wgpuInstanceRequestAdapter(nint instance, AdapterOptions* options, CallbackInfo callback);
