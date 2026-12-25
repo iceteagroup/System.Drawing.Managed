@@ -1,8 +1,9 @@
 # Copyright (c) Ice Tea Group LLC.
 # Licensed under the MIT license.
 #
-# Publish: builds and packs SystemDrawing-NT (System.Drawing.Managed.nuspec, with the MCP server in tools/mcp) and pushes
-# it to nuget.org with trusted publishing: no API key, the NuGet/login action trades the run's OIDC token for a
+# Publish: builds and packs SystemDrawing-NT (System.Drawing.Managed.nuspec, with the MCP server in tools/mcp) and the
+# optional SystemDrawing-NT.Gpu (Gpu/System.Drawing.Managed.Gpu.nuspec) with the same version, and pushes
+# them to nuget.org with trusted publishing: no API key, the NuGet/login action trades the run's OIDC token for a
 # short-lived key. nuget.org's trusted publishing policy for this repository names this workflow file (publish.yml) and
 # the environment "nuget"; the repository variable NUGET_USER is the nuget.org account that owns the policy. Every NT
 # repository publishes to nuget.org from a publish.yml of this shape.
@@ -81,9 +82,10 @@ jobs:
           dotnet build Gpu -c Release -nologo
           dotnet build Gpu -t:FetchWgpuNative -f net8.0 -nologo
 
-      - name: Pack SystemDrawing-NT
+      - name: Pack SystemDrawing-NT and SystemDrawing-NT.Gpu
         run: |
           nuget pack System.Drawing.Managed.nuspec -Version "$VERSION" -OutputDirectory artifacts/packages -NoPackageAnalysis
+          nuget pack Gpu/System.Drawing.Managed.Gpu.nuspec -BasePath . -Version "$VERSION" -OutputDirectory artifacts/packages -NoPackageAnalysis
           ls -l artifacts/packages
           ls artifacts/packages | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
 
@@ -91,17 +93,6 @@ jobs:
         with:
           name: packages
           path: artifacts/packages/*.nupkg
-          retention-days: 14
-
-      # Packed with the same version, but in an artifact of its own that the push job does not take: to publish it with
-      # every release, pack it into artifacts/packages above.
-      - name: Pack SystemDrawing-NT.Gpu
-        run: nuget pack Gpu/System.Drawing.Managed.Gpu.nuspec -BasePath . -Version "$VERSION" -OutputDirectory artifacts/packages-gpu -NoPackageAnalysis
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: packages-gpu
-          path: artifacts/packages-gpu/*.nupkg
           retention-days: 14
 
   push:

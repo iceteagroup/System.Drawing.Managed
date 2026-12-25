@@ -41,7 +41,8 @@ GPUs and CPUs differ too much for a fixed rule, and only a measurement on the co
 does this:
 
 1. **Measure.** When the GPU starts, it times every kind of operation once on the CPU and once on the GPU, and the
-   copies between them. Starting and measuring take a few seconds, in the background.
+   copies between them. This happens once in every process; the
+   results are not saved. With the start of the GPU it takes a few seconds, in the background.
 2. **Predict.** For each operation it works out the time both would take, from the number of pixels, the filter and the
    bytes to copy. It chooses the GPU only when the CPU would take at least 25 % longer.
 3. **Learn.** It times the real operations too, and corrects the predictions for each kind and size. If the
@@ -97,10 +98,11 @@ g.DrawImage(photo, new Rectangle(0, 0, 3000, 2000));
 GpuAcceleration.GaussianBlur(photo, new Rectangle(0, 0, 3840, 2160), 24, BlurEdgeMode.Duplicate, GpuMode.Auto);
 ```
 
-### Start it early
+### When it starts
 
-The GPU starts in the background at the first large operation, and the CPU does the work in the meantime. A
-service or a benchmark can start it before that:
+Setting `GpuAcceleration.Mode` to `Auto` starts the GPU and the measurement. If only a `Graphics` is set to `Auto`, the
+first one does. Either way it happens once in the process, on a background thread: the call returns at once, and the CPU
+does the work until the GPU is ready. A benchmark or a short-lived program can wait for it:
 
 ```csharp
 GpuAcceleration.Mode = GpuMode.Auto;

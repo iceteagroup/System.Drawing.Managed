@@ -65,7 +65,8 @@ For one blur:
 GpuAcceleration.GaussianBlur(photo, new Rectangle(0, 0, 3840, 2160), 24, BlurEdgeMode.Duplicate, GpuMode.Auto);
 ```
 
-The GPU starts in the background at the first large operation. To start it earlier and see what it found:
+The first Auto setting starts and measures the GPU, once in the process and in the background: the call returns at once,
+and the CPU does the work for the few seconds it takes. To wait for it and see what it found:
 
 ```csharp
 bool ready = GpuAcceleration.WarmUp();

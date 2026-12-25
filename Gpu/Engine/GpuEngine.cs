@@ -36,6 +36,8 @@ internal sealed class GpuEngine : PixelAccelerator
 	private volatile AcceleratorMode mode;
 	private int busy;
 	private long completed;
+	private int starting;
+	private Thread? starter;
 
 	private enum State
 	{
@@ -61,7 +63,14 @@ internal sealed class GpuEngine : PixelAccelerator
 	public AcceleratorMode Mode
 	{
 		get => this.mode;
-		set => this.mode = value;
+		set
+		{
+			this.mode = value;
+			if (value == AcceleratorMode.Auto)
+			{
+				this.StartInBackground();
+			}
+		}
 	}
 
 	/// <summary>Gets the number of operations that ran on the GPU.</summary>
@@ -74,7 +83,8 @@ internal sealed class GpuEngine : PixelAccelerator
 			State now = this.state;
 			string text = now switch
 			{
-				State.NotStarted => "Not started: the GPU starts at the first large operation.",
+				State.NotStarted when Volatile.Read(ref this.starting) == 0 => "Not started: no setting asks for the GPU.",
+				State.NotStarted => "Starting.",
 				State.Starting => "Starting.",
 				State.Ready => $"Ready: {this.message}. {this.speed?.Summary() ?? "Speed not measured"}.",
 				State.Unavailable => $"Not available, the CPU does the work: {this.message}",
@@ -95,7 +105,10 @@ internal sealed class GpuEngine : PixelAccelerator
 		}
 	}
 
-	/// <summary>Converts a public setting, and connects the package to SDM for <see cref="GpuMode.Auto"/>.</summary>
+	/// <summary>
+	/// Converts a public setting. <see cref="GpuMode.Auto"/> connects the package to SDM and starts the GPU, once, unless
+	/// the process rules it out.
+	/// </summary>
 	public static AcceleratorMode Register(GpuMode mode, string parameter)
 	{
 		if (mode is < GpuMode.Default or > GpuMode.Off)
@@ -106,6 +119,10 @@ internal sealed class GpuEngine : PixelAccelerator
 		if (mode == GpuMode.Auto)
 		{
 			Current = Instance;
+			if (Instance.mode != AcceleratorMode.Off)
+			{
+				Instance.StartInBackground();
+			}
 		}
 
 		return (AcceleratorMode)mode;
@@ -224,6 +241,9 @@ internal sealed class GpuEngine : PixelAccelerator
 	/// <summary>Forgets the device and everything that happened.</summary>
 	internal void ResetForTests()
 	{
+		this.starter?.Join();
+		this.starter = null;
+		this.starting = 0;
 		lock (this.sync)
 		{
 			this.ReleaseDevice();
@@ -280,7 +300,7 @@ internal sealed class GpuEngine : PixelAccelerator
 		{
 			if (this.state == State.NotStarted)
 			{
-				new Thread(this.Start) { IsBackground = true, Name = "System.Drawing GPU start" }.Start();
+				this.StartInBackground();
 			}
 
 			return this.Reject("the GPU was starting");
@@ -354,6 +374,19 @@ internal sealed class GpuEngine : PixelAccelerator
 	{
 		this.device?.Release();
 		this.device = null;
+	}
+
+	/// <summary>
+	/// Starts and measures the GPU on a thread of its own, once in the process: when a setting asks for it, so the choice
+	/// is ready as early as possible.
+	/// </summary>
+	private void StartInBackground()
+	{
+		if (this.state == State.NotStarted && Interlocked.Exchange(ref this.starting, 1) == 0)
+		{
+			this.starter = new Thread(this.Start) { IsBackground = true, Name = "System.Drawing GPU start" };
+			this.starter.Start();
+		}
 	}
 
 	private void Start()

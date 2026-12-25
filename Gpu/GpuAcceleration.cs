@@ -16,9 +16,10 @@ namespace System.Drawing;
 /// calls draw the same pictures, with a difference of at most 1 of 255 levels per channel.
 /// </para>
 /// <para>
-/// The GPU starts in the background at the first large operation. The package then measures how fast this computer's CPU
-/// and GPU do each kind of operation, and keeps comparing them while the application runs: an operation goes to the GPU
-/// only where that is faster, the copies there and back included.
+/// The first setting of <see cref="GpuMode.Auto"/> starts the GPU in the background, once in the process, and does not
+/// wait for it. The package then measures how fast this computer's CPU and GPU do each kind of operation, and keeps
+/// comparing them while the application runs: an operation goes to the GPU only where that is faster, the copies there
+/// and back included.
 /// </para>
 /// <para>
 /// An operation also runs on the CPU while the GPU starts or works for another thread, and when there is no usable GPU.
@@ -31,6 +32,10 @@ public static class GpuAcceleration
 	/// Gets or sets whether large operations of the process may run on the GPU. The initial value is
 	/// <see cref="GpuMode.Default"/>: only where a <see cref="Graphics"/> or a call asks for it.
 	/// </summary>
+	/// <remarks>
+	/// <see cref="GpuMode.Auto"/> starts the GPU in the background and returns at once; the CPU does the work until the GPU
+	/// is ready.
+	/// </remarks>
 	/// <exception cref="ArgumentOutOfRangeException">The value is not defined.</exception>
 	public static GpuMode Mode
 	{
@@ -47,7 +52,7 @@ public static class GpuAcceleration
 
 	/// <summary>
 	/// Starts the GPU, compiles its shaders and measures its speed now, on the calling thread (a few seconds),
-	/// instead of in the background at the first large operation.
+	/// or waits until the start that a setting began is done.
 	/// </summary>
 	/// <returns>
 	/// <see langword="true"/> when the GPU is ready; <see langword="false"/> when the CPU does all the work

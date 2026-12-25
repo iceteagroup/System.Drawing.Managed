@@ -56,24 +56,44 @@ public class BehaviorTests : GpuTest
 		using Graphics g = Graphics.FromImage(b);
 		g.SetGpuMode(GpuMode.Off);
 		Assert.Null(PixelAccelerator.Current);
+		Assert.StartsWith("Not started", GpuAcceleration.Status);
 		g.SetGpuMode(GpuMode.Auto);
 		Assert.NotNull(PixelAccelerator.Current);
-		Assert.StartsWith("Not started", GpuAcceleration.Status);
 	}
 
 	[Fact]
-	public void TheFirstOperationStartsTheGpu()
+	public void TheProcessSettingStartsTheGpu()
 	{
 		GpuAcceleration.Mode = GpuMode.Auto;
-		using Bitmap source = Picture(64, 64), b = new(240, 200);
-		DateTime end = DateTime.UtcNow.AddSeconds(60);
-		while (GpuEngine.Instance.Completed == 0 && DateTime.UtcNow < end)
-		{
-			Draw(b, Rotated(source));
-			Thread.Sleep(5);
-		}
+		WaitUntilReady();
+	}
 
-		Assert.StartsWith("Ready", GpuAcceleration.Status);
+	[Fact]
+	public void TheFirstGraphicsSettingStartsTheGpu()
+	{
+		using Bitmap b = new(10, 10);
+		using Graphics g = Graphics.FromImage(b);
+		g.SetGpuMode(GpuMode.Auto);
+		g.SetGpuMode(GpuMode.Auto);
+		WaitUntilReady();
+	}
+
+	/// <summary>Off for the process: a graphics starts nothing. Its next operation does after the process allows it.</summary>
+	[Fact]
+	public void OffStartsNothing()
+	{
+		GpuAcceleration.Mode = GpuMode.Off;
+		using Bitmap source = Picture(64, 64), b = new(240, 200);
+		using Graphics g = Graphics.FromImage(b);
+		g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+		g.SetGpuMode(GpuMode.Auto);
+		Rotated(source)(g);
+		Assert.StartsWith("Off. Not started", GpuAcceleration.Status);
+		GpuAcceleration.Mode = GpuMode.Default;
+		Assert.StartsWith("Not started", GpuAcceleration.Status);
+		g.ResetTransform();
+		Rotated(source)(g);
+		WaitUntilReady();
 	}
 
 	[Fact]
@@ -257,5 +277,17 @@ public class BehaviorTests : GpuTest
 			GpuAcceleration.Mode = GpuMode.Default;
 			Start();
 		}
+	}
+
+	/// <summary>Waits for the start in the background, without starting anything.</summary>
+	private static void WaitUntilReady()
+	{
+		DateTime end = DateTime.UtcNow.AddSeconds(60);
+		while (GpuAcceleration.Status.StartsWith("Starting", StringComparison.Ordinal) && DateTime.UtcNow < end)
+		{
+			Thread.Sleep(5);
+		}
+
+		Assert.StartsWith("Ready", GpuAcceleration.Status);
 	}
 }
