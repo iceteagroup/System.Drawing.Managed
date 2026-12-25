@@ -109,6 +109,46 @@ internal sealed class GpuSpeed
 		}
 	}
 
+	/// <summary>Reads what <see cref="ToString"/> wrote, or returns null when it is damaged.</summary>
+	public static GpuSpeed? Parse(string text)
+	{
+		string[] parts = text.Split(' ');
+		double[] values = new double[2 + (2 * Operations)];
+		if (parts.Length != values.Length)
+		{
+			return null;
+		}
+
+		for (int i = 0; i < values.Length; i++)
+		{
+			// The CPU does nothing in no time.
+			if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i])
+				|| !(values[i] >= 0 && values[i] < 1e6) || (i >= 2 + Operations && values[i] == 0))
+			{
+				return null;
+			}
+		}
+
+		return new GpuSpeed(values[0], values[1], values.AsSpan(2, Operations).ToArray(), values.AsSpan(2 + Operations).ToArray());
+	}
+
+	/// <summary>Returns the measured times, without what was learned since: that belongs to the process.</summary>
+	public override string ToString()
+	{
+		string[] parts = new string[2 + (2 * Operations)];
+		parts[0] = Text(this.fixedTime);
+		parts[1] = Text(this.byteTime);
+		for (int i = 0; i < Operations; i++)
+		{
+			parts[2 + i] = Text(this.shaderTime[i]);
+			parts[2 + Operations + i] = Text(this.cpuTime[i]);
+		}
+
+		return string.Join(" ", parts);
+
+		static string Text(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
+	}
+
 	/// <summary>Returns whether the GPU is expected to win, and the uncorrected time expected of the winner.</summary>
 	public bool GpuWins(in GpuWork work, out double expected)
 	{

@@ -41,8 +41,8 @@ GPUs and CPUs differ too much for a fixed rule, and only a measurement on the co
 does this:
 
 1. **Measure.** When the GPU starts, it times every kind of operation once on the CPU and once on the GPU, and the
-   copies between them. This happens once in every process; the
-   results are not saved. With the start of the GPU it takes a few seconds, in the background.
+   copies between them. With the start of the GPU this takes a few seconds, in the background. The results are saved, so
+   later processes on the computer skip it.
 2. **Predict.** For each operation it works out the time both would take, from the number of pixels, the filter and the
    bytes to copy. It chooses the GPU only when the CPU would take at least 25 % longer.
 3. **Learn.** It times the real operations too, and corrects the predictions for each kind and size. If the
@@ -102,11 +102,22 @@ GpuAcceleration.GaussianBlur(photo, new Rectangle(0, 0, 3840, 2160), 24, BlurEdg
 
 Setting `GpuAcceleration.Mode` to `Auto` starts the GPU and the measurement. If only a `Graphics` is set to `Auto`, the
 first one does. Either way it happens once in the process, on a background thread: the call returns at once, and the CPU
-does the work until the GPU is ready. A benchmark or a short-lived program can wait for it:
+does the work until the GPU is ready.
+
+The first process on a computer compiles all shaders and measures. It saves the results in a small file for each user,
+next to SDM's font index: `%LOCALAPPDATA%\SystemDrawing-NT` on Windows, `$XDG_CACHE_HOME/systemdrawing-nt` (else
+`~/.cache/systemdrawing-nt`) on Linux. Later processes read the file and only open the GPU. They compile a shader when an
+operation first needs it, also in the background: the CPU does the work until it is ready.
+
+The results are measured again after a week, and when the GPU, its driver, the operating system, .NET or the package
+changes. Without a writable folder every process measures. The AppContext switch
+`System.Drawing.Managed.DisableGpuSpeedCache` (`true`) turns the file off.
+
+A benchmark can wait for everything, shaders included:
 
 ```csharp
 GpuAcceleration.Mode = GpuMode.Auto;
-bool ready = GpuAcceleration.WarmUp();       // A few seconds; false when the CPU does all the work.
+bool ready = GpuAcceleration.WarmUp();       // Up to a few seconds; false when the CPU does all the work.
 Console.WriteLine(GpuAcceleration.Status);   // The GPU, what it does faster, and why the CPU did the last one.
 ```
 
@@ -150,6 +161,7 @@ prints the times with and without the package.
 | `GpuAcceleration.cs`, `GpuMode.cs`, `GpuGraphicsExtensions.cs` | The public API |
 | `Engine/GpuEngine.cs` | The entry point: settings, start, admission, fallback |
 | `Engine/GpuSpeed.cs`, `Engine/GpuWork.cs` | The measurements and the choice |
+| `Engine/GpuSpeedCache.cs` | The file with the measurements |
 | `Engine/GpuOperations.cs`, `Shaders/` | The operations and their compute shaders (WGSL) |
 | `Engine/GpuDevice.cs`, `Engine/Wgpu.cs` | The device and the native calls |
 

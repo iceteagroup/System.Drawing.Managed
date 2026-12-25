@@ -12,9 +12,13 @@ namespace System.Drawing.Gpu.Tests;
 /// <summary>Starts every test with the GPU ready, small operations included, and nothing set.</summary>
 public abstract class GpuTest : IDisposable
 {
+	/// <summary>Gets the folder of the saved speeds: empty, not the one of the computer.</summary>
+	protected string CacheFolder { get; } = Path.Combine(Path.GetTempPath(), "sdm-gpu-tests-" + Guid.NewGuid().ToString("N"));
+
 	protected GpuTest()
 	{
 		GpuEngine.Instance.ResetForTests();
+		GpuSpeedCache.FolderForTests = this.CacheFolder;
 		GpuEngine.ForceForTests = true;
 		GpuEngine.AllowSoftwareForTests = true;
 	}
@@ -24,6 +28,11 @@ public abstract class GpuTest : IDisposable
 		GpuEngine.ForceForTests = false;
 		GpuEngine.AllowSoftwareForTests = false;
 		GpuEngine.Instance.ResetForTests();
+		GpuSpeedCache.FolderForTests = null;
+		if (Directory.Exists(this.CacheFolder))
+		{
+			Directory.Delete(this.CacheFolder, recursive: true);
+		}
 	}
 
 	protected static void Start() => Assert.True(GpuAcceleration.WarmUp(), "These tests need a GPU or a software driver (Linux: mesa-vulkan-drivers). " + GpuAcceleration.Status);

@@ -130,6 +130,108 @@ public class SpeedTests : GpuTest
 		Assert.Equal(1, GpuEngine.Instance.Completed);
 	}
 
+	/// <summary>
+	/// The second process of a computer takes the speeds of the first. It compiles nothing until an operation needs a
+	/// shader; the CPU does that operation, and the GPU the next ones.
+	/// </summary>
+	[Fact]
+	public void TheSpeedsAreSaved()
+	{
+		GpuEngine.ForceForTests = false;
+		Start();
+		string file = Assert.Single(Directory.GetFiles(this.CacheFolder));
+		string[] lines = File.ReadAllLines(file);
+		DateTime written = File.GetLastWriteTimeUtc(file);
+
+		// Not measured again: these times would not come out twice.
+		string made = "0 0 0 0 0 0 0 1 1 1 1 1";
+		File.WriteAllLines(file, [lines[0], made]);
+		GpuEngine.Instance.ResetForTests();
+		using Bitmap b = Picture(400, 400);
+		GpuAcceleration.Mode = GpuMode.Auto;
+		SpinWait.SpinUntil(() => GpuAcceleration.Status.StartsWith("Ready", StringComparison.Ordinal), 60_000);
+		Assert.Equal(made, File.ReadAllLines(file)[1]);
+		ImageEffects.GaussianBlur(b, new Rectangle(0, 0, 400, 400), 5);
+		Assert.Equal(0, GpuEngine.Instance.Completed);
+		Assert.Contains("its shader was being compiled", GpuAcceleration.Status);
+		SpinWait.SpinUntil(() =>
+		{
+			ImageEffects.GaussianBlur(b, new Rectangle(0, 0, 400, 400), 5);
+			return GpuEngine.Instance.Completed > 0;
+		}, 60_000);
+		Assert.True(GpuEngine.Instance.Completed > 0, GpuAcceleration.Status);
+
+		// WarmUp compiles the others: the next operation of another kind does not wait for its shader.
+		Assert.True(GpuAcceleration.WarmUp());
+		long completed = GpuEngine.Instance.Completed;
+		ImageEffects.GaussianBlur(b, new Rectangle(0, 0, 400, 400), 6.1F);
+		Assert.Equal(completed + 1, GpuEngine.Instance.Completed);
+	}
+
+	/// <summary>Another driver, a damaged file or an old one: measured and written again.</summary>
+	[Theory]
+	[InlineData("key")]
+	[InlineData("damaged")]
+	[InlineData("zero")]
+	[InlineData("empty")]
+	[InlineData("old")]
+	public void SavedSpeedsThatDoNotFitAreMeasuredAgain(string what)
+	{
+		GpuEngine.ForceForTests = false;
+		Start();
+		string file = Assert.Single(Directory.GetFiles(this.CacheFolder));
+		string[] lines = File.ReadAllLines(file);
+		const string Made = "0 0 0 0 0 0 0 1 1 1 1 1";
+		File.WriteAllLines(file, what switch
+		{
+			"key" => [lines[0] + "x", Made],
+			"damaged" => [lines[0], "0 0 0 0 0 NaN 0 1 1 1 1 1"],
+			"zero" => [lines[0], "0 0 0 0 0 0 0 0 0 0 0 0"],
+			"empty" => [],
+			_ => [lines[0], Made],
+		});
+		if (what == "old")
+		{
+			File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-8));
+		}
+
+		GpuEngine.Instance.ResetForTests();
+		Start();
+		string[] again = File.ReadAllLines(Assert.Single(Directory.GetFiles(this.CacheFolder)));
+		Assert.Equal(lines[0], again[0]);
+		Assert.NotNull(GpuSpeed.Parse(again[1]));
+		Assert.NotEqual(Made, again[1]);
+	}
+
+	/// <summary>A folder that cannot be written, or the switch: measured at every start, and no error.</summary>
+	[Fact]
+	public void WithoutACacheEveryStartMeasures()
+	{
+		GpuEngine.ForceForTests = false;
+		File.WriteAllText(this.CacheFolder, "a file where the folder should be");
+		try
+		{
+			Start();
+			Assert.True(File.Exists(this.CacheFolder));
+		}
+		finally
+		{
+			File.Delete(this.CacheFolder);
+		}
+
+		AppContext.SetSwitch(GpuSpeedCache.DisableSwitch, true);
+		try
+		{
+			GpuEngine.Instance.ResetForTests();
+			Start();
+			Assert.False(Directory.Exists(this.CacheFolder));
+		}
+		finally
+		{
+			AppContext.SetSwitch(GpuSpeedCache.DisableSwitch, false);
+		}
+	}
+
 	private static void DrawAll(Bitmap source, Bitmap target)
 	{
 		using Graphics g = Graphics.FromImage(target);

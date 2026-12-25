@@ -54,6 +54,9 @@ internal sealed unsafe class GpuDevice
 	/// <summary>Gets the name of the GPU and the graphics API.</summary>
 	public string Description { get; }
 
+	/// <summary>Gets the name, the driver and the ids of the GPU, separated by tabs.</summary>
+	public string Identity { get; private set; } = string.Empty;
+
 	/// <summary>Opens the fastest GPU of the system.</summary>
 	/// <param name="allowSoftware">Whether a software implementation is good enough (tests).</param>
 	/// <exception cref="GpuException">There is none.</exception>
@@ -121,7 +124,10 @@ internal sealed unsafe class GpuDevice
 			throw new GpuException($"{name} gave no device. {error}");
 		}
 
-		return new GpuDevice(device, $"{name} ({api})", limits);
+		return new GpuDevice(device, $"{name} ({api})", limits)
+		{
+			Identity = $"{name} ({api})\t{info.Description}\t{info.VendorId:x4}:{info.DeviceId:x4}",
+		};
 	}
 
 	/// <summary>Returns whether a buffer of this size can be bound.</summary>
@@ -287,6 +293,9 @@ internal sealed unsafe class GpuDevice
 
 		return best;
 	}
+
+	/// <summary>Returns whether all these shaders are compiled.</summary>
+	public bool HasPipelines(string[] shaders) => Array.TrueForAll(shaders, this.pipelines.ContainsKey);
 
 	/// <summary>Compiles "name" or "name:KEY=value,KEY=value" (constants substituted in the text), once.</summary>
 	/// <exception cref="GpuException">The driver refused it.</exception>

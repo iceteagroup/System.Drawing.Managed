@@ -34,10 +34,12 @@ internal sealed class GpuEngine : PixelAccelerator
 	private volatile string message = string.Empty;
 	private volatile string? lastFallback;
 	private volatile AcceleratorMode mode;
+	private volatile bool allCompiled;
 	private int busy;
 	private long completed;
 	private int starting;
 	private Thread? starter;
+	private Thread? compiler;
 
 	private enum State
 	{
@@ -147,6 +149,11 @@ internal sealed class GpuEngine : PixelAccelerator
 			return false;
 		}
 
+		if (this.CompileFirst(GpuOperations.Shaders(job), ref timing))
+		{
+			return false;
+		}
+
 		try
 		{
 			return this.Done(GpuOperations.Blur(this.device!, job), ref timing);
@@ -176,6 +183,11 @@ internal sealed class GpuEngine : PixelAccelerator
 		}
 
 		if (!this.Enter(work, out timing))
+		{
+			return false;
+		}
+
+		if (this.CompileFirst(GpuOperations.Shaders(kernel), ref timing))
 		{
 			return false;
 		}
@@ -216,6 +228,32 @@ internal sealed class GpuEngine : PixelAccelerator
 		}
 
 		this.Start();
+
+		// With saved speeds the shaders are compiled when they are needed: now, for a caller that waits.
+		SpinWait wait = default;
+		while (this.state == State.Ready && !this.allCompiled)
+		{
+			if (Interlocked.CompareExchange(ref this.busy, 1, 0) != 0)
+			{
+				wait.SpinOnce();
+				continue;
+			}
+
+			try
+			{
+				GpuOperations.CompileAll(this.device!);
+				this.allCompiled = true;
+			}
+			catch (Exception e) when (e is GpuException or OutOfMemoryException)
+			{
+				this.Fail(e);
+			}
+			finally
+			{
+				this.Exit();
+			}
+		}
+
 		return this.state == State.Ready;
 	}
 
@@ -241,6 +279,8 @@ internal sealed class GpuEngine : PixelAccelerator
 	/// <summary>Forgets the device and everything that happened.</summary>
 	internal void ResetForTests()
 	{
+		this.compiler?.Join();
+		this.compiler = null;
 		this.starter?.Join();
 		this.starter = null;
 		this.starting = 0;
@@ -248,6 +288,7 @@ internal sealed class GpuEngine : PixelAccelerator
 		{
 			this.ReleaseDevice();
 			this.speed = null;
+			this.allCompiled = false;
 			this.state = State.NotStarted;
 			this.message = string.Empty;
 			this.lastFallback = null;
@@ -329,6 +370,46 @@ internal sealed class GpuEngine : PixelAccelerator
 		return true;
 	}
 
+	/// <summary>
+	/// Returns whether a shader is not compiled yet. The CPU then does the operation, and the device, which this one has
+	/// taken, is given to a thread that compiles: no drawing call waits for a compiler.
+	/// </summary>
+	private bool CompileFirst(string[] shaders, ref AcceleratorTiming timing)
+	{
+		GpuDevice gpu = this.device!;
+		if (ForceForTests || measureOnGpu != null || gpu.HasPipelines(shaders))
+		{
+			return false;
+		}
+
+		timing = default;
+		this.Reject("its shader was being compiled");
+		this.compiler = new Thread(() =>
+		{
+			try
+			{
+				foreach (string shader in shaders)
+				{
+					gpu.Pipeline(shader);
+				}
+			}
+			catch (Exception e) when (e is GpuException or OutOfMemoryException)
+			{
+				this.Fail(e);
+			}
+			finally
+			{
+				this.Exit();
+			}
+		})
+		{
+			IsBackground = true,
+			Name = "System.Drawing GPU shaders",
+		};
+		this.compiler.Start();
+		return true;
+	}
+
 	private void Exit() => Volatile.Write(ref this.busy, 0);
 
 	private bool Reject(string? reason)
@@ -377,8 +458,8 @@ internal sealed class GpuEngine : PixelAccelerator
 	}
 
 	/// <summary>
-	/// Starts and measures the GPU on a thread of its own, once in the process: when a setting asks for it, so the choice
-	/// is ready as early as possible.
+	/// Starts the GPU, and measures it unless its speeds are saved, on a thread of its own, once in the process: when a
+	/// setting asks for it, so the choice is ready as early as possible.
 	/// </summary>
 	private void StartInBackground()
 	{
@@ -403,11 +484,21 @@ internal sealed class GpuEngine : PixelAccelerator
 			{
 				GpuDevice created = GpuDevice.Create(AllowSoftwareForTests);
 				this.device = created;
-				GpuOperations.CompileAll(created);
 				this.message = created.Description;
-				if (!ForceForTests)
+				this.speed = ForceForTests ? null : GpuSpeedCache.Load(created.Identity);
+				if (this.speed == null)
+				{
+					GpuOperations.CompileAll(created);
+					this.allCompiled = true;
+				}
+
+				if (this.speed == null && !ForceForTests)
 				{
 					this.speed = this.MeasureSpeed(created);
+					if (this.state == State.Starting)
+					{
+						GpuSpeedCache.Save(created.Identity, this.speed);
+					}
 				}
 
 				// A failure while measuring has set the state already.

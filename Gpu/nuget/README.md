@@ -66,7 +66,9 @@ GpuAcceleration.GaussianBlur(photo, new Rectangle(0, 0, 3840, 2160), 24, BlurEdg
 ```
 
 The first Auto setting starts and measures the GPU, once in the process and in the background: the call returns at once,
-and the CPU does the work for the few seconds it takes. To wait for it and see what it found:
+and the CPU does the work for the few seconds it takes. The results are saved in a small file for each user, so later
+processes start much faster; they measure again after a week, or when the GPU, its driver, .NET or the package changes.
+To wait for the start and see what it found:
 
 ```csharp
 bool ready = GpuAcceleration.WarmUp();

@@ -19,7 +19,8 @@ namespace System.Drawing;
 /// The first setting of <see cref="GpuMode.Auto"/> starts the GPU in the background, once in the process, and does not
 /// wait for it. The package then measures how fast this computer's CPU and GPU do each kind of operation, and keeps
 /// comparing them while the application runs: an operation goes to the GPU only where that is faster, the copies there
-/// and back included.
+/// and back included. The measurement is saved for each user in the folder of the font index, so later processes skip it;
+/// it is renewed after a week and when the GPU, its driver, the runtime or the package changes.
 /// </para>
 /// <para>
 /// An operation also runs on the CPU while the GPU starts or works for another thread, and when there is no usable GPU.
@@ -51,8 +52,8 @@ public static class GpuAcceleration
 	public static string Status => GpuEngine.Instance.Status;
 
 	/// <summary>
-	/// Starts the GPU, compiles its shaders and measures its speed now, on the calling thread (a few seconds),
-	/// or waits until the start that a setting began is done.
+	/// Starts the GPU, compiles its shaders and measures its speed (unless that is saved) now, on the calling thread:
+	/// up to a few seconds. Waits when a setting has begun the start already.
 	/// </summary>
 	/// <returns>
 	/// <see langword="true"/> when the GPU is ready; <see langword="false"/> when the CPU does all the work

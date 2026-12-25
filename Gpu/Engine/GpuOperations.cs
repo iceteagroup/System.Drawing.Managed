@@ -52,15 +52,27 @@ internal static unsafe class GpuOperations
 		return true;
 	}
 
+	/// <summary>Returns the shaders a blur needs.</summary>
+	public static string[] Shaders(in BlurJob job)
+	{
+		string name = job.Alpha == null ? "blur" : "blur-alpha";
+		bool even = (BoxSize(job.Deviation) & 1) == 0;
+		return new[] { BlurShader(name, rows: false, even), BlurShader(name, rows: true, even) };
+	}
+
+	/// <summary>Returns the shaders an image needs.</summary>
+	public static string[] Shaders(in SamplerKernel kernel)
+		=> kernel.AxisAligned ? new[] { "scale-columns", "scale-rows" } : new[] { Rotate(kernel.Bilinear, Reach(kernel)) };
+
 	/// <summary>Compiles the shaders; those of reduced rotated images wait for the first one.</summary>
 	public static void CompileAll(GpuDevice gpu)
 	{
-		foreach (string rows in new[] { "false", "true" })
+		foreach (bool rows in new[] { false, true })
 		{
-			foreach (string even in new[] { "false", "true" })
+			foreach (bool even in new[] { false, true })
 			{
-				gpu.Pipeline($"blur:ROWS={rows},EVEN={even}");
-				gpu.Pipeline($"blur-alpha:ROWS={rows},EVEN={even}");
+				gpu.Pipeline(BlurShader("blur", rows, even));
+				gpu.Pipeline(BlurShader("blur-alpha", rows, even));
 			}
 		}
 
@@ -245,6 +257,9 @@ internal static unsafe class GpuOperations
 
 	private static int TapCount(float scale) => (int)MathF.Ceiling(4 * scale) + 1;
 
+	private static string BlurShader(string name, bool rows, bool even)
+		=> $"{name}:ROWS={(rows ? "true" : "false")},EVEN={(even ? "true" : "false")}";
+
 	private static string Rotate(bool bilinear, int reach)
 		=> $"rotate:TAPS={2 * reach},REACH={reach},BILINEAR={(bilinear ? "true" : "false")}";
 
@@ -274,7 +289,7 @@ internal static unsafe class GpuOperations
 		int[] parameters = { lines, length, job.Edge == BlurEdge.Duplicate ? 1 : 0, shift, half, near, half, 0, near, half, half, 0, Bits(factor), 0, 0, 0 };
 		gpu.Upload("blur-" + id, parameters, uniform: true);
 		int perGroup = shader == "blur" ? 64 : 4 * 64;
-		gpu.Dispatch($"{shader}:ROWS={(rows ? "true" : "false")},EVEN={(even ? "true" : "false")}", (uint)((lines + perGroup - 1) / perGroup), 1, "blur-" + id, source, result);
+		gpu.Dispatch(BlurShader(shader, rows, even), (uint)((lines + perGroup - 1) / perGroup), 1, "blur-" + id, source, result);
 	}
 
 	/// <summary>

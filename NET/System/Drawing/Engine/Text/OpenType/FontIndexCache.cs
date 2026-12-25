@@ -63,6 +63,26 @@ internal sealed class FontIndexCache
 			return null;
 		}
 
+		string? root = GetFolder();
+		if (root is null)
+		{
+			return null;
+		}
+
+		// FNV-1a of the directories: a cache per set of directories.
+		uint hash = 2166136261;
+		foreach (char c in string.Join("\n", directories))
+		{
+			hash = (hash ^ c) * 16777619;
+		}
+
+		return Path.Combine(root, $"fonts-v{FormatVersion}-{hash:x8}.bin");
+	}
+
+	/// <summary>Returns SDM's folder in the user's cache directory, or null when the OS has none.</summary>
+	/// <returns>The path, or null. It may not exist yet.</returns>
+	internal static string? GetFolder()
+	{
 		string? root;
 		try
 		{
@@ -94,19 +114,7 @@ internal sealed class FontIndexCache
 			root = null;
 		}
 
-		if (root is null)
-		{
-			return null;
-		}
-
-		// FNV-1a of the directories: a cache per set of directories.
-		uint hash = 2166136261;
-		foreach (char c in string.Join("\n", directories))
-		{
-			hash = (hash ^ c) * 16777619;
-		}
-
-		return Path.Combine(root, $"fonts-v{FormatVersion}-{hash:x8}.bin");
+		return root;
 	}
 
 	/// <summary>Reads a cache file, or returns null when it is missing or cannot be read.</summary>
