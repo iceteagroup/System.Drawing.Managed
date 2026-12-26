@@ -13,6 +13,7 @@ on Windows, Linux and macOS, with no native graphics library.
 | JPEG 2000 | yes | no: save as PNG, JPEG or WebP |
 | PSD, PSB | yes, the flattened picture | no: save as PNG, JPEG or WebP |
 | Camera raw (CR2, NEF, ARW, DNG) | yes, the embedded JPEG preview | no: save as PNG, JPEG or WebP |
+| JPEG XL | yes, animations as frames | no: save as PNG, JPEG or WebP |
 | ICO | yes, each size as a frame | yes, multi-size (PNG entries) |
 | EMF, EMF+ | yes, played as vectors | yes, **recorded as vectors** |
 | WMF | yes, played as vectors | only while unchanged (save as EMF otherwise) |

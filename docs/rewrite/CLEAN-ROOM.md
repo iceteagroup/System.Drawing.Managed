@@ -29,6 +29,8 @@ System.Drawing.Managed no longer depends on the licence of the third-party libra
   (Luca, 2026-12-07; `docs/pdf/PLAN.md`). It is imported with its notices: the PDF encoding and CFF tables it
   generated from pdf.js data files stay with their Apache-2.0 notice, the SWOP CMYK polynomial is replaced. The
   "never read" list still applies to everything else, pdf.js included.
+- libjxl, for the JPEG XL decoder only (`NET/System/Drawing/Engine/Codecs/Jxl`; Luca, 2026-12-26). The ported files say
+  so, and its BSD notice is in `THIRD-PARTY-NOTICES.txt`.
 
 ## Notes
 

@@ -28,6 +28,7 @@ their doc comments) change only through the coordinator.
 | C4 | `Engine/Codecs/Tiff/` | TIFF decode (multi-page, LZW/PackBits/Deflate/CCITT/JPEG) and encode (4) |
 | C5 | `Engine/Codecs/WebP/` | WebP decode (VP8, VP8L, alpha, animation) and encode (4) |
 | C6 | `Engine/Codecs/Jpeg2000/`, `Psd/`, `Raw/` | JPEG 2000 decode (through the PDF engine's decoder, `NET/System/Drawing/Pdf/Engine/Imaging/Codecs/Jpx/`), the flattened picture of PSD and PSB files, the JPEG preview of camera raw files |
+| C7 | `Engine/Codecs/Jxl/` | JPEG XL decode (VarDCT, modular, recompressed JPEG, animation), ported from libjxl |
 | W3 | `Engine/Text/Layout/` | GDI+ `StringFormat` layout (padding, tracking, wrap, trim, tabs, hotkeys, bidi, vertical), basic Arabic joining, glyph geometry for DrawString/AddString (3) |
 | W2 | `NET/System/Drawing/Graphics.FillCore.cs`, `Region.cs`, brushes, pens; `Engine/Raster/SupersampleRasterizer.cs`, `HairlineRasterizer.cs` | Graphics on the engine: fills, strokes, hairlines, GDI+ 8x4 box-filter antialiasing, clips and regions as scans, brushes as paint sources, DrawImage, containers and page units (round 2) |
 | SH | `Engine/Text/Shaping/`, `tools/Engine/Shaping/` | GSUB/GPOS lookup engine (all lookup types, GDEF flags), shapers (cursive joining, Hebrew, Indic, USE, default), clusters in `Engine/Text/Layout` (round 3) |

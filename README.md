@@ -1300,11 +1300,13 @@ package declares it (license expression `MIT`) and carries the text as `LICENSE.
 
 ## Third-party code
 
-The engine (imaging, codecs, drawing, text, SVG, metafiles) is our own code. Third-party material in the library:
+The engine (imaging, codecs, drawing, text, SVG, metafiles) is our own code, but for the JPEG XL decoder. Third-party
+material in the library:
 
 - source files of the public API (enumerations, converters, `SystemBrushes`, `SystemPens` and other small types) and most
   of the exception messages (`Resources/SR.resx`), adapted from .NET's System.Drawing.Common (.NET Foundation, MIT);
 - `SystemFonts.cs`, adapted from Mono (Novell, MIT);
+- the JPEG XL decoder (`NET/System/Drawing/Engine/Codecs/Jxl`), ported from libjxl (the JPEG XL Project Authors, BSD);
 - parts of the XML documentation of the public API, taken or adapted from Microsoft's .NET API reference
   (CC BY 4.0).
 
