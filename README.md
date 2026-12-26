@@ -39,6 +39,7 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org), [WPF-NT](https:/
 | **Animated PNG** | yes, its frames as those of an animated GIF | yes |
 | WebP | yes | yes |
 | **JPEG 2000** (JP2, J2K) | yes | no encoder |
+| **JPEG XL** (JXL) | yes, with the frames of an animation | no encoder |
 | **PSD, PSB** (Photoshop) | yes, the flattened picture | no encoder |
 | **Camera raw** (CR2, NEF, ARW, DNG) | the embedded JPEG preview, as a JPEG image | no encoder |
 | **AVIF** (AV1 in HEIF) | yes, decoded by SDM | no encoder |
@@ -68,7 +69,7 @@ keeps its values.
   one, loading throws an exception that says what to install. Tested with libheif; the Windows, Apple and Android paths
   are not tested by the repository's test suites.
 
-### Animated PNG, JPEG 2000, Photoshop and camera raw files
+### Animated PNG, JPEG 2000, JPEG XL, Photoshop and camera raw files
 
 These go beyond GDI+ too. All are recognized by content and decoded in managed code on every platform, with 8 bits per
 channel.
@@ -80,6 +81,11 @@ channel.
   `EncoderValue.Flush`. The frames match Chrome's (`tools/ApngCorpus`). An invalid animation loads as its still image.
 - **JPEG 2000** images load as `ImageFormat.Jpeg2000`, with the decoder that PDF files use. The pixels are those of
   OpenJPEG (`tools/Jp2Corpus`), within 1 level for the irreversible transform. High-throughput JPEG 2000 (JPH) is not supported.
+- **JPEG XL** images load as `ImageFormat.JpegXl`, with a decoder ported from libjxl: lossy and lossless images, recompressed
+  JPEG files, layers, transparency, spot colors and animations, whose frames work like those of an animated GIF. The
+  decoder matches libjxl on the 41 pictures of the JPEG XL conformance suite. The orientation is applied. Lossy images
+  with an ICC profile are converted to sRGB; the others keep their colors and profile. Compressed Exif metadata is read
+  on .NET, not on .NET Framework.
 - **Photoshop** files load as `ImageFormat.Psd`: the flattened picture, in every color mode and depth, with its
   transparency. Layers are not read. A file saved with "Maximize Compatibility" off has no flattened picture and does
   not load. CMYK files are converted to RGB without their profile, as CMYK JPEG files are.

@@ -7,6 +7,7 @@ using System.Drawing.Engine.Codecs.Bmp;
 using System.Drawing.Engine.Codecs.Common;
 using System.Drawing.Engine.Codecs.Ico;
 using System.Drawing.Engine.Codecs.Jpeg2000;
+using System.Drawing.Engine.Codecs.Jxl;
 using System.Drawing.Engine.Codecs.Png;
 using System.Drawing.Engine.Codecs.Psd;
 using System.Drawing.Engine.Codecs.Raw;
@@ -129,6 +130,13 @@ public class CodecMutationTests
 	{
 		List<byte[]> seeds = new() { Corpus("Jpeg2000", "alpha.jp2"), Corpus("Jpeg2000", "precincts.j2k"), Corpus("Jpeg2000", "tiles.jp2"), Corpus("Jpeg2000", "gray16.jp2") };
 		this.Run("JPEG 2000", seeds, d => Jpeg2000Decoder.Decode(d, Limits), null);
+	}
+
+	[Fact]
+	public void MutatedJpegXlFiles()
+	{
+		string[] names = { "lossy", "lossy-alpha", "lossy-filtered", "lossy-noise", "lossy-modular", "jpeg-420", "jpeg-rotated", "lossless", "lossless-palette", "lossless-progressive", "animation" };
+		this.Run("JPEG XL", names.Select(name => Corpus("Jxl", name + ".jxl")).ToList(), d => JxlDecoder.Decode(d, Limits), null);
 	}
 
 	[Fact]

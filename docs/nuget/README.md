@@ -45,6 +45,7 @@ g.DrawImage(icon, new Rectangle(0, 0, 64, 64));
 |---|---|---|
 | BMP, GIF (animated), JPEG, PNG (animated), TIFF (multi-page), WebP | ✓ | ✓ |
 | AVIF (managed AV1 decoder), HEIC (operating system decoder) | ✓ | |
+| JPEG XL (animated) | ✓ | |
 | JPEG 2000, PSD and PSB (flattened picture) | ✓ | |
 | Camera raw: CR2, NEF, ARW, DNG (embedded JPEG preview) | ✓ | |
 | ICO | ✓ | via Icon.Save |

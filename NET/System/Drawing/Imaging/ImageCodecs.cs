@@ -8,6 +8,7 @@ using System.Drawing.Engine.Codecs.Heif;
 using System.Drawing.Engine.Codecs.Ico;
 using System.Drawing.Engine.Codecs.Jpeg;
 using System.Drawing.Engine.Codecs.Jpeg2000;
+using System.Drawing.Engine.Codecs.Jxl;
 using System.Drawing.Engine.Codecs.Png;
 using System.Drawing.Engine.Codecs.Psd;
 using System.Drawing.Engine.Codecs.Raw;
@@ -22,7 +23,7 @@ namespace System.Drawing.Imaging;
 /// Decodes and encodes images through the engine codecs (PNG, BMP/DIB, ICO/CUR, GIF, JPEG), with GDI+ behaviour:
 /// the pixel layouts GDI+ reports, its property items and its exceptions. TIFF (multi-page, lazily decoded pages)
 /// and WebP are engine codecs too; WebP is not a GDI+ format and keeps SDM's behaviour. Animated PNG, JPEG 2000,
-/// Photoshop files and the previews of camera raw files are beyond GDI+.
+/// JPEG XL, Photoshop files and the previews of camera raw files are beyond GDI+.
 /// </summary>
 internal static class ImageCodecs
 {
@@ -114,6 +115,11 @@ internal static class ImageCodecs
 		if (PsdDecoder.IsPsd(data))
 		{
 			return RawFormats.Psd;
+		}
+
+		if (JxlContainer.IsJxl(data))
+		{
+			return RawFormats.JpegXl;
 		}
 
 		return Guid.Empty;
@@ -433,6 +439,11 @@ internal static class ImageCodecs
 			return FromDecoded(psd, hasRealDpi: psd.Frames[0].Pixels.DpiX != 96f);
 		}
 
+		if (format == RawFormats.JpegXl)
+		{
+			return FromDecoded(JxlDecoder.Decode(data, CodecLimits.Default), hasRealDpi: false);
+		}
+
 		throw new InvalidDataException("The data is not a supported image format.");
 	}
 
@@ -449,7 +460,7 @@ internal static class ImageCodecs
 		if (image.Frames.Count > 1)
 		{
 			List<PixelBuffer> frames = image.Frames.ConvertAll(f => f.Pixels);
-			result.Frames = new BufferFrameProvider(frames, image.RawFormat == RawFormats.Gif ? FrameDimension.Time.Guid : FrameDimension.Page.Guid);
+			result.Frames = new BufferFrameProvider(frames, image.RawFormat == RawFormats.Gif || image.RawFormat == RawFormats.JpegXl ? FrameDimension.Time.Guid : FrameDimension.Page.Guid);
 		}
 
 		return result;

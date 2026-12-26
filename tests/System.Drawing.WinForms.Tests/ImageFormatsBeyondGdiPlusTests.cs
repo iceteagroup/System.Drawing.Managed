@@ -60,6 +60,19 @@ public class ImageFormatsBeyondGdiPlusTests
 	}
 
 	[Theory]
+	[InlineData("lossy.jxl", PixelFormat.Format24bppRgb, 1)]
+	[InlineData("lossless-alpha.jxl", PixelFormat.Format32bppArgb, 1)]
+	[InlineData("animation.jxl", PixelFormat.Format24bppRgb, 4)]
+	public void JpegXlLoads(string name, PixelFormat format, int frames)
+	{
+		using Image image = Image.FromFile(Path.Combine(Path.GetDirectoryName(SourceFile())!, "..", "System.Drawing.Engine.Tests", "Codecs", "Jxl", name));
+		Assert.Equal(format, image.PixelFormat);
+		Assert.Equal(ImageFormat.JpegXl, image.RawFormat);
+		Assert.Equal("JpegXl", image.RawFormat.ToString());
+		Assert.Equal(frames, image.GetFrameCount(frames > 1 ? FrameDimension.Time : FrameDimension.Page));
+	}
+
+	[Theory]
 	[InlineData("alpha.jp2", PixelFormat.Format32bppArgb)]
 	[InlineData("codestream.j2k", PixelFormat.Format24bppRgb)]
 	public void Jpeg2000Loads(string name, PixelFormat format)

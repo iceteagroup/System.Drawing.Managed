@@ -100,6 +100,8 @@ namespace System.Drawing
 				return ImageFormat.Jpeg2000;
 			else if (strFormat.Equals("Psd", StringComparison.OrdinalIgnoreCase))
 				return ImageFormat.Psd;
+			else if (strFormat.Equals("JpegXl", StringComparison.OrdinalIgnoreCase))
+				return ImageFormat.JpegXl;
 
 			// If no match found, throw a format exception.
 			throw new FormatException(String.Format(SR.ConvertInvalidPrimitive, strFormat, nameof(ImageFormat)));
@@ -204,7 +206,8 @@ namespace System.Drawing
 				ImageFormat.Svg,
 				ImageFormat.Pdf,
 				ImageFormat.Jpeg2000,
-				ImageFormat.Psd
+				ImageFormat.Psd,
+				ImageFormat.JpegXl
 			});
 		}
 

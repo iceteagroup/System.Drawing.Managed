@@ -341,6 +341,7 @@ static System.Drawing.Fluent.GraphicsPathFluentExtensions.Text(this System.Drawi
 static System.Drawing.Graphics.DefaultCrispRoundedRectangles.get -> bool
 static System.Drawing.Graphics.DefaultCrispRoundedRectangles.set -> void
 static System.Drawing.Imaging.ImageFormat.Jpeg2000.get -> System.Drawing.Imaging.ImageFormat!
+static System.Drawing.Imaging.ImageFormat.JpegXl.get -> System.Drawing.Imaging.ImageFormat!
 static System.Drawing.Imaging.ImageFormat.Psd.get -> System.Drawing.Imaging.ImageFormat!
 static System.Drawing.Markup.MarkupDocument.FromHtml(string! html, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
 static System.Drawing.Markup.MarkupDocument.FromMarkdown(string! text, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!

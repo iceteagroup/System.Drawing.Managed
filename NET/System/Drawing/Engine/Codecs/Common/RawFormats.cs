@@ -52,4 +52,7 @@ internal static class RawFormats
 
 	/// <summary>Photoshop (PSD, PSB): the GUID of SDM's <c>ImageFormat.Psd</c>, not a GDI+ one.</summary>
 	public static readonly Guid Psd = new("e3b7d2c4-1f86-4a59-9d0c-6b5a8e2f7c13");
+
+	/// <summary>JPEG XL: the GUID of SDM's <c>ImageFormat.JpegXl</c>, not a GDI+ one.</summary>
+	public static readonly Guid JpegXl = new("fc682742-ddfe-4510-b009-f0cd91b50906");
 }

@@ -1667,7 +1667,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 
 	private static ImageFormat KnownFormat(Guid guid)
 	{
-		foreach (ImageFormat format in new[] { ImageFormat.MemoryBmp, ImageFormat.Bmp, ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.Gif, ImageFormat.Tiff, ImageFormat.Icon, ImageFormat.Emf, ImageFormat.Wmf, ImageFormat.Exif, ImageFormat.Webp, ImageFormat.Jpeg2000, ImageFormat.Psd })
+		foreach (ImageFormat format in new[] { ImageFormat.MemoryBmp, ImageFormat.Bmp, ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.Gif, ImageFormat.Tiff, ImageFormat.Icon, ImageFormat.Emf, ImageFormat.Wmf, ImageFormat.Exif, ImageFormat.Webp, ImageFormat.Jpeg2000, ImageFormat.Psd, ImageFormat.JpegXl })
 		{
 			if (format.Guid == guid)
 			{

@@ -31,6 +31,8 @@
     <!--The animated PNG corpus (tools/ApngCorpus/make_corpus.js) and its frames by Chromium; the JPEG 2000 corpus
         (tools/Jp2Corpus/make_corpus.py) and its pixels by OpenJPEG.-->
     <None Include="Codecs/Apng/*.png;Codecs/Jpeg2000/*.jp2;Codecs/Jpeg2000/*.j2k;Codecs/Jpeg2000/*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!--The JPEG XL corpus (tools/JxlCorpus/make_corpus.py) and its pixels by libjxl.-->
+    <None Include="Codecs/Jxl/*.jxl;Codecs/Jxl/*.png" CopyToOutputDirectory="PreserveNewest" />
     <!--HEIC files (heif-enc with x265) and their RGBA images by heif-convert.-->
     <None Include="Codecs/Heic/*.heic;Codecs/Heic/*.png" CopyToOutputDirectory="PreserveNewest" />
     <!--The ICC corpus (tools/IccCorpus/make_profiles.py): profiles and LittleCMS references.-->

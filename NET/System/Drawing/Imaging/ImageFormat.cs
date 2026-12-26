@@ -128,6 +128,15 @@ namespace System.Drawing.Imaging
 		/// </remarks>
 		public static ImageFormat Psd { get; } = new ImageFormat(new Guid("{e3b7d2c4-1f86-4a59-9d0c-6b5a8e2f7c13}"));
 
+		/// <summary>
+		/// Gets the JPEG XL image format.
+		/// </summary>
+		/// <remarks>
+		/// An extension of System.Drawing.Managed: GDI+ has no JPEG XL format. The GUID is fixed and not a GDI+ one. SDM
+		/// loads images of this format, with the frames of animations; it cannot save them.
+		/// </remarks>
+		public static ImageFormat JpegXl { get; } = new ImageFormat(new Guid("{fc682742-ddfe-4510-b009-f0cd91b50906}"));
+
 		/// <inheritdoc/>
 		public override bool Equals([NotNullWhen(true)] object? o)
 		{
@@ -237,6 +246,11 @@ namespace System.Drawing.Imaging
 			if (this.Guid == Psd.Guid)
 			{
 				return "Psd";
+			}
+
+			if (this.Guid == JpegXl.Guid)
+			{
+				return "JpegXl";
 			}
 
 			return $"[ImageFormat: {this.guid}]";
