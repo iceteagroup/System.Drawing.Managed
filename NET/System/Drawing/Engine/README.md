@@ -20,13 +20,14 @@ their doc comments) change only through the coordinator.
 | R | `Engine/Raster/` | Scanline coverage rasterizer, compositor, scan-band regions, clip masks, pixel-offset rules (1) |
 | S | `Engine/Geometry/` | Flattening, transforms, stroker (joins, caps, dashes, compound, custom caps), Widen, hit testing (1) |
 | B | `Engine/Paint/` | Solid, hatch (53), linear and path gradients, texture (WrapModes, interpolation) as `IPaintSource` (1) |
-| C1 | `Engine/Codecs/Png/`, `Bmp/`, `Ico/`, `Engine/Codecs/Common/` | PNG, BMP/DIB, ICO/CUR decode and encode (2) |
+| C1 | `Engine/Codecs/Png/`, `Bmp/`, `Ico/`, `Engine/Codecs/Common/` | PNG (animated too), BMP/DIB, ICO/CUR decode and encode (2) |
 | C2 | `Engine/Codecs/Gif/` | GIF decode (animated) and encode with a quantizer (2) |
 | C3 | `Engine/Codecs/Jpeg/` | JPEG decode (baseline, progressive, CMYK/YCCK, EXIF) and baseline encode (2) |
 | F1 | `Engine/Text/OpenType/` | OpenType/TrueType/CFF/CFF2/TTC/WOFF parsing, outlines through `IPathSink`, metrics, kerning, font discovery (3); TrueType bytecode interpreter and GDI+ grid-fitting policy (`Hinting/`, round 3) |
 | U | `Engine/Text/Unicode/` | UAX #9 bidi, #14 line breaking, #29 graphemes, #24 scripts, tables generated from Unicode data (3) |
 | C4 | `Engine/Codecs/Tiff/` | TIFF decode (multi-page, LZW/PackBits/Deflate/CCITT/JPEG) and encode (4) |
 | C5 | `Engine/Codecs/WebP/` | WebP decode (VP8, VP8L, alpha, animation) and encode (4) |
+| C6 | `Engine/Codecs/Jpeg2000/`, `Psd/`, `Raw/` | JPEG 2000 decode (through the PDF engine's decoder, `NET/System/Drawing/Pdf/Engine/Imaging/Codecs/Jpx/`), the flattened picture of PSD and PSB files, the JPEG preview of camera raw files |
 | W3 | `Engine/Text/Layout/` | GDI+ `StringFormat` layout (padding, tracking, wrap, trim, tabs, hotkeys, bidi, vertical), basic Arabic joining, glyph geometry for DrawString/AddString (3) |
 | W2 | `NET/System/Drawing/Graphics.FillCore.cs`, `Region.cs`, brushes, pens; `Engine/Raster/SupersampleRasterizer.cs`, `HairlineRasterizer.cs` | Graphics on the engine: fills, strokes, hairlines, GDI+ 8x4 box-filter antialiasing, clips and regions as scans, brushes as paint sources, DrawImage, containers and page units (round 2) |
 | SH | `Engine/Text/Shaping/`, `tools/Engine/Shaping/` | GSUB/GPOS lookup engine (all lookup types, GDEF flags), shapers (cursive joining, Hebrew, Indic, USE, default), clusters in `Engine/Text/Layout` (round 3) |

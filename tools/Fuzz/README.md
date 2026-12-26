@@ -38,7 +38,7 @@ install `findutils` and use `gfind`.)
 ## Replay (no fuzzer)
 
 ```sh
-dotnet out/fuzz/Fuzz.dll image --replay tests --ext png,jpg,gif,bmp,tif,webp,avif,heic,ico
+dotnet out/fuzz/Fuzz.dll image --replay tests --ext png,jpg,gif,bmp,tif,webp,avif,heic,ico,jp2,j2k,psd
 dotnet out/fuzz/Fuzz.dll svg --replay samples/svg
 dotnet out/fuzz/Fuzz.dll font --replay tests --ext ttf
 dotnet out/fuzz/Fuzz.dll metafile --replay tools/Mcp/samples --ext emf,wmf
