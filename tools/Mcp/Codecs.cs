@@ -146,7 +146,8 @@ internal static class Codecs
 				for (int i = 0; delay?.Value is { } v && i < count && (4 * i) + 4 <= v.Length; i++)
 				{
 					int d = BinaryPrimitives.ReadInt32LittleEndian(v.AsSpan(4 * i));
-					delays[i] = format == "gif" ? d * 10 : d;
+					// GIF, PNG and JPEG XL delays are in 1/100 s, WebP delays in ms.
+					delays[i] = format == "webp" ? d : d * 10;
 				}
 
 				if (image.PropertyItems.FirstOrDefault(p => p.Id == 0x5101)?.Value is { Length: >= 2 } l)

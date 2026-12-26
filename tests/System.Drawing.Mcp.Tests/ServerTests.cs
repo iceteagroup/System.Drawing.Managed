@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Xunit;
 
@@ -177,6 +178,19 @@ public sealed class ServerTests
 		Assert.Equal(200, frames[1].GetProperty("delayMs").GetInt32());
 		await this.server.OkAsync("select_frame", new { doc = id, index = 2 });
 		Assert.Equal("#0000ffff", await this.Pixel(id, 10, 10));
+	}
+
+	[Theory]
+	[InlineData("Jxl/animation.jxl", new[] { 50, 100, 150, 200 })]
+	[InlineData("Apng/rgba.png", new[] { 70, 200, 30, 10, 20, 600, 50, 10, 20, 100, 60, 10 })]
+	public async Task AnimationsLoadWithTheirDelays(string name, int[] delays)
+	{
+		string file = Path.Combine(Path.GetDirectoryName(SourceFile())!, "..", "System.Drawing.Engine.Tests", "Codecs", name);
+		string copy = Path.GetFileName(name);
+		File.Copy(file, Path.Combine(this.server.Root, copy), overwrite: true);
+		string id = (await this.server.OkAsync("load", new { path = copy })).Str("id");
+		JsonElement frames = (await this.server.OkAsync("list_frames", new { doc = id })).Json.GetProperty("frames");
+		Assert.Equal(delays, frames.EnumerateArray().Select(f => f.GetProperty("delayMs").GetInt32()));
 	}
 
 	[Fact]
@@ -548,4 +562,6 @@ public sealed class ServerTests
 		var prompts = await this.server.Client.ListPromptsAsync();
 		Assert.Contains(prompts, p => p.Name == "icon_set");
 	}
+
+	private static string SourceFile([CallerFilePath] string path = "") => path;
 }
