@@ -16,13 +16,11 @@ namespace System.Drawing.Engine.Pixels;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The columns are blurred first, in chunks of 128 integers read straight from the pixel rows in 8.8 fixed point, and
-/// kept in a 16-bit plane; then the rows, in blocks transposed so that a row of pixels becomes a column of 64 integers,
-/// rounded back to bytes on the way out. Every pass runs down columns: a strip of one vector keeps its window sum in a
-/// register while it slides over the rows (integer additions, and the division as a float multiplication, the same
-/// operations on every path, Mono's basic level included). When the sums of the three boxes fit an int only the last
-/// box divides (by the product of the sizes); for larger deviations each box divides by its size. Large areas run
-/// their chunks and blocks in parallel (<see cref="ParallelRows"/>); every path and thread count gives the same bytes.
+/// The columns are blurred first, in strips of 64 values read straight from the pixel rows in 8.8 fixed point, and
+/// kept in a 16-bit plane; then the rows, in blocks transposed so that a row of pixels becomes a column of 64 values,
+/// rounded back to bytes on the way out. Every strip and block is one sweep down its lines (<see cref="BlurSweep"/>).
+/// Large areas run their strips and blocks in parallel (<see cref="ParallelRows"/>); every path and thread count gives
+/// the same bytes.
 /// </para>
 /// <para>
 /// The passes are linear and monotonic, so premultiplied input stays valid (no colour channel above alpha), and
@@ -31,11 +29,11 @@ namespace System.Drawing.Engine.Pixels;
 /// </remarks>
 internal static class GaussianBlur
 {
-	// Integers per column chunk of the vertical passes (32 pixels of 4 channels, or 128 of alpha).
-	private const int Chunk = 128;
-
-	// Integers per transposed row of the horizontal passes (16 rows of 4 channels, or 64 rows of alpha).
-	private const int BlockRows = 64;
+	/// <summary>
+	/// The values blurred side by side: 16 pixels of 4 channels or 64 of alpha in the vertical passes, as many rows in
+	/// the horizontal ones.
+	/// </summary>
+	internal const int Lanes = 64;
 
 	/// <summary>
 	/// Blurs the pixels of <paramref name="area"/> (32 bpp premultiplied ARGB rows, <paramref name="stride"/> bytes
@@ -393,7 +391,8 @@ internal static class GaussianBlur
 	private static int Map(int i, int n, bool duplicate) => (uint)i < (uint)n ? i : !duplicate ? -1 : i < 0 ? 0 : n - 1;
 
 	/// <summary>One vertical kernel pass over m rows of <paramref name="cols"/> integers (see <see cref="BoxColumns"/>).</summary>
-	private static void KernelColumns(ReadOnlySpan<int> src, int srcStride, Span<int> dst, int dstStride, int m, int cols, int[] kernel, float factor, BlurEdge edge)
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	internal static void KernelColumns(ReadOnlySpan<int> src, int srcStride, Span<int> dst, int dstStride, int m, int cols, int[] kernel, float factor, BlurEdge edge)
 	{
 		int r = kernel.Length / 2;
 		bool dup = edge == BlurEdge.Duplicate;
@@ -462,10 +461,10 @@ internal static class GaussianBlur
 	}
 
 	/// <summary>
-	/// The blur of 32 bpp pixels (<paramref name="channels"/> 4) or of their alpha (1). The rows are read in 8.8 fixed
-	/// point into an integer plane; the vertical passes run over column chunks of the plane; the horizontal passes run
-	/// over blocks of rows transposed so that a row of pixels becomes a column (the same vector passes), and the result
-	/// is rounded to bytes on the way back.
+	/// The blur of 32 bpp pixels (<paramref name="channels"/> 4) or of their alpha (1). The columns are blurred in
+	/// strips of <see cref="Lanes"/> values, read from the pixel rows in 8.8 fixed point into a plane that keeps every
+	/// strip together; the rows are blurred in blocks transposed so that a row of pixels becomes a column (the same
+	/// vector passes), and the result is rounded to bytes on the way back.
 	/// </summary>
 	private static unsafe void Blur(Span<byte> data, int stride, Rectangle area, BlurPlan px, BlurPlan py, BlurEdge edge, int channels, Span<byte> alphaOut)
 	{
@@ -477,10 +476,13 @@ internal static class GaussianBlur
 		int w = area.Width;
 		int h = area.Height;
 		int rowInts = w * channels;
-		int rows = BlockRows / channels;
+		int rows = Lanes / channels;
+		int strips = (rowInts + Lanes - 1) / Lanes;
+		bool duplicate = edge == BlurEdge.Duplicate;
 
 		// The vertical result in 8.8 fixed point, 16 bits per value: the only full-size buffer between the passes.
-		ushort[] plane = ArrayBuffers<ushort>.Rent(checked(rowInts * h));
+		// Row y of strip c is at (c × h + y) × Lanes.
+		ushort[] plane = ArrayBuffers<ushort>.Rent(checked(strips * h * Lanes));
 		Scratch pool = new();
 		try
 		{
@@ -488,84 +490,40 @@ internal static class GaussianBlur
 			{
 				fixed (byte* alphaPtr = alphaOut)
 				{
-					// The loop bodies may run on other threads: they get the addresses as integers.
-					nint pixels = (nint)(pixelsPtr + ((long)area.Top * stride) + (area.Left * 4));
-					nint alpha = (nint)alphaPtr;
-
-					// Columns, in chunks: read the bytes, run the vertical passes, keep the result in the plane.
-					int chunks = (rowInts + Chunk - 1) / Chunk;
-					ParallelRows.For(0, chunks, (long)h * Chunk * 8, () => (pool.Rent(h * Chunk), pool.Rent(h * Chunk), pool.Rent(h * Chunk)), (c, scratch) =>
+					fixed (ushort* planePtr = plane)
 					{
-						int c0 = c * Chunk;
-						int len = Math.Min(Chunk, rowInts - c0);
-						int[] a = scratch.Item1;
-						for (int y = 0; y < h; y++)
-						{
-							byte* row = (byte*)pixels + ((long)y * stride);
-							Load(row, c0, a.AsSpan(y * Chunk, len), channels);
-						}
+						// The loop bodies may run on other threads: they get the addresses as integers.
+						nint pixels = (nint)(pixelsPtr + ((long)area.Top * stride) + (area.Left * 4));
+						nint alpha = (nint)alphaPtr;
+						nint middle = (nint)planePtr;
 
-						if (py.IsActive)
+						ParallelRows.For(0, strips, (long)h * Lanes * 3, () => pool.Rent(BlurSweep.ScratchLength(py, h)), (c, scratch) =>
 						{
-							Passes(a, Chunk, h, len, py, edge, 1f, scratch.Item2, scratch.Item3);
-						}
+							fixed (int* work = scratch)
+							{
+								int c0 = c * Lanes;
+								var reader = new BlurSweep.PixelRows((byte*)pixels, stride, c0, Math.Min(Lanes, rowInts - c0), channels);
+								var writer = new BlurSweep.PlaneRows((ushort*)middle + ((long)c * h * Lanes));
+								BlurSweep.Run(reader, writer, h, py, duplicate, 1f, work);
+							}
+						});
 
-						for (int y = 0; y < h; y++)
+						int blocks = (h + rows - 1) / rows;
+						ParallelRows.For(0, blocks, (long)w * Lanes * 3, () => pool.Rent(BlurSweep.ScratchLength(px, w)), (k, scratch) =>
 						{
-							Store(a.AsSpan(y * Chunk, len), plane.AsSpan((y * rowInts) + c0, len));
-						}
-					});
-
-					// Rows, in blocks transposed so that a row of pixels becomes a column: the horizontal passes, then bytes.
-					int blocks = (h + rows - 1) / rows;
-					ParallelRows.For(0, blocks, (long)w * BlockRows * 8, () => (pool.Rent(w * BlockRows), pool.Rent(w * BlockRows), pool.Rent(w * BlockRows)), (k, scratch) =>
-					{
-						int y0 = k * rows;
-						int rb = Math.Min(rows, h - y0);
-						int cols = rb * channels;
-						int[] t = scratch.Item1;
-						for (int r = 0; r < rb; r++)
-						{
-							ref ushort source = ref plane[(y0 + r) * rowInts];
-							ref int target = ref t[r * channels];
-							if (channels == 4)
+							fixed (int* work = scratch)
 							{
-								for (int x = 0; x < w; x++)
-								{
-									ref ushort p = ref Unsafe.Add(ref source, x * 4);
-									ref int q = ref Unsafe.Add(ref target, x * cols);
-									q = p;
-									Unsafe.Add(ref q, 1) = Unsafe.Add(ref p, 1);
-									Unsafe.Add(ref q, 2) = Unsafe.Add(ref p, 2);
-									Unsafe.Add(ref q, 3) = Unsafe.Add(ref p, 3);
-								}
+								int y0 = k * rows;
+								int count = Math.Min(rows, h - y0);
+								ushort* tile = stackalloc ushort[Lanes * rows];
+								byte* bytes = stackalloc byte[Lanes * rows];
+								var reader = new BlurSweep.PlaneColumns((ushort*)middle + ((long)y0 * Lanes), (long)h * Lanes, w, count, channels, tile);
+								byte* target = channels == 4 ? (byte*)pixels + ((long)y0 * stride) : (byte*)alpha + ((long)y0 * w);
+								var writer = new BlurSweep.PixelColumns(target, channels == 4 ? stride : w, w, count, channels, bytes);
+								BlurSweep.Run(reader, writer, w, px, duplicate, 1f / 256, work);
 							}
-							else
-							{
-								for (int x = 0; x < w; x++)
-								{
-									Unsafe.Add(ref target, x * cols) = Unsafe.Add(ref source, x);
-								}
-							}
-						}
-
-						Passes(t, cols, w, cols, px, edge, 1f / 256, scratch.Item2, scratch.Item3);
-						for (int r = 0; r < rb; r++)
-						{
-							if (channels == 4)
-							{
-								Scatter(t, r * 4, cols, w, (byte*)pixels + ((long)(y0 + r) * stride));
-							}
-							else
-							{
-								byte* row = (byte*)alpha + ((long)(y0 + r) * w);
-								for (int x = 0; x < w; x++)
-								{
-									row[x] = (byte)t[(x * cols) + r];
-								}
-							}
-						}
-					});
+						});
+					}
 				}
 			}
 		}
@@ -576,169 +534,9 @@ internal static class GaussianBlur
 		}
 	}
 
-	/// <summary>
-	/// Reads <paramref name="line"/>.Length values of a row of 32 bpp pixels from value <paramref name="from"/> (all
-	/// channels: byte index; alpha only: pixel index) in 8.8 fixed point.
-	/// </summary>
-	private static unsafe void Load(byte* row, int from, Span<int> line, int channels)
-	{
-		int i = 0;
-		if (channels == 4)
-		{
-			byte* b = row + from;
-#if NET
-			if (SimdMath.UseVector128)
-			{
-				ref int d = ref MemoryMarshal.GetReference(line);
-				for (; i + 16 <= line.Length; i += 16)
-				{
-					(Vector128<ushort> lo, Vector128<ushort> hi) = Vector128.Widen(Vector128.Load(b + i));
-					(Vector128<uint> a0, Vector128<uint> a1) = Vector128.Widen(lo);
-					(Vector128<uint> a2, Vector128<uint> a3) = Vector128.Widen(hi);
-					Vector128.ShiftLeft(a0, 8).AsInt32().StoreUnsafe(ref d, (nuint)i);
-					Vector128.ShiftLeft(a1, 8).AsInt32().StoreUnsafe(ref d, (nuint)(i + 4));
-					Vector128.ShiftLeft(a2, 8).AsInt32().StoreUnsafe(ref d, (nuint)(i + 8));
-					Vector128.ShiftLeft(a3, 8).AsInt32().StoreUnsafe(ref d, (nuint)(i + 12));
-				}
-			}
-#endif
-
-			for (; i < line.Length; i++)
-			{
-				line[i] = b[i] << 8;
-			}
-		}
-		else
-		{
-			byte* b = row + (from * 4) + 3;
-			for (; i < line.Length; i++)
-			{
-				line[i] = b[i * 4] << 8;
-			}
-		}
-	}
-
-	/// <summary>Stores 8.8 values (0..65280) in 16 bits.</summary>
-	private static void Store(ReadOnlySpan<int> values, Span<ushort> plane)
-	{
-		int i = 0;
-#if NET
-		if (SimdMath.UseVector128)
-		{
-			ref int s = ref MemoryMarshal.GetReference(values);
-			ref ushort d = ref MemoryMarshal.GetReference(plane);
-			for (; i + 8 <= values.Length; i += 8)
-			{
-				Vector128.Narrow(Vector128.LoadUnsafe(ref s, (nuint)i).AsUInt32(), Vector128.LoadUnsafe(ref s, (nuint)(i + 4)).AsUInt32()).StoreUnsafe(ref d, (nuint)i);
-			}
-		}
-#endif
-
-		for (; i < values.Length; i++)
-		{
-			plane[i] = (ushort)values[i];
-		}
-	}
-
-	/// <summary>
-	/// Writes row <paramref name="first"/> / 4 of a transposed block (pixel x at <c>x × cols + first</c>, values
-	/// 0..255) as 32 bpp pixels.
-	/// </summary>
-	private static unsafe void Scatter(int[] t, int first, int cols, int w, byte* row)
-	{
-		int x = 0;
-		ref int tr = ref t[first];
-#if NET
-		if (SimdMath.UseVector128)
-		{
-			// Four pixels: four vectors narrowed to 16 bytes.
-			for (; x + 4 <= w; x += 4)
-			{
-				Vector128<short> p01 = Vector128.Narrow(Vector128.LoadUnsafe(ref tr, (nuint)(x * cols)), Vector128.LoadUnsafe(ref tr, (nuint)((x + 1) * cols)));
-				Vector128<short> p23 = Vector128.Narrow(Vector128.LoadUnsafe(ref tr, (nuint)((x + 2) * cols)), Vector128.LoadUnsafe(ref tr, (nuint)((x + 3) * cols)));
-				Vector128.Narrow(p01.AsUInt16(), p23.AsUInt16()).Store(row + (x * 4));
-			}
-		}
-#endif
-
-		for (; x < w; x++)
-		{
-			ref int p = ref Unsafe.Add(ref tr, x * cols);
-			row[(x * 4) + 0] = (byte)p;
-			row[(x * 4) + 1] = (byte)Unsafe.Add(ref p, 1);
-			row[(x * 4) + 2] = (byte)Unsafe.Add(ref p, 2);
-			row[(x * 4) + 3] = (byte)Unsafe.Add(ref p, 3);
-		}
-	}
-
-	/// <summary>
-	/// Runs the passes of <paramref name="plan"/> down the columns of <paramref name="m"/> rows of
-	/// <paramref name="cols"/> integers, <paramref name="stride"/> apart, in place: each box divides by its size, the
-	/// last also multiplies by <paramref name="scale"/> (1/256 rounds 8.8 to bytes). <paramref name="a"/> and
-	/// <paramref name="b"/> are scratch space of m × cols integers, other than the data.
-	/// </summary>
-	private static void Passes(Span<int> data, int stride, int m, int cols, BlurPlan plan, BlurEdge edge, float scale, int[] a, int[] b)
-	{
-		if (plan.Kernel is { } kernel)
-		{
-			KernelColumns(data, stride, a, cols, m, cols, kernel, scale / BlurPlan.KernelOne, edge);
-			CopyRows(a, cols, data, stride, m, cols);
-			return;
-		}
-
-		(int Left, int Right)[] boxes = plan.Boxes;
-		if (boxes.Length == 0)
-		{
-			if (scale != 1f)
-			{
-				for (int i = 0; i < m; i++)
-				{
-					Span<int> row = data.Slice(i * stride, cols);
-					Divide(row, row, scale);
-				}
-			}
-
-			return;
-		}
-
-		// When the sums of all the boxes fit an int (8.8 values: box sizes up to 32, deviations up to about 17), only the
-		// last box divides, by the product of the sizes; otherwise each box divides by its own size.
-		long product = 1;
-		foreach ((int l, int r) in boxes)
-		{
-			product *= l + r + 1;
-		}
-
-		bool once = product * 65280 <= int.MaxValue;
-
-		// data → a → b → data for three boxes.
-		for (int i = 0; i < boxes.Length; i++)
-		{
-			float factor = once ? 0f : 1f / (boxes[i].Left + boxes[i].Right + 1);
-			if (i == boxes.Length - 1)
-			{
-				factor = once ? scale / product : factor * scale;
-			}
-
-			bool first = i == 0;
-			bool last = i == boxes.Length - 1;
-			ReadOnlySpan<int> from = first ? data : (i % 2 == 1 ? a : b);
-			Span<int> to = last ? data : (i % 2 == 0 ? a : b);
-			BoxColumns(from, first ? stride : cols, to, last ? stride : cols, m, cols, boxes[i].Left, boxes[i].Right, factor, edge);
-		}
-	}
-
-	private static void CopyRows(ReadOnlySpan<int> src, int srcStride, Span<int> dst, int dstStride, int m, int cols)
-	{
-		for (int i = 0; i < m; i++)
-		{
-			src.Slice(i * srcStride, cols).CopyTo(dst.Slice(i * dstStride, cols));
-		}
-	}
-
 	/// <summary><c>row[i] = (int)(sum[i] × factor + 0.5f)</c>, in single precision on every path.</summary>
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
-	private static void Divide(Span<int> row, ReadOnlySpan<int> sum, float factor)
+	internal static void Divide(Span<int> row, ReadOnlySpan<int> sum, float factor)
 	{
 		int i = 0;
 		if (SimdMath.UseVectorBasic)

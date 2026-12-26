@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 #if NET
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 #endif
 
 namespace System.Drawing.Engine.Pixels;
@@ -87,6 +88,9 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	/// <summary>The largest reduction factor the prefilter widens to (bounds the taps per axis to about 4 × 256).</summary>
 	public const float MaxPrefilterScale = 256f;
 
+	/// <summary>The most taps along one axis.</summary>
+	private const int MaxTaps = (4 * (int)MaxPrefilterScale) + 5;
+
 	private const int Coordinate = 1 << 30;
 
 	private readonly int texOrigin;
@@ -108,10 +112,6 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	// in place (texOrigin and texPitch are then in bytes); 0 when they read PArgb texels.
 	private readonly int directBytes;
 	private readonly List<int> rowIdx = new List<int>();
-	private readonly List<int> xi = new List<int>();
-	private readonly List<float> xw = new List<float>();
-	private readonly List<int> yi = new List<int>();
-	private readonly List<float> yw = new List<float>();
 	private readonly List<int> tapIdx = new List<int>();
 	private readonly List<float> tapWts = new List<float>();
 	private readonly List<float> rowWts = new List<float>();
@@ -359,6 +359,17 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	public bool IsOpaque => false;
 
 	/// <summary>
+	/// Gets the approximate time (see <see cref="PixelCost"/>) of a pixel of a rotated or skewed bicubic draw that does
+	/// not reduce the image.
+	/// </summary>
+	internal static int RotatedBicubicCost
+#if NET
+		=> SimdMath.UseVector128 ? 26 : RotatedKernelCost(4 * 4);
+#else
+		=> RotatedKernelCost(4 * 4);
+#endif
+
+	/// <summary>
 	/// Gets the approximate time to sample one pixel, in nanoseconds on one core of a server (measured for
 	/// 1920 × 1080 draws): decides whether a draw is worth several threads.
 	/// </summary>
@@ -378,10 +389,17 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 			float sy = prefilter ? Math.Max(1, this.scaleY) : 1;
 			int kernel = this.filter == Filter.HighQualityBilinear ? 2 : 4;
 
-			// Unrotated: two short passes, and every source texel is converted once. Rotated: the kernel of every pixel.
-			return this.axisAligned
-				? 8 + (int)Math.Min(sx * sy, 1 << 16)
-				: 60 + (int)Math.Min(4 * kernel * kernel * sx * sy, 1 << 24);
+			// Unrotated: two short passes, and every source texel is converted once.
+			if (this.axisAligned)
+			{
+				return 8 + (int)Math.Min(sx * sy, 1 << 16);
+			}
+
+			// Rotated: the kernel of every pixel. A reduction widens it: the more, the fewer pixels have the 4 × 4 taps of
+			// SampleCubicInside.
+			int general = RotatedKernelCost(kernel * kernel * sx * sy);
+			float wider = Math.Min(4 * (sx + sy - 2), 1);
+			return kernel == 4 ? (int)(RotatedBicubicCost + ((general - RotatedBicubicCost) * wider)) : general;
 		}
 	}
 
@@ -509,6 +527,8 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 				break;
 		}
 	}
+
+	private static int RotatedKernelCost(float taps) => 60 + (int)Math.Min(1.5f * taps, 1 << 24);
 
 	/// <summary>The Keys cubic convolution kernel with a = -0.5.</summary>
 	internal static float Cubic(float t)
@@ -1297,8 +1317,27 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 		}
 	}
 
-	/// <summary>Builds the taps of one axis: indices (-1 = border) and normalized weights; returns the tap count.</summary>
+	/// <summary>Appends the taps of one axis to the lists; returns the tap count.</summary>
+	[SkipLocalsInit]
 	private int BuildTaps(double u, float scale, bool xAxis, List<int> indices, List<float> weights)
+	{
+		Span<int> index = stackalloc int[MaxTaps];
+		Span<float> weight = stackalloc float[MaxTaps];
+		int count = this.BuildTaps(u, scale, xAxis, index, weight);
+		for (int k = 0; k < count; k++)
+		{
+			indices.Add(index[k]);
+			weights.Add(weight[k]);
+		}
+
+		return count;
+	}
+
+	/// <summary>
+	/// Builds the taps of one axis: indices (-1 = border) and normalized weights, at most <see cref="MaxTaps"/>; returns
+	/// the tap count.
+	/// </summary>
+	private int BuildTaps(double u, float scale, bool xAxis, Span<int> indices, Span<float> weights)
 	{
 		bool prefilter = (this.filter == Filter.HighQualityBilinear || this.filter == Filter.HighQualityBicubic) && scale > 1;
 		float s = prefilter ? scale : 1;
@@ -1310,7 +1349,7 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 			last = first + (int)(4 * MaxPrefilterScale) + 4;
 		}
 
-		int start = indices.Count;
+		int count = 0;
 		float sum = 0;
 		for (int i = first; i <= last; i++)
 		{
@@ -1321,44 +1360,53 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 				continue;
 			}
 
-			indices.Add(xAxis ? this.WrapX(i) : this.WrapY(i));
-			weights.Add(wgt);
+			indices[count] = xAxis ? this.WrapX(i) : this.WrapY(i);
+			weights[count++] = wgt;
 			sum += wgt;
 		}
 
 		if (prefilter && sum != 0)
 		{
-			for (int k = start; k < weights.Count; k++)
+			for (int k = 0; k < count; k++)
 			{
 				weights[k] /= sum;
 			}
 		}
 
-		return indices.Count - start;
+		return count;
 	}
 
+	/// <summary>The kernel filters of a rotated or skewed draw: the taps of every pixel, row by row.</summary>
+	[SkipLocalsInit]
 	private void SampleKernel(double u, double v, double du, double dv, Span<uint> destination)
 	{
 		ReadOnlySpan<uint> tex = MemoryMarshal.Cast<byte, uint>(this.texData.AsSpan());
-		List<int> xi = this.xi;
-		List<float> xw = this.xw;
-		List<int> yi = this.yi;
-		List<float> yw = this.yw;
+		Span<int> xi = stackalloc int[MaxTaps];
+		Span<float> xw = stackalloc float[MaxTaps];
+		Span<int> yi = stackalloc int[MaxTaps];
+		Span<float> yw = stackalloc float[MaxTaps];
 		Vector4 borderV = Unpack(this.border);
 		for (int k = 0; k < destination.Length; k++)
 		{
-			xi.Clear();
-			xw.Clear();
-			yi.Clear();
-			yw.Clear();
-			this.BuildTaps(u, this.scaleX, true, xi, xw);
-			this.BuildTaps(v, this.scaleY, false, yi, yw);
+#if NET
+			if (SimdMath.UseVector128 && this.filter != Filter.HighQualityBilinear)
+			{
+				k += this.SampleCubicInside(ref u, ref v, du, dv, destination.Slice(k));
+				if (k == destination.Length)
+				{
+					break;
+				}
+			}
+#endif
+
+			int columns = this.BuildTaps(u, this.scaleX, true, xi, xw);
+			int rows = this.BuildTaps(v, this.scaleY, false, yi, yw);
 			Vector4 acc = Vector4.Zero;
-			for (int r = 0; r < yi.Count; r++)
+			for (int r = 0; r < rows; r++)
 			{
 				int j = yi[r];
 				Vector4 racc = Vector4.Zero;
-				for (int c = 0; c < xi.Count; c++)
+				for (int c = 0; c < columns; c++)
 				{
 					int i = xi[c];
 					racc += (i < 0 || j < 0 ? borderV : Unpack(tex[this.texOrigin + (j * this.texPitch) + i])) * xw[c];
@@ -1372,6 +1420,234 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 			v += dv;
 		}
 	}
+
+#if NET
+	/// <summary>
+	/// The bicubic pixels from the first one on whose taps are 4 × 4 texels inside the texture, up to the first other
+	/// pixel: returns their number, with (<paramref name="u"/>, <paramref name="v"/>) moved past them. The same
+	/// operations in the same order as the general form, on the four rows of taps at once.
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private unsafe int SampleCubicInside(ref double u, ref double v, double du, double dv, Span<uint> destination)
+	{
+		bool prefilter = this.filter == Filter.HighQualityBicubic;
+		bool normalizeX = prefilter && this.scaleX > 1;
+		bool normalizeY = prefilter && this.scaleY > 1;
+		float sx = normalizeX ? this.scaleX : 1;
+		float sy = normalizeY ? this.scaleY : 1;
+		double radiusX = 2 * sx;
+		double radiusY = 2 * sy;
+		double maxU = this.texWidth - 2;
+		double maxV = this.texHeight - 2;
+		int pitch = this.texPitch;
+		bool avx2 = SimdMath.UseAvx2;
+		double x = u;
+		double y = v;
+		int k = 0;
+		fixed (byte* data = this.texData)
+		{
+			uint* tex = (uint*)data + this.texOrigin;
+			for (; k < destination.Length; k++, x += du, y += dv)
+			{
+				if (!(x >= 1 && x < maxU && y >= 1 && y < maxV))
+				{
+					break;
+				}
+
+				// The first of four taps: a filter widened by a reduction may have more.
+				int i = (int)x - 1;
+				int j = (int)y - 1;
+				if ((normalizeX || normalizeY) && !(x - radiusX < i && x - radiusX >= i - 1 && x + radiusX >= i + 3 && x + radiusX < i + 4
+					&& y - radiusY < j && y - radiusY >= j - 1 && y + radiusY >= j + 3 && y + radiusY < j + 4))
+				{
+					break;
+				}
+
+				Vector128<float> xw;
+				Vector128<float> yw;
+				if (avx2)
+				{
+					Vector256<double> taps = Vector256.Create(0.0, 1, 2, 3);
+					Vector256<double> tx = Vector256.Create((double)i) + taps - Vector256.Create(x);
+					Vector256<double> ty = Vector256.Create((double)j) + taps - Vector256.Create(y);
+					if (normalizeX)
+					{
+						tx /= Vector256.Create((double)sx);
+					}
+
+					if (normalizeY)
+					{
+						ty /= Vector256.Create((double)sy);
+					}
+
+					Vector256<float> weights = Cubic(Vector256.Create(Avx.ConvertToVector128Single(tx), Avx.ConvertToVector128Single(ty)));
+					xw = weights.GetLower();
+					yw = weights.GetUpper();
+				}
+				else
+				{
+					xw = Cubic(Distances(i, x, sx));
+					yw = Cubic(Distances(j, y, sy));
+				}
+
+				if (normalizeX)
+				{
+					xw = Normalize(xw);
+				}
+
+				if (normalizeY)
+				{
+					yw = Normalize(yw);
+				}
+
+				// The 4 × 4 texels turned so that a vector holds a column.
+				uint* row = tex + ((nint)j * pitch) + i;
+				Vector128<uint> r0 = Vector128.Load(row);
+				Vector128<uint> r1 = Vector128.Load(row + pitch);
+				Vector128<uint> r2 = Vector128.Load(row + (2 * (nint)pitch));
+				Vector128<uint> r3 = Vector128.Load(row + (3 * (nint)pitch));
+				Vector128<float> c0 = r0.AsSingle();
+				Vector128<float> c1 = r1.AsSingle();
+				Vector128<float> c2 = r2.AsSingle();
+				Vector128<float> c3 = r3.AsSingle();
+				SimdMath.Transpose(ref c0, ref c1, ref c2, ref c3);
+
+				// The sum of each row, then the sum of the rows.
+				Vector128<float> s0, s1, s2, s3;
+				if (avx2)
+				{
+					Vector256<float> w = Vector256.Create(xw, xw);
+					Vector256<float> w0 = Avx.Permute(w, 0b00_00_00_00);
+					Vector256<float> w1 = Avx.Permute(w, 0b01_01_01_01);
+					Vector256<float> w2 = Avx.Permute(w, 0b10_10_10_10);
+					Vector256<float> w3 = Avx.Permute(w, 0b11_11_11_11);
+					Vector256<float> top = (Channels256(c0) * w0) + (Channels256(c1) * w1) + (Channels256(c2) * w2) + (Channels256(c3) * w3);
+					c0 = Vector128.Shuffle(c0, Vector128.Create(2, 3, 2, 3));
+					c1 = Vector128.Shuffle(c1, Vector128.Create(2, 3, 2, 3));
+					c2 = Vector128.Shuffle(c2, Vector128.Create(2, 3, 2, 3));
+					c3 = Vector128.Shuffle(c3, Vector128.Create(2, 3, 2, 3));
+					Vector256<float> bottom = (Channels256(c0) * w0) + (Channels256(c1) * w1) + (Channels256(c2) * w2) + (Channels256(c3) * w3);
+					s0 = top.GetLower();
+					s1 = top.GetUpper();
+					s2 = bottom.GetLower();
+					s3 = bottom.GetUpper();
+				}
+				else
+				{
+					s0 = RowSum(r0, xw);
+					s1 = RowSum(r1, xw);
+					s2 = RowSum(r2, xw);
+					s3 = RowSum(r3, xw);
+				}
+
+				Vector128<float> sum = (s0 * Splat(yw, 0)) + (s1 * Splat(yw, 1)) + (s2 * Splat(yw, 2)) + (s3 * Splat(yw, 3));
+				destination[k] = PackVector(sum);
+			}
+		}
+
+		u = x;
+		v = y;
+		return k;
+
+		// The first two pixels of a vector, a float per channel.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		static Vector256<float> Channels256(Vector128<float> pixels) => Avx.ConvertToVector256Single(Avx2.ConvertToVector256Int32(pixels.AsByte()));
+
+		// Four times element i (a constant).
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		static Vector128<float> Splat(Vector128<float> v, int i) => i switch
+		{
+			0 => Vector128.Shuffle(v, Vector128.Create(0, 0, 0, 0)),
+			1 => Vector128.Shuffle(v, Vector128.Create(1, 1, 1, 1)),
+			2 => Vector128.Shuffle(v, Vector128.Create(2, 2, 2, 2)),
+			_ => Vector128.Shuffle(v, Vector128.Create(3, 3, 3, 3)),
+		};
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		static Vector128<float> RowSum(Vector128<uint> pixels, Vector128<float> weights)
+		{
+			(Vector128<ushort> low, Vector128<ushort> high) = Vector128.Widen(pixels.AsByte());
+			(Vector128<uint> p0, Vector128<uint> p1) = Vector128.Widen(low);
+			(Vector128<uint> p2, Vector128<uint> p3) = Vector128.Widen(high);
+			return (SimdMath.ToSingle(p0) * Splat(weights, 0)) + (SimdMath.ToSingle(p1) * Splat(weights, 1))
+				+ (SimdMath.ToSingle(p2) * Splat(weights, 2)) + (SimdMath.ToSingle(p3) * Splat(weights, 3));
+		}
+
+		// The distances of four texels from the sample point, in filter units.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		static Vector128<float> Distances(int first, double position, float scale)
+		{
+			Vector128<double> start = Vector128.Create((double)first);
+			Vector128<double> a = start + Vector128.Create(0.0, 1) - Vector128.Create(position);
+			Vector128<double> b = start + Vector128.Create(2.0, 3) - Vector128.Create(position);
+			if (scale != 1)
+			{
+				a /= Vector128.Create((double)scale);
+				b /= Vector128.Create((double)scale);
+			}
+
+			return Vector128.Narrow(a, b);
+		}
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		static Vector128<float> Normalize(Vector128<float> weights)
+		{
+			float sum = weights.ToScalar() + weights.GetElement(1) + weights.GetElement(2) + weights.GetElement(3);
+			return weights / Vector128.Create(sum);
+		}
+	}
+
+	/// <summary><see cref="Pack"/> without branches or element moves (vector operations beyond the basic ones).</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static uint PackVector(Vector128<float> acc)
+	{
+		// Rounded half away from zero from the truncation, as in RoundChannel: the alpha first, which limits the colours.
+		// None of the values is NaN.
+		Vector128<float> c = Sse.IsSupported ? Sse.Max(acc, Vector128<float>.Zero) : Vector128.Max(acc, Vector128<float>.Zero);
+		Vector128<float> a = Min(Vector128.Shuffle(c, Vector128.Create(3, 3, 3, 3)), Vector128.Create(255f));
+		Vector128<int> alpha = Round(a);
+		Vector128<byte> rounded = Round(Min(c, Vector128.ConvertToSingle(alpha))).AsByte();
+		if (SimdMath.HasShuffle)
+		{
+			return SimdMath.Shuffle(rounded, Vector128.Create((byte)0, 4, 8, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)).AsUInt32().ToScalar();
+		}
+
+		Vector128<ushort> narrow = Vector128.Narrow(rounded.AsUInt32(), rounded.AsUInt32());
+		return Vector128.Narrow(narrow, narrow).AsUInt32().ToScalar();
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		static Vector128<float> Min(Vector128<float> a, Vector128<float> b) => Sse.IsSupported ? Sse.Min(a, b) : Vector128.Min(a, b);
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		static Vector128<int> Round(Vector128<float> value)
+		{
+			Vector128<int> whole = SimdMath.ToUInt32Truncate(value).AsInt32();
+
+			// The comparison is -1 where it holds.
+			return whole - Vector128.GreaterThanOrEqual(value - Vector128.ConvertToSingle(whole), Vector128.Create(0.5f)).AsInt32();
+		}
+	}
+
+	/// <summary><see cref="Cubic(float)"/> of four values.</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static Vector128<float> Cubic(Vector128<float> t)
+	{
+		t = Vector128.Abs(t);
+		Vector128<float> near = (((Vector128.Create(1.5f) * t) - Vector128.Create(2.5f)) * t * t) + Vector128<float>.One;
+		Vector128<float> far = (((((Vector128.Create(-0.5f) * t) + Vector128.Create(2.5f)) * t) - Vector128.Create(4f)) * t) + Vector128.Create(2f);
+		return Vector128.ConditionalSelect(Vector128.LessThan(t, Vector128<float>.One), near, far & Vector128.LessThan(t, Vector128.Create(2f)));
+	}
+
+	/// <summary><see cref="Cubic(float)"/> of eight values.</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static Vector256<float> Cubic(Vector256<float> t)
+	{
+		t = Vector256.Abs(t);
+		Vector256<float> near = (((Vector256.Create(1.5f) * t) - Vector256.Create(2.5f)) * t * t) + Vector256<float>.One;
+		Vector256<float> far = (((((Vector256.Create(-0.5f) * t) + Vector256.Create(2.5f)) * t) - Vector256.Create(4f)) * t) + Vector256.Create(2f);
+		return Vector256.ConditionalSelect(Vector256.LessThan(t, Vector256<float>.One), near, far & Vector256.LessThan(t, Vector256.Create(2f)));
+	}
+#endif
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	private static Vector4 Unpack(uint c)

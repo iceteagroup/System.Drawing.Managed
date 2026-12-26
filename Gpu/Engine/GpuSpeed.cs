@@ -2,6 +2,7 @@
 
 using System.Collections.Generic;
 using System.Drawing.Drawing2D;
+using System.Drawing.Engine.Pixels;
 using System.Drawing.Imaging;
 using System.Globalization;
 
@@ -232,7 +233,7 @@ internal sealed class GpuSpeed
 				{
 					GpuOperation.Blur or GpuOperation.Shadow => GpuWork.Blur(size, operation == GpuOperation.Shadow),
 					GpuOperation.Resize => GpuWork.Image(operation, size, size, pixels, 9, 5, 5),
-					GpuOperation.Rotate => GpuWork.Image(operation, size, size, pixels, 124, 4, 4),
+					GpuOperation.Rotate => GpuWork.Image(operation, size, size, pixels, ImageSampler.RotatedBicubicCost, 4, 4),
 					_ => GpuWork.Image(operation, size, size, pixels, 9, 2, 2),
 				};
 				if (this.GpuWins(work, out _))

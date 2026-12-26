@@ -305,6 +305,57 @@ public class PixelSimdPathTests
 	}
 
 	[Fact]
+	public void RotatedBicubicSamplingIsTheSameOnEveryPath()
+	{
+		// Unreduced (scales around 1 after rounding included), so that most pixels have their 4 × 4 taps inside; with
+		// whole texel positions, a source rectangle inside the image, and every wrap mode at the edges.
+		var random = new Random(41);
+		foreach (PixelLayout layout in new[] { PixelLayout.Format32bppPArgb, PixelLayout.Format24bppRgb })
+		{
+			var texture = new PixelBuffer(47, 38, layout);
+			for (int y = 0; y < texture.Height; y++)
+			{
+				Span<byte> row = texture.Row(y);
+				random.NextBytes(row);
+				for (int x = 3; layout == PixelLayout.Format32bppPArgb && x < row.Length; x += 4)
+				{
+					row[x] = Math.Max(row[x], Math.Max(row[x - 1], Math.Max(row[x - 2], row[x - 3])));
+				}
+			}
+
+			foreach (Matrix3x2 deviceToSource in new[]
+			{
+				Matrix3x2.CreateRotation(0.12f, new Vector2(23, 19)),
+				Matrix3x2.CreateRotation(2.5f, new Vector2(23, 19)) * Matrix3x2.CreateScale(0.4f, 0.7f),
+				Matrix3x2.CreateRotation(0.8f, new Vector2(23, 19)) * Matrix3x2.CreateScale(1.04f, 1.2f),
+				new Matrix3x2(0, 1, 1, 0, 3, -2),
+				new Matrix3x2(1, 0.25f, 0.5f, 1, 0, 0),
+			})
+			{
+				foreach (InterpolationKind kind in new[] { InterpolationKind.Bicubic, InterpolationKind.HighQualityBicubic })
+				{
+					foreach (WrapModeKind wrap in new[] { WrapModeKind.Clamp, WrapModeKind.Tile, WrapModeKind.TileFlipXY })
+					{
+						SimdPaths.AssertSame(
+							() =>
+							{
+								using var sampler = new ImageSampler(texture, new RectangleF(2, 1, 43, 36), deviceToSource, kind, halfPixelOffset: wrap == WrapModeKind.Tile, wrap: wrap, borderColor: 0x80204060);
+								uint[] result = new uint[70 * 60];
+								for (int y = 0; y < 60; y++)
+								{
+									sampler.GetSpan(-12, y - 10, result.AsSpan(y * 70, 70));
+								}
+
+								return result;
+							},
+							$"{layout} {kind} {wrap} {deviceToSource}");
+					}
+				}
+			}
+		}
+	}
+
+	[Fact]
 	public void ColourMatrixIsTheSameOnEveryPath()
 	{
 		var random = new Random(29);

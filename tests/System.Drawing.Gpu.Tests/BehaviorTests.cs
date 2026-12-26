@@ -254,7 +254,7 @@ public class BehaviorTests : GpuTest
 	private static Action<Graphics> Rotated(Bitmap image) => g =>
 	{
 		g.RotateTransform(5);
-		g.DrawImage(image, new Rectangle(20, 5, 200, 150));
+		g.DrawImage(image, new Rectangle(5, 0, 290, 230));
 	};
 
 	private static void SameAsCpu(string status, Action<Bitmap> draw)

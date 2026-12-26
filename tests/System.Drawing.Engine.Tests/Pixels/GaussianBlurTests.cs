@@ -205,6 +205,63 @@ public class GaussianBlurTests
 	}
 
 	[Fact]
+	public void BlurIsThreeBoxesPerDirectionOverTheWholeArea()
+	{
+		// The sweep that runs the boxes line by line against the boxes one after the other over the whole area, the
+		// columns first: the same bytes, for images smaller and larger than the windows and any edge.
+		var random = new Random(97);
+		foreach ((int w, int h) in new[] { (1, 1), (2, 90), (90, 2), (16, 64), (33, 50), (150, 40) })
+		{
+			foreach (float s in new[] { 2f, 5.3f, 17f, 18f, 60f })
+			{
+				foreach (BlurEdge edge in new[] { BlurEdge.Transparent, BlurEdge.Duplicate })
+				{
+					byte[] pixels = RandomPremultiplied(random, w, h, out int stride);
+					int[] values = new int[w * h * 4];
+					for (int i = 0; i < values.Length; i++)
+					{
+						values[i] = pixels[(i / (w * 4) * stride) + (i % (w * 4))] << 8;
+					}
+
+					(int Left, int Right)[] boxes = BlurPlan.Create(s).Boxes;
+					long product = boxes.Aggregate(1L, (p, b) => p * (b.Left + b.Right + 1));
+					bool once = product * 65280 <= int.MaxValue;
+					foreach (bool vertical in new[] { true, false })
+					{
+						float scale = vertical ? 1f : 1f / 256;
+						for (int i = 0; i < 3; i++)
+						{
+							(int left, int right) = boxes[i];
+							float factor = once ? (i < 2 ? 0 : scale / product) : i < 2 ? 1f / (left + right + 1) : 1f / (left + right + 1) * scale;
+							int[] next = new int[values.Length];
+							if (vertical)
+							{
+								GaussianBlur.BoxColumns(values, w * 4, next, w * 4, h, w * 4, left, right, factor, edge);
+							}
+							else
+							{
+								for (int y = 0; y < h; y++)
+								{
+									GaussianBlur.BoxLine(values.AsSpan(y * w * 4, w * 4), next.AsSpan(y * w * 4, w * 4), w, 4, left, right, factor, edge);
+								}
+							}
+
+							values = next;
+						}
+					}
+
+					GaussianBlur.BlurPArgb(pixels, stride, new Rectangle(0, 0, w, h), s, s, edge);
+					for (int i = 0; i < values.Length; i++)
+					{
+						int actual = pixels[(i / (w * 4) * stride) + (i % (w * 4))];
+						Assert.True(values[i] == actual, $"{w}x{h} s {s} {edge}: value {i} is {actual}, not {values[i]}");
+					}
+				}
+			}
+		}
+	}
+
+	[Fact]
 	public void SharedBoxPassesAreTheSameOnEveryPathAndSumTheWindow()
 	{
 		// The passes the SVG feGaussianBlur runs too: raw window sums (factor 0) and divided ones.

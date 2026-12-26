@@ -146,15 +146,15 @@ public class PixelTests : GpuTest
 	public void CompositingModeAndFlips(CompositingMode compositing)
 	{
 		using Bitmap source = Picture(150, 120);
-		using Bitmap background = Picture(400, 300);
+		using Bitmap background = Picture(600, 450);
 		Compare(2, () =>
 		{
 			Bitmap b = (Bitmap)background.Clone();
 			using Graphics g = Graphics.FromImage(b);
 			g.InterpolationMode = InterpolationMode.HighQualityBicubic;
 			g.CompositingMode = compositing;
-			g.DrawImage(source, new[] { new PointF(200, 10), new PointF(20, 20), new PointF(200, 130) });
-			g.DrawImage(source, new[] { new PointF(220, 280), new PointF(380, 250), new PointF(260, 150) });
+			g.DrawImage(source, new[] { new PointF(300, 10), new PointF(20, 20), new PointF(300, 210) });
+			g.DrawImage(source, new[] { new PointF(330, 420), new PointF(580, 370), new PointF(390, 210) });
 			return b;
 		});
 	}
@@ -172,7 +172,7 @@ public class PixelTests : GpuTest
 			Bitmap b = new(400, 300, PixelFormat.Format32bppPArgb);
 			using Graphics g = Graphics.FromImage(b);
 			g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-			g.SetClip(new Rectangle(90, 70, 200, 150));
+			g.SetClip(new Rectangle(60, 40, 280, 210));
 			g.TranslateTransform(200, 150);
 			g.RotateTransform(angle);
 			g.ScaleTransform(scale, scale);
