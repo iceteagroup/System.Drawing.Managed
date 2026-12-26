@@ -140,6 +140,9 @@ internal sealed class BufferFrameProvider : ImageFrameProvider
 	/// <inheritdoc/>
 	public override Guid Dimension => this.dimension;
 
+	/// <summary>Gets the delays of an animation in milliseconds, which are finer than the 1/100 s of its property item, or <see langword="null"/>.</summary>
+	public int[]? DelaysMilliseconds { get; init; }
+
 	/// <inheritdoc/>
 	public override PixelBuffer Decode(int index) => this.frames[index].Clone();
 

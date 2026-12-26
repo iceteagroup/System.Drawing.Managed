@@ -43,7 +43,7 @@ g.DrawImage(icon, new Rectangle(0, 0, 64, 64));
 
 | Format | Load | Save |
 |---|---|---|
-| BMP, GIF (animated), JPEG, PNG (animated), TIFF (multi-page), WebP | ✓ | ✓ |
+| BMP, GIF (animated), JPEG, PNG (animated), TIFF (multi-page), WebP (animated) | ✓ | ✓ |
 | AVIF (managed AV1 decoder), HEIC (operating system decoder) | ✓ | |
 | JPEG XL (animated) | ✓ | |
 | JPEG 2000, PSD and PSB (flattened picture) | ✓ | |

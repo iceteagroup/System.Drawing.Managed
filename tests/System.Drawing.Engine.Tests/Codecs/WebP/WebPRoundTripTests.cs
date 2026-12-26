@@ -241,7 +241,7 @@ public class WebPRoundTripTests
 
 		PropertyEntry delays = image.Properties.Single(p => p.Id == PropertyTags.FrameDelay);
 		Assert.Equal(PropertyTags.TypeLong, delays.Type);
-		Assert.Equal(60, BinaryPrimitives.ReadInt32LittleEndian(delays.Value.AsSpan(8)));
+		Assert.Equal(6, BinaryPrimitives.ReadInt32LittleEndian(delays.Value.AsSpan(8)));
 		PropertyEntry loop = image.Properties.Single(p => p.Id == PropertyTags.LoopCount);
 		Assert.Equal(3, BinaryPrimitives.ReadUInt16LittleEndian(loop.Value));
 	}

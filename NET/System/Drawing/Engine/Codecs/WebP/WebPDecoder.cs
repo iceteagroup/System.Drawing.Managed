@@ -24,8 +24,8 @@ namespace System.Drawing.Engine.Codecs.WebP;
 /// to transparent after it was shown. GDI+ parity: unverified (the 'ANIM' background colour is treated as a hint and
 /// not used, as browsers do; blending is not linearized).</para>
 /// <para><b>Properties.</b> 0x8773 ICC profile (BYTE) from 'ICCP'; the EXIF tags of an 'EXIF' chunk; for an animation
-/// 0x5100 FrameDelay (one LONG per frame, in milliseconds as SDM reports WebP delays today) and 0x5101 LoopCount
-/// (SHORT). XMP has no GDI+ property id and is only available in <see cref="WebPMetadata.Xmp"/>.</para>
+/// 0x5100 FrameDelay (one LONG per frame, in 1/100 s as for GIF; <see cref="DecodedFrame.DelayMilliseconds"/> is exact)
+/// and 0x5101 LoopCount (SHORT). XMP has no GDI+ property id and is only available in <see cref="WebPMetadata.Xmp"/>.</para>
 /// <para><b>Limits.</b> Every chunk size is checked against the file, every image size against
 /// <see cref="CodecLimits"/>, and the frame count and total decoded size before any canvas is allocated. Malformed
 /// data throws <see cref="InvalidDataException"/>.</para>
@@ -500,7 +500,7 @@ internal static class WebPDecoder
 			byte[] delays = new byte[metadata.Frames.Count * 4];
 			for (int i = 0; i < metadata.Frames.Count; i++)
 			{
-				BinaryPrimitives.WriteInt32LittleEndian(delays.AsSpan(i * 4), metadata.Frames[i].Duration);
+				BinaryPrimitives.WriteInt32LittleEndian(delays.AsSpan(i * 4), ToHundredths(metadata.Frames[i].Duration));
 			}
 
 			image.Properties.Add(new PropertyEntry(PropertyTags.FrameDelay, PropertyTags.TypeLong, delays));
@@ -509,4 +509,9 @@ internal static class WebPDecoder
 			image.Properties.Add(new PropertyEntry(PropertyTags.LoopCount, PropertyTags.TypeShort, loop));
 		}
 	}
+
+	/// <summary>Converts a frame duration to the unit of the FrameDelay property; a duration is not rounded to 0, which means "as fast as possible".</summary>
+	/// <param name="milliseconds">The duration in milliseconds.</param>
+	/// <returns>The duration in 1/100 s.</returns>
+	internal static int ToHundredths(int milliseconds) => milliseconds <= 0 ? 0 : Math.Max(1, (milliseconds + 5) / 10);
 }

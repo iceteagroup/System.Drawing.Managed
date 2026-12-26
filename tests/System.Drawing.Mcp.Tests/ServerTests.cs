@@ -182,6 +182,7 @@ public sealed class ServerTests
 
 	[Theory]
 	[InlineData("Jxl/animation.jxl", new[] { 50, 100, 150, 200 })]
+	[InlineData("WebP/animation.webp", new[] { 200, 30, 10 })]
 	[InlineData("Apng/rgba.png", new[] { 70, 200, 30, 10, 20, 600, 50, 10, 20, 100, 60, 10 })]
 	public async Task AnimationsLoadWithTheirDelays(string name, int[] delays)
 	{

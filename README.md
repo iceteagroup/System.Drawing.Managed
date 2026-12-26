@@ -37,7 +37,7 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org), [WPF-NT](https:/
 | BMP, GIF, JPEG, PNG, TIFF | yes | yes |
 | ICO | yes | no encoder (as in GDI+); `Icon.Save` writes ICO files |
 | **Animated PNG** | yes, its frames as those of an animated GIF | yes |
-| WebP | yes | yes |
+| WebP | yes, with the frames of an animation | yes; a loaded animation keeps its frames |
 | **JPEG 2000** (JP2, J2K) | yes | no encoder |
 | **JPEG XL** (JXL) | yes, with the frames of an animation | no encoder |
 | **PSD, PSB** (Photoshop) | yes, the flattened picture | no encoder |
@@ -69,7 +69,7 @@ keeps its values.
   one, loading throws an exception that says what to install. Tested with libheif; the Windows, Apple and Android paths
   are not tested by the repository's test suites.
 
-### Animated PNG, JPEG 2000, JPEG XL, Photoshop and camera raw files
+### Animated PNG and WebP, JPEG 2000, JPEG XL, Photoshop and camera raw files
 
 These go beyond GDI+ too. All are recognized by content and decoded in managed code on every platform, with 8 bits per
 channel.
@@ -79,6 +79,8 @@ channel.
   shows only the still image. `Save` as PNG keeps the animation of a loaded file. To make one, set the frame delay
   property on the first image, then call `Save` with `EncoderValue.MultiFrame`, `SaveAdd` per frame and `SaveAdd` with
   `EncoderValue.Flush`. The frames match Chrome's (`tools/ApngCorpus`). An invalid animation loads as its still image.
+- **Animated WebP** plays like an animated GIF too, with the same frame dimension, delays (1/100 s) and loop count. `Save`
+  as WebP keeps the frames of a loaded animation, and its delays to the millisecond unless the property is changed.
 - **JPEG 2000** images load as `ImageFormat.Jpeg2000`, with the decoder that PDF files use. The pixels are those of
   OpenJPEG (`tools/Jp2Corpus`), within 1 level for the irreversible transform. High-throughput JPEG 2000 (JPH) is not supported.
 - **JPEG XL** images load as `ImageFormat.JpegXl`, with a decoder ported from libjxl: lossy and lossless images, recompressed

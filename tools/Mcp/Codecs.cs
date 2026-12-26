@@ -146,8 +146,7 @@ internal static class Codecs
 				for (int i = 0; delay?.Value is { } v && i < count && (4 * i) + 4 <= v.Length; i++)
 				{
 					int d = BinaryPrimitives.ReadInt32LittleEndian(v.AsSpan(4 * i));
-					// GIF, PNG and JPEG XL delays are in 1/100 s, WebP delays in ms.
-					delays[i] = format == "webp" ? d : d * 10;
+					delays[i] = d * 10; // 1/100 s
 				}
 
 				if (image.PropertyItems.FirstOrDefault(p => p.Id == 0x5101)?.Value is { Length: >= 2 } l)
@@ -565,7 +564,7 @@ internal static class Codecs
 				return stream.ToArray();
 			}
 
-			// an animation or multi-page file: delays (GIF in 1/100 s, WebP in ms) and the loop count on the first frame.
+			// an animation or multi-page file: delays (1/100 s) and the loop count on the first frame.
 			Bitmap first = frames[0].Bitmap;
 			if (format == "gif")
 			{

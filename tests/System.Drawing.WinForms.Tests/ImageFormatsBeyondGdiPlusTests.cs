@@ -6,7 +6,7 @@ using Xunit;
 
 namespace System.Drawing.WinForms.Tests;
 
-/// <summary>Animated PNG, JPEG 2000, Photoshop and camera raw files through the public API.</summary>
+/// <summary>Animated PNG and WebP, JPEG 2000, Photoshop and camera raw files through the public API.</summary>
 public class ImageFormatsBeyondGdiPlusTests
 {
 	private const int FrameDelay = 0x5100;
@@ -57,6 +57,25 @@ public class ImageFormatsBeyondGdiPlusTests
 		bitmap.Save(stream, PngCodec(), start);
 		using Bitmap image = new(new MemoryStream(stream.ToArray()));
 		Assert.Equal(1, image.GetFrameCount(FrameDimension.Page));
+	}
+
+	[Fact]
+	public void AnAnimatedWebPPlaysAndKeepsItsDelays()
+	{
+		// 200, 33 and 3 ms, two plays.
+		using Image image = Image.FromFile(Path.Combine(Path.GetDirectoryName(SourceFile())!, "..", "System.Drawing.Engine.Tests", "Codecs", "WebP", "animation.webp"));
+		Assert.Equal(FrameDimension.Time.Guid, Assert.Single(image.FrameDimensionsList));
+		Assert.Equal(3, image.GetFrameCount(FrameDimension.Time));
+		Assert.True(ImageAnimator.CanAnimate(image));
+		Assert.Equal(new[] { 20, 3, 1 }, Delays(image));
+		Assert.Equal(2, image.GetPropertyItem(LoopCount)!.Value![0]);
+		image.SelectActiveFrame(FrameDimension.Time, 1);
+		Assert.Equal(Color.Lime.ToArgb(), ((Bitmap)image).GetPixel(3, 3).ToArgb());
+
+		// Saved again, the delays are exact, except one that was changed.
+		Assert.Equal(new[] { 200, 33, 3 }, SavedWebPDelays(image));
+		image.SetPropertyItem(Property(FrameDelay, 4, new[] { 20, 50, 1 }.SelectMany(BitConverter.GetBytes).ToArray()));
+		Assert.Equal(new[] { 200, 500, 3 }, SavedWebPDelays(image));
 	}
 
 	[Theory]
@@ -170,6 +189,27 @@ public class ImageFormatsBeyondGdiPlusTests
 		PropertyItem item = (PropertyItem)RuntimeHelpers.GetUninitializedObject(typeof(PropertyItem));
 		(item.Id, item.Type, item.Len, item.Value) = (id, type, value.Length, value);
 		return item;
+	}
+
+	/// <summary>Saves an animation as WebP and returns the durations of its ANMF chunks in milliseconds.</summary>
+	private static int[] SavedWebPDelays(Image image)
+	{
+		using MemoryStream stream = new();
+		image.Save(stream, ImageFormat.Webp);
+		byte[] file = stream.ToArray();
+		List<int> delays = new();
+		for (int i = 12; i + 8 <= file.Length;)
+		{
+			int size = BitConverter.ToInt32(file, i + 4);
+			if (file.AsSpan(i, 4).SequenceEqual("ANMF"u8))
+			{
+				delays.Add(file[i + 20] | (file[i + 21] << 8) | (file[i + 22] << 16));
+			}
+
+			i += 8 + size + (size & 1);
+		}
+
+		return delays.ToArray();
 	}
 
 	private static int[] Delays(Image image)

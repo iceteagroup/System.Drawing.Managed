@@ -264,8 +264,8 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// </summary>
 	/// <remarks>
 	/// A GIF always lists <see cref="FrameDimension.Time"/>, also when it holds a single image (GDI+ goldens: a GIF has
-	/// no page dimension); a multi-page TIFF lists <see cref="FrameDimension.Page"/>; other images list
-	/// <see cref="FrameDimension.Page"/>.
+	/// no page dimension); other animations (PNG, WebP, JPEG XL) list it too; a multi-page TIFF lists
+	/// <see cref="FrameDimension.Page"/>, and so do other images.
 	/// </remarks>
 	[Browsable(false)]
 	public Guid[] FrameDimensionsList
@@ -1751,7 +1751,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 
 			if (encoder.FormatID == ImageFormat.Webp.Guid)
 			{
-				ImageCodecs.EncodeWebPAnimation(all, this.properties, stream, this.lossless);
+				ImageCodecs.EncodeWebPAnimation(all, this.properties, stream, this.lossless, (animation as BufferFrameProvider)?.DelaysMilliseconds);
 			}
 			else
 			{

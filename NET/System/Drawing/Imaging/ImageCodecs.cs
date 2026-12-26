@@ -460,7 +460,11 @@ internal static class ImageCodecs
 		if (image.Frames.Count > 1)
 		{
 			List<PixelBuffer> frames = image.Frames.ConvertAll(f => f.Pixels);
-			result.Frames = new BufferFrameProvider(frames, image.RawFormat == RawFormats.Gif || image.RawFormat == RawFormats.JpegXl ? FrameDimension.Time.Guid : FrameDimension.Page.Guid);
+			bool animation = image.RawFormat == RawFormats.Gif || image.RawFormat == RawFormats.JpegXl || image.RawFormat == RawFormats.Webp;
+			result.Frames = new BufferFrameProvider(frames, animation ? FrameDimension.Time.Guid : FrameDimension.Page.Guid)
+			{
+				DelaysMilliseconds = animation ? image.Frames.ConvertAll(f => f.DelayMilliseconds).ToArray() : null,
+			};
 		}
 
 		return result;
@@ -504,12 +508,16 @@ internal static class ImageCodecs
 		JpegEncoder.Encode(pixels, output, options);
 	}
 
-	/// <summary>Encodes the frames of an animated WebP with the delays of its FrameDelay property item (milliseconds).</summary>
+	/// <summary>Encodes the frames of an animated WebP with the delays of its FrameDelay property item (1/100 s).</summary>
 	/// <param name="frames">The frames.</param>
 	/// <param name="properties">The property items of the image.</param>
 	/// <param name="output">The stream.</param>
 	/// <param name="lossless"><see langword="true"/> for a lossless file.</param>
-	public static void EncodeWebPAnimation(IReadOnlyList<PixelBuffer> frames, IReadOnlyList<PropertyEntry> properties, Stream output, bool lossless)
+	/// <param name="loadedDelays">
+	/// The delays of the loaded file in milliseconds, or <see langword="null"/>. A frame keeps its exact delay as long as
+	/// the property item still has that delay in 1/100 s.
+	/// </param>
+	public static void EncodeWebPAnimation(IReadOnlyList<PixelBuffer> frames, IReadOnlyList<PropertyEntry> properties, Stream output, bool lossless, int[]? loadedDelays)
 	{
 		byte[]? delays = null;
 		int loop = 0;
@@ -528,7 +536,10 @@ internal static class ImageCodecs
 		List<WebPEncoderFrame> list = new(frames.Count);
 		for (int i = 0; i < frames.Count; i++)
 		{
-			int delay = delays != null && delays.Length >= (i + 1) * 4 ? BitConverter.ToInt32(delays, i * 4) : 100;
+			int hundredths = delays != null && delays.Length >= (i + 1) * 4 ? BitConverter.ToInt32(delays, i * 4) : 10;
+			int delay = loadedDelays != null && i < loadedDelays.Length && WebPDecoder.ToHundredths(loadedDelays[i]) == hundredths
+				? loadedDelays[i]
+				: (int)Math.Min(hundredths * 10L, int.MaxValue);
 			list.Add(new WebPEncoderFrame(frames[i], delay));
 		}
 
