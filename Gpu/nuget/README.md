@@ -36,16 +36,18 @@ It is made for large pictures. Small ones stay on the CPU, which finishes them b
 
 ![Your code calls SystemDrawing-NT as always. For every large operation the package compares the expected CPU and GPU time on this computer, copies included, and picks the GPU or the CPU. Every measured time improves the next choice.](https://raw.githubusercontent.com/iceteagroup/System.Drawing.Managed/main/Gpu/images/how-it-works.png)
 
-Even a small, old card can be worth it. An AMD Radeon Pro WX 2100 (2 GB) next to a Core i7-8700K, on Windows 11 with
-.NET 10:
+On .NET Framework even a small, old card can be worth it. An AMD Radeon Pro WX 2100 (2 GB) next to a Core i7-8700K, on
+Windows 11 with .NET Framework 4.8 in a 32-bit process:
 
 | 3840 x 2160 pixels | CPU | With this package | |
 |---|--:|--:|--:|
-| Rotate, high-quality bicubic | 183 ms | 36 ms | 5.1x |
-| Gaussian blur, radius 12 | 176 ms | 77 ms | 2.3x |
-| Drop shadow, enlarge, bilinear rotation | | | stay on the CPU, same speed |
+| Rotate, high-quality bicubic | 744 ms | 50 ms | 14.8x |
+| Gaussian blur, radius 12 | 242 ms | 75 ms | 3.2x |
+| Enlarge 2x, high-quality bicubic | 184 ms | 60 ms | 3.1x |
+| Drop shadow, bilinear rotation | | | same speed |
 
-On .NET Framework 4.8 in a 32-bit process, the same rotation is 17.5 times faster and the same blur 5.4 times.
+On .NET 10 the CPU is much faster: the same rotation takes 27 ms and the same blur 15 ms. There this small card brings no
+gain, and the package leaves the work on the CPU. A faster card needs less time, and the package measures that for you.
 
 ## Fine control
 
