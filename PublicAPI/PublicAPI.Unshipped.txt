@@ -340,6 +340,8 @@ static System.Drawing.Fluent.GraphicsPathFluentExtensions.Text(this System.Drawi
 static System.Drawing.Fluent.GraphicsPathFluentExtensions.Text(this System.Drawing.Drawing2D.GraphicsPath! path, string! s, System.Drawing.FontFamily! family, int style, float emSize, System.Drawing.RectangleF layoutRect, System.Drawing.StringFormat? format) -> System.Drawing.Drawing2D.GraphicsPath!
 static System.Drawing.Graphics.DefaultCrispRoundedRectangles.get -> bool
 static System.Drawing.Graphics.DefaultCrispRoundedRectangles.set -> void
+static System.Drawing.Imaging.ImageFormat.Jpeg2000.get -> System.Drawing.Imaging.ImageFormat!
+static System.Drawing.Imaging.ImageFormat.Psd.get -> System.Drawing.Imaging.ImageFormat!
 static System.Drawing.Markup.MarkupDocument.FromHtml(string! html, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
 static System.Drawing.Markup.MarkupDocument.FromMarkdown(string! text, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
 static System.Drawing.Text.CssTextMeasurer.Measure(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, System.Drawing.Text.CssTextOptions? options = null) -> System.Drawing.Text.CssTextMetrics!

@@ -1091,6 +1091,10 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// <see cref="SetPropertyItem(PropertyItem)"/> before the first <c>Save</c>. Each frame is quantized like a
 	/// single-image GIF save. Saving an animated GIF loaded from a file as GIF (without <c>MultiFrame</c>) also keeps all
 	/// of its frames, delays and loop count.</para>
+	/// <para><b>Animated PNG (SDM extension).</b> The same calls with the PNG encoder write an animated PNG when the
+	/// first image has a <c>PropertyTagFrameDelay</c> item, which sets the delays as for GIF; <c>PropertyTagLoopCount</c>
+	/// sets how often it plays (forever without it). Saving an animated PNG loaded from a file as PNG keeps its frames,
+	/// delays and loop count.</para>
 	/// </remarks>
 	public void SaveAdd(Image image, EncoderParameters? encoderParams)
 	{
@@ -1663,7 +1667,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 
 	private static ImageFormat KnownFormat(Guid guid)
 	{
-		foreach (ImageFormat format in new[] { ImageFormat.MemoryBmp, ImageFormat.Bmp, ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.Gif, ImageFormat.Tiff, ImageFormat.Icon, ImageFormat.Emf, ImageFormat.Wmf, ImageFormat.Exif, ImageFormat.Webp })
+		foreach (ImageFormat format in new[] { ImageFormat.MemoryBmp, ImageFormat.Bmp, ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.Gif, ImageFormat.Tiff, ImageFormat.Icon, ImageFormat.Emf, ImageFormat.Wmf, ImageFormat.Exif, ImageFormat.Webp, ImageFormat.Jpeg2000, ImageFormat.Psd })
 		{
 			if (format.Guid == guid)
 			{
@@ -1711,10 +1715,12 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 
 		long? flag = encoderParams?.Find(Imaging.Encoder.SaveFlag)?.GetInteger();
 		if (flag == (long)EncoderValue.MultiFrame
-			&& (encoder.FormatID == ImageFormat.Tiff.Guid || encoder.FormatID == ImageFormat.Gif.Guid || pdf))
+			&& (encoder.FormatID == ImageFormat.Tiff.Guid || encoder.FormatID == ImageFormat.Gif.Guid || pdf
+				|| (encoder.FormatID == ImageFormat.Png.Guid && this.properties.Exists(p => p.Id == PropertyTags.FrameDelay))))
 		{
 			// GDI+ starts a multi-frame file: SaveAdd adds frames, Flush (or LastFrame) writes it. A file name keeps its
-			// file open until then. A PDF file adds a page per image, like the pages of a TIFF file.
+			// file open until then. A PDF file adds a page per image, like the pages of a TIFF file. A PNG file becomes an
+			// animation (beyond GDI+) only when the image has frame delays: without them it is written now, as in GDI+.
 			this.saveSession?.Abandon();
 			this.saveSession = new MultiFrameSaveSession(stream, ownStream, encoder, encoderParams, this.properties);
 			this.saveSession.Add(this);
@@ -1732,7 +1738,8 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 
 		if (this.frames is { Count: > 1 } animation
 			&& ((encoder.FormatID == ImageFormat.Webp.Guid && this.rawFormat == ImageFormat.Webp.Guid)
-				|| (encoder.FormatID == ImageFormat.Gif.Guid && this.rawFormat == RawFormats.Gif)))
+				|| (encoder.FormatID == ImageFormat.Gif.Guid && this.rawFormat == RawFormats.Gif)
+				|| (encoder.FormatID == ImageFormat.Png.Guid && this.rawFormat == RawFormats.Png)))
 		{
 			// An animation saved in its own format keeps its frames (WebP as SDM did before; GIF: GDI+ parity
 			// unverified, see the codecs/gif-anim-resave corpus case). The active frame is written as it is now.

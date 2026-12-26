@@ -6,8 +6,14 @@ using System.Drawing.Engine.Codecs;
 using System.Drawing.Engine.Codecs.Bmp;
 using System.Drawing.Engine.Codecs.Common;
 using System.Drawing.Engine.Codecs.Ico;
+using System.Drawing.Engine.Codecs.Jpeg2000;
 using System.Drawing.Engine.Codecs.Png;
+using System.Drawing.Engine.Codecs.Psd;
+using System.Drawing.Engine.Codecs.Raw;
 using System.Drawing.Engine.Pixels;
+using System.Drawing.Engine.Tests.Codecs.Psd;
+using System.Drawing.Engine.Tests.Codecs.Raw;
+using System.Drawing.Engine.Tests.Codecs.Tiff;
 using System.Text;
 using Xunit;
 using Xunit.Abstractions;
@@ -102,6 +108,53 @@ public class CodecMutationTests
 			}
 		}, null);
 	}
+
+	[Fact]
+	public void MutatedAnimatedPngs()
+	{
+		using MemoryStream encoded = new();
+		PngEncoder.EncodeAnimation(new[] { PixelTestHelper.Random(9, 7, PixelLayout.Format32bppArgb, 1), PixelTestHelper.Random(9, 7, PixelLayout.Format32bppArgb, 2) }, new[] { 5 }, 1, encoded);
+		List<byte[]> seeds = new() { encoded.ToArray(), Corpus("Apng", "rgba.png"), Corpus("Apng", "palette.png") };
+		this.Run("APNG", seeds, d =>
+		{
+			if (PngDecoder.OpenAnimation(d, PngDecoderOptions.GdiPlus, Limits, out _) is { } source)
+			{
+				source.DecodeFrame(source.FrameCount - 1);
+			}
+		}, FixPngCrcs);
+	}
+
+	[Fact]
+	public void MutatedJpeg2000Files()
+	{
+		List<byte[]> seeds = new() { Corpus("Jpeg2000", "alpha.jp2"), Corpus("Jpeg2000", "precincts.j2k"), Corpus("Jpeg2000", "tiles.jp2"), Corpus("Jpeg2000", "gray16.jp2") };
+		this.Run("JPEG 2000", seeds, d => Jpeg2000Decoder.Decode(d, Limits), null);
+	}
+
+	[Fact]
+	public void MutatedPhotoshopFiles()
+	{
+		List<byte[]> seeds = new()
+		{
+			PsdTests.Build(3, 4, 8, 1, false, PsdTests.Sample, PsdTests.Resource(0x03ED, new byte[16]), layerCount: -1),
+			PsdTests.Build(3, 3, 16, 3, true, PsdTests.Sample),
+			PsdTests.Build(2, 1, 8, 0, false, PsdTests.Sample, colorData: new byte[768]),
+			PsdTests.Build(9, 3, 32, 2, false, PsdTests.Sample),
+			PsdTests.Build(4, 5, 8, 1, true, PsdTests.Sample),
+		};
+		this.Run("PSD", seeds, d => PsdDecoder.Decode(d, Limits), null);
+	}
+
+	[Fact]
+	public void MutatedCameraRawFiles()
+	{
+		TiffTestBuilder builder = new();
+		TiffTestBuilder.Page page = builder.AddPage().Basic(16, 8, 8, 3, 6, 7).Raw(0xC612, 1, new byte[] { 1, 4, 0, 0 }, 4).Chunk(CameraRawTests.Jpeg(16, 8));
+		page.SubIfds.Add((330, new() { (262, 3, TiffTestBuilder.Shorts(32803), 1) }));
+		this.Run("raw", new List<byte[]> { builder.Build() }, d => CameraRaw.FindPreview(d, Limits, out _), null);
+	}
+
+	private static byte[] Corpus(string folder, string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Codecs", folder, name));
 
 	private static void FixPngCrcs(byte[] data)
 	{

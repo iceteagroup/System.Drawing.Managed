@@ -15,7 +15,7 @@ max_files="${2:-200}"
 max_kib="${3:-64}"
 
 declare -A extensions=(
-  [image]="png jpg jpeg gif bmp tif tiff webp avif heic ico"
+  [image]="png jpg jpeg gif bmp tif tiff webp avif heic ico jp2 j2k psd"
   [svg]="svg"
   [font]="ttf otf ttc woff woff2"
   [metafile]="emf wmf"

@@ -7,7 +7,10 @@ using System.Drawing.Engine.Codecs.Gif;
 using System.Drawing.Engine.Codecs.Heif;
 using System.Drawing.Engine.Codecs.Ico;
 using System.Drawing.Engine.Codecs.Jpeg;
+using System.Drawing.Engine.Codecs.Jpeg2000;
 using System.Drawing.Engine.Codecs.Png;
+using System.Drawing.Engine.Codecs.Psd;
+using System.Drawing.Engine.Codecs.Raw;
 using System.Drawing.Engine.Codecs.Tiff;
 using System.Drawing.Engine.Codecs.WebP;
 using System.Drawing.Engine.Memory;
@@ -18,7 +21,8 @@ namespace System.Drawing.Imaging;
 /// <summary>
 /// Decodes and encodes images through the engine codecs (PNG, BMP/DIB, ICO/CUR, GIF, JPEG), with GDI+ behaviour:
 /// the pixel layouts GDI+ reports, its property items and its exceptions. TIFF (multi-page, lazily decoded pages)
-/// and WebP are engine codecs too; WebP is not a GDI+ format and keeps SDM's behaviour.
+/// and WebP are engine codecs too; WebP is not a GDI+ format and keeps SDM's behaviour. Animated PNG, JPEG 2000,
+/// Photoshop files and the previews of camera raw files are beyond GDI+.
 /// </summary>
 internal static class ImageCodecs
 {
@@ -102,6 +106,16 @@ internal static class ImageCodecs
 			return RawFormats.Heif;
 		}
 
+		if (Jpeg2000Decoder.IsJpeg2000(data))
+		{
+			return RawFormats.Jpeg2000;
+		}
+
+		if (PsdDecoder.IsPsd(data))
+		{
+			return RawFormats.Psd;
+		}
+
 		return Guid.Empty;
 	}
 
@@ -180,7 +194,7 @@ internal static class ImageCodecs
 
 	/// <summary>
 	/// Encodes several frames into one file (<see cref="Image.SaveAdd(EncoderParameters)"/>): pages of a TIFF or
-	/// frames of an animated GIF.
+	/// frames of an animated GIF or PNG.
 	/// </summary>
 	/// <param name="frames">The frames.</param>
 	/// <param name="properties">The property items of the first image.</param>
@@ -201,6 +215,15 @@ internal static class ImageCodecs
 		else if (codec.FormatID == RawFormats.Gif)
 		{
 			EncodeGif(frames, properties, output, saveAdd && !GifSaveAddFrames);
+		}
+		else if (codec.FormatID == RawFormats.Png && frames.Count > 1)
+		{
+			PngEncoder.EncodeAnimation(
+				frames,
+				GifEncoder.ReadFrameDelays(properties) ?? Array.Empty<int>(),
+				GifEncoder.ReadLoopCount(properties) ?? 0,
+				output,
+				new PngEncoderOptions { Properties = properties });
 		}
 		else
 		{
@@ -256,8 +279,16 @@ internal static class ImageCodecs
 		Guid format = Identify(data);
 		if (format == RawFormats.Png)
 		{
-			DecodedImage png = PngDecoder.Decode(data, PngDecoderOptions.GdiPlus);
-			return FromDecoded(png, hasRealDpi: HasProperty(png, PropertyTags.PixelPerUnitX));
+			// Beyond GDI+, which shows the default image: an animated PNG has its frames, like an animated GIF.
+			if (PngDecoder.OpenAnimation(data, PngDecoderOptions.GdiPlus, CodecLimits.Default, out DecodedImage? png) is not { } animation)
+			{
+				return FromDecoded(png!, hasRealDpi: HasProperty(png!, PropertyTags.PixelPerUnitX));
+			}
+
+			DecodedImageData animated = new(animation.DecodeFrame(0), RawFormats.Png) { Frames = new PngFrameProvider(animation) };
+			animated.Properties.AddRange(animation.Properties);
+			animated.HasRealDpi = animated.Properties.Exists(p => p.Id == PropertyTags.PixelPerUnitX);
+			return animated;
 		}
 
 		if (format == RawFormats.Jpeg)
@@ -352,6 +383,14 @@ internal static class ImageCodecs
 
 		if (format == RawFormats.Tiff)
 		{
+			// Beyond GDI+: a camera raw file shows its JPEG preview, and is a JPEG image from here on.
+			if (CameraRaw.FindPreview(data, CodecLimits.Default, out List<PropertyEntry> rawProperties) is byte[] preview)
+			{
+				DecodedImageData photo = DecodeCore(preview);
+				photo.Properties.AddRange(rawProperties.FindAll(p => !photo.Properties.Exists(e => e.Id == p.Id)));
+				return photo;
+			}
+
 			TiffFile tiff = TiffFile.Open(data, data.Length);
 			DecodedImageData page = new(tiff.DecodePage(0), RawFormats.Tiff);
 			page.Properties.AddRange(tiff.GetProperties(0));
@@ -380,6 +419,18 @@ internal static class ImageCodecs
 				? AvifDecoder.Decode(heif, CodecLimits.Default)
 				: HeicDecoder.Decode(data, heif, CodecLimits.Default);
 			return FromDecoded(decoded, hasRealDpi: false);
+		}
+
+		if (format == RawFormats.Jpeg2000)
+		{
+			DecodedImage jpeg2000 = Jpeg2000Decoder.Decode(data, CodecLimits.Default);
+			return FromDecoded(jpeg2000, hasRealDpi: jpeg2000.Frames[0].Pixels.DpiX != 96f);
+		}
+
+		if (format == RawFormats.Psd)
+		{
+			DecodedImage psd = PsdDecoder.Decode(data, CodecLimits.Default);
+			return FromDecoded(psd, hasRealDpi: psd.Frames[0].Pixels.DpiX != 96f);
 		}
 
 		throw new InvalidDataException("The data is not a supported image format.");

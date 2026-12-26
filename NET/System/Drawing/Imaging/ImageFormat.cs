@@ -110,6 +110,24 @@ namespace System.Drawing.Imaging
 		/// </remarks>
 		public static ImageFormat Pdf { get; } = new ImageFormat(new Guid("{a5c1d5f0-7c4b-4e2e-9b8f-5d0f2c3e4a71}"));
 
+		/// <summary>
+		/// Gets the JPEG 2000 image format (JP2 files and codestreams).
+		/// </summary>
+		/// <remarks>
+		/// An extension of System.Drawing.Managed: GDI+ has no JPEG 2000 format. The GUID is fixed and not a GDI+ one. SDM
+		/// loads images of this format; it cannot save them.
+		/// </remarks>
+		public static ImageFormat Jpeg2000 { get; } = new ImageFormat(new Guid("{7c1a9f3e-52d4-4b0e-8f6b-2e9d4c7a1b58}"));
+
+		/// <summary>
+		/// Gets the Adobe Photoshop image format (PSD and PSB files).
+		/// </summary>
+		/// <remarks>
+		/// An extension of System.Drawing.Managed: GDI+ has no Photoshop format. The GUID is fixed and not a GDI+ one. SDM
+		/// loads the flattened picture of these files, not their layers; it cannot save them.
+		/// </remarks>
+		public static ImageFormat Psd { get; } = new ImageFormat(new Guid("{e3b7d2c4-1f86-4a59-9d0c-6b5a8e2f7c13}"));
+
 		/// <inheritdoc/>
 		public override bool Equals([NotNullWhen(true)] object? o)
 		{
@@ -209,6 +227,16 @@ namespace System.Drawing.Imaging
 			if (this.Guid == Pdf.Guid)
 			{
 				return "Pdf";
+			}
+
+			if (this.Guid == Jpeg2000.Guid)
+			{
+				return "Jpeg2000";
+			}
+
+			if (this.Guid == Psd.Guid)
+			{
+				return "Psd";
 			}
 
 			return $"[ImageFormat: {this.guid}]";

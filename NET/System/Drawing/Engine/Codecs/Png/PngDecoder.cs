@@ -29,8 +29,8 @@ namespace System.Drawing.Engine.Codecs.Png;
 /// </list>
 /// <para>Chunk handling: a CRC error in a critical chunk (IHDR, PLTE, IDAT, IEND) throws; an ancillary chunk with a
 /// bad CRC is ignored, the libpng default that GDI+ is believed to follow (GDI+ parity: unverified, check a PNG with a
-/// corrupted tEXt CRC loads). Unknown critical chunks throw; APNG chunks (acTL, fcTL, fdAT) are ignored, so the
-/// default image (IDAT) is the only frame, like GDI+. Missing or truncated image data throws; data after the image
+/// corrupted tEXt CRC loads). Unknown critical chunks throw; <c>Decode</c> ignores the animation chunks (acTL, fcTL,
+/// fdAT) and gives the default image (IDAT), like GDI+; <c>OpenAnimation</c> gives the frames of an animated PNG. Missing or truncated image data throws; data after the image
 /// data and a missing IEND are accepted (GDI+ parity: unverified, check a PNG truncated in IEND).</para>
 /// <para>Metadata as GDI+ property items (GDI+ parity: unverified, check Image.PropertyIdList of a PNG with these
 /// chunks): gAMA → PropertyTagGamma (100000/gAMA), cHRM → WhitePoint and PrimaryChromaticities, sRGB →
@@ -39,7 +39,7 @@ namespace System.Drawing.Engine.Codecs.Png;
 /// ImageDescription, Copyright, SoftwareUsed, EquipModel. iTXt and other keywords are ignored (GDI+'s PNG codec
 /// predates iTXt support; unverified). pHYs in metres sets the resolution; otherwise it stays 96 dpi.</para>
 /// </remarks>
-internal static class PngDecoder
+internal static partial class PngDecoder
 {
 	private const int MaxTextKeyword = 79;
 
@@ -120,6 +120,11 @@ internal static class PngDecoder
 	{
 		options ??= PngDecoderOptions.Default;
 		limits ??= CodecLimits.Default;
+		return DecodeStill(ReadFile(data, options, limits), options, limits);
+	}
+
+	private static State ReadFile(ReadOnlyMemory<byte> data, PngDecoderOptions options, CodecLimits limits)
+	{
 		PngHeader header = ReadHeader(data.Span, !options.Lenient);
 		CodecGuard.CheckDimensions(header.Width, header.Height, limits);
 
@@ -136,17 +141,26 @@ internal static class PngDecoder
 			throw new InvalidDataException("The indexed PNG file has no palette.");
 		}
 
+		return state;
+	}
+
+	private static DecodedImage DecodeStill(State state, PngDecoderOptions options, CodecLimits limits)
+	{
 		DecodedImage image = new() { RawFormat = RawFormats.Png };
 		image.Properties.AddRange(state.Properties);
 		PixelBuffer pixels = DecodePixels(state, options, limits);
+		SetResolution(pixels, state);
+		image.Frames.Add(new DecodedFrame(pixels));
+		return image;
+	}
+
+	private static void SetResolution(PixelBuffer pixels, State state)
+	{
 		if (state.PhysUnit == 1 && state.PhysX > 0 && state.PhysY > 0)
 		{
 			pixels.DpiX = (float)(state.PhysX * 0.0254);
 			pixels.DpiY = (float)(state.PhysY * 0.0254);
 		}
-
-		image.Frames.Add(new DecodedFrame(pixels));
-		return image;
 	}
 
 	private static PngHeader ParseHeader(ReadOnlySpan<byte> ihdr)
@@ -240,6 +254,11 @@ internal static class PngDecoder
 				}
 
 				state.Idat.Add(chunkMemory);
+				if (!afterIdat)
+				{
+					state.Animation?.StartDefaultImage();
+				}
+
 				afterIdat = true;
 				continue;
 			}
@@ -335,6 +354,22 @@ internal static class PngDecoder
 						}
 					}
 
+					break;
+
+				case PngFormat.Actl:
+					if (!afterIdat && state.Animation == null)
+					{
+						state.Animation = AnimationControl.Read(chunk, state.Header);
+					}
+
+					break;
+
+				case PngFormat.Fctl:
+					state.Animation?.AddFrame(chunk);
+					break;
+
+				case PngFormat.Fdat:
+					state.Animation?.AddData(chunkMemory);
 					break;
 
 				case PngFormat.Time:
@@ -721,7 +756,7 @@ internal static class PngDecoder
 
 	private sealed class State
 	{
-		public List<ReadOnlyMemory<byte>> Idat { get; } = new();
+		public List<ReadOnlyMemory<byte>> Idat { get; init; } = new();
 
 		public List<PropertyEntry> Properties { get; } = new();
 
@@ -742,6 +777,20 @@ internal static class PngDecoder
 		public uint PhysX { get; set; }
 
 		public uint PhysY { get; set; }
+
+		public AnimationControl? Animation { get; set; }
+
+		/// <summary>Returns the state to decode an animation frame with: its header and data, and the colors of this file.</summary>
+		public State ForFrame(PngHeader header, List<ReadOnlyMemory<byte>> data) => new()
+		{
+			Header = header,
+			Idat = data,
+			Palette = this.Palette,
+			HasTransparency = this.HasTransparency,
+			Key = this.Key,
+			Gamma = this.Gamma,
+			HasColorSpace = this.HasColorSpace,
+		};
 
 		public void AddProperty(PropertyEntry entry)
 		{

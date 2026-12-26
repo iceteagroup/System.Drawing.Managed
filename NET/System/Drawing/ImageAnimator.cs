@@ -9,7 +9,7 @@ using System.Drawing.Imaging;
 namespace System.Drawing;
 
 /// <summary>
-/// Animates an image that has time-based frames (an animated GIF).
+/// Animates an image that has time-based frames (an animated GIF or PNG).
 /// </summary>
 /// <remarks>
 /// <para><see cref="Animate(Image, EventHandler)"/> registers an image; a timer raises the handler (with the image as

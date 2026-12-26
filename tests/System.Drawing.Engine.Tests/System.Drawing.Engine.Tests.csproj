@@ -15,6 +15,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../NET/System/Drawing/Engine/**/*.cs" LinkBase="Engine" />
+    <!--The JPEG 2000 decoder of the PDF engine, which Codecs/Jpeg2000 uses.-->
+    <Compile Include="../../NET/System/Drawing/Pdf/Engine/Imaging/Codecs/Jpx/*.cs" LinkBase="Jpx" />
     <!--The BCL members .NET Framework lacks, which the engine calls through these helpers.-->
     <Compile Include="../../NET/System/Drawing/Compat/*.cs" LinkBase="Compat" />
     <!--The zlib stream of the net48 build (Polyfills/ZLibStream.cs), tested here against the framework's ZLibStream.-->
@@ -26,6 +28,9 @@
     <None Include="Text/OpenType/ColorFonts/*.ttf;Text/OpenType/ColorFonts/*.png" CopyToOutputDirectory="PreserveNewest" />
     <!--The AVIF corpus (tools/AvifCorpus/make_corpus.py): files, dav1d plane hashes (golden.json) and avifdec PNGs.-->
     <None Include="Codecs/Avif/Corpus/*" CopyToOutputDirectory="PreserveNewest" />
+    <!--The animated PNG corpus (tools/ApngCorpus/make_corpus.js) and its frames by Chromium; the JPEG 2000 corpus
+        (tools/Jp2Corpus/make_corpus.py) and its pixels by OpenJPEG.-->
+    <None Include="Codecs/Apng/*.png;Codecs/Jpeg2000/*.jp2;Codecs/Jpeg2000/*.j2k;Codecs/Jpeg2000/*.png" CopyToOutputDirectory="PreserveNewest" />
     <!--HEIC files (heif-enc with x265) and their RGBA images by heif-convert.-->
     <None Include="Codecs/Heic/*.heic;Codecs/Heic/*.png" CopyToOutputDirectory="PreserveNewest" />
     <!--The ICC corpus (tools/IccCorpus/make_profiles.py): profiles and LittleCMS references.-->

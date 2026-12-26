@@ -96,6 +96,10 @@ namespace System.Drawing
 				return ImageFormat.Svg;
 			else if (strFormat.Equals("Pdf", StringComparison.OrdinalIgnoreCase))
 				return ImageFormat.Pdf;
+			else if (strFormat.Equals("Jpeg2000", StringComparison.OrdinalIgnoreCase))
+				return ImageFormat.Jpeg2000;
+			else if (strFormat.Equals("Psd", StringComparison.OrdinalIgnoreCase))
+				return ImageFormat.Psd;
 
 			// If no match found, throw a format exception.
 			throw new FormatException(String.Format(SR.ConvertInvalidPrimitive, strFormat, nameof(ImageFormat)));
@@ -198,7 +202,9 @@ namespace System.Drawing
 				ImageFormat.Heif,
 				ImageFormat.Webp,
 				ImageFormat.Svg,
-				ImageFormat.Pdf
+				ImageFormat.Pdf,
+				ImageFormat.Jpeg2000,
+				ImageFormat.Psd
 			});
 		}
 

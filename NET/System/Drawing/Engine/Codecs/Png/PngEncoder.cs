@@ -21,7 +21,7 @@ namespace System.Drawing.Engine.Codecs.Png;
 /// <c>Image.Save</c> with <c>ImageFormat.Icon</c> also lands here: GDI+ has no ICO encoder and, as documented for
 /// <c>Image.Save</c>, uses the PNG encoder when no encoder exists for the format.
 /// </remarks>
-internal static class PngEncoder
+internal static partial class PngEncoder
 {
 	/// <summary>Encodes a pixel buffer as PNG.</summary>
 	/// <param name="pixels">The pixels.</param>
@@ -32,13 +32,30 @@ internal static class PngEncoder
 		Arguments.ThrowIfNull(pixels);
 		Arguments.ThrowIfNull(output);
 		options ??= PngEncoderOptions.Default;
+		WriteHeader(pixels, output, options);
+		using (DataStream idat = new(output, Math.Max(1, options.MaxIdatSize)))
+		{
+			WriteImageData(pixels, idat, options);
+		}
 
+		PngFormat.WriteChunk(output, PngFormat.IEND, default);
+	}
+
+	/// <summary>Encodes a pixel buffer as a PNG byte array.</summary>
+	/// <param name="pixels">The pixels.</param>
+	/// <param name="options">The options, or <c>null</c> for the defaults.</param>
+	/// <returns>The PNG file.</returns>
+	public static byte[] Encode(PixelBuffer pixels, PngEncoderOptions? options = null)
+	{
+		using PooledOutputStream stream = new();
+		Encode(pixels, stream, options);
+		return stream.ToArray();
+	}
+
+	/// <summary>Writes the signature and the chunks before the image data.</summary>
+	private static void WriteHeader(PixelBuffer pixels, Stream output, PngEncoderOptions options)
+	{
 		(int colorType, int depth) = Target(pixels.Layout);
-		int channels = PngFormat.Channels(colorType);
-		int bitsPerPixel = channels * depth;
-		int bpp = Math.Max(1, bitsPerPixel / 8);
-		int rowBytes = checked((int)((((long)pixels.Width * bitsPerPixel) + 7) / 8));
-
 		output.Write(PngFormat.Signature);
 		Span<byte> ihdr = stackalloc byte[13];
 		BinaryPrimitives.WriteInt32BigEndian(ihdr, pixels.Width);
@@ -75,76 +92,69 @@ internal static class PngEncoder
 		{
 			WriteText(output, options.Properties);
 		}
+	}
 
+	/// <summary>Writes the filtered and compressed scanlines (the zlib stream of the IDAT or fdAT chunks).</summary>
+	private static void WriteImageData(PixelBuffer pixels, Stream output, PngEncoderOptions options)
+	{
+		(int colorType, int depth) = Target(pixels.Layout);
+		int channels = PngFormat.Channels(colorType);
+		int bitsPerPixel = channels * depth;
+		int bpp = Math.Max(1, bitsPerPixel / 8);
+		int rowBytes = checked((int)((((long)pixels.Width * bitsPerPixel) + 7) / 8));
 		PngFilterStrategy strategy = options.Filter;
 		if (strategy == PngFilterStrategy.Adaptive && (colorType == PngFormat.ColorPalette || depth < 8))
 		{
 			strategy = PngFilterStrategy.None;
 		}
 
-		using (IdatStream idat = new(output, Math.Max(1, options.MaxIdatSize)))
+		using ZLibStream zlib = Zlib.CreateCompressor(output, options.Level, leaveOpen: true);
+
+		// one rented scratch buffer: two raw rows (current and previous), each preceded by zero padding for the
+		// filters' left neighbours, then the filtered candidates.
+		const int Pad = PngFilters.Padding;
+		int slot = checked(Pad + rowBytes);
+		int scratchSize = checked((2 * slot) + ((strategy == PngFilterStrategy.Adaptive ? 4 : 1) * rowBytes));
+		byte[] scratch = ArrayBuffers<byte>.Rent(scratchSize);
+		scratch.AsSpan(0, 2 * slot).Clear();
+		Span<byte> buffer = scratch.AsSpan(0, 2 * slot);
+		Span<byte> candidates = scratch.AsSpan(2 * slot, scratchSize - (2 * slot));
+		Span<byte> filterByte = stackalloc byte[1];
+		Span<long> sums = stackalloc long[5];
+		for (int y = 0; y < pixels.Height; y++)
 		{
-			using ZLibStream zlib = Zlib.CreateCompressor(idat, options.Level, leaveOpen: true);
-
-			// one rented scratch buffer: two raw rows (current and previous), each preceded by zero padding for the
-			// filters' left neighbours, then the filtered candidates.
-			const int Pad = PngFilters.Padding;
-			int slot = checked(Pad + rowBytes);
-			int scratchSize = checked((2 * slot) + ((strategy == PngFilterStrategy.Adaptive ? 4 : 1) * rowBytes));
-			byte[] scratch = ArrayBuffers<byte>.Rent(scratchSize);
-			scratch.AsSpan(0, 2 * slot).Clear();
-			Span<byte> buffer = scratch.AsSpan(0, 2 * slot);
-			Span<byte> candidates = scratch.AsSpan(2 * slot, scratchSize - (2 * slot));
-			Span<byte> filterByte = stackalloc byte[1];
-			Span<long> sums = stackalloc long[5];
-			for (int y = 0; y < pixels.Height; y++)
+			Span<byte> current = buffer.Slice((y & 1) * slot, slot);
+			Span<byte> previous = buffer.Slice(((y + 1) & 1) * slot, slot);
+			ToRaw(pixels, y, current.Slice(Pad));
+			ReadOnlySpan<byte> data;
+			if (strategy == PngFilterStrategy.Adaptive)
 			{
-				Span<byte> current = buffer.Slice((y & 1) * slot, slot);
-				Span<byte> previous = buffer.Slice(((y + 1) & 1) * slot, slot);
-				ToRaw(pixels, y, current.Slice(Pad));
-				ReadOnlySpan<byte> data;
-				if (strategy == PngFilterStrategy.Adaptive)
+				PngFilters.FilterAll(current, previous, bpp, candidates, sums);
+				int best = 0;
+				for (int f = 1; f <= 4; f++)
 				{
-					PngFilters.FilterAll(current, previous, bpp, candidates, sums);
-					int best = 0;
-					for (int f = 1; f <= 4; f++)
+					if (sums[f] < sums[best])
 					{
-						if (sums[f] < sums[best])
-						{
-							best = f;
-						}
+						best = f;
 					}
-
-					filterByte[0] = (byte)best;
-					data = best == 0 ? current.Slice(Pad) : candidates.Slice((best - 1) * rowBytes, rowBytes);
-				}
-				else
-				{
-					int f = (int)strategy - 1;
-					filterByte[0] = (byte)f;
-					PngFilters.Filter(f, current.Slice(Pad), previous.Slice(Pad), bpp, candidates);
-					data = candidates.Slice(0, rowBytes);
 				}
 
-				zlib.Write(filterByte);
-				zlib.Write(data);
+				filterByte[0] = (byte)best;
+				data = best == 0 ? current.Slice(Pad) : candidates.Slice((best - 1) * rowBytes, rowBytes);
+			}
+			else
+			{
+				int f = (int)strategy - 1;
+				filterByte[0] = (byte)f;
+				PngFilters.Filter(f, current.Slice(Pad), previous.Slice(Pad), bpp, candidates);
+				data = candidates.Slice(0, rowBytes);
 			}
 
-			ArrayBuffers<byte>.Return(scratch);
+			zlib.Write(filterByte);
+			zlib.Write(data);
 		}
 
-		PngFormat.WriteChunk(output, PngFormat.IEND, default);
-	}
-
-	/// <summary>Encodes a pixel buffer as a PNG byte array.</summary>
-	/// <param name="pixels">The pixels.</param>
-	/// <param name="options">The options, or <c>null</c> for the defaults.</param>
-	/// <returns>The PNG file.</returns>
-	public static byte[] Encode(PixelBuffer pixels, PngEncoderOptions? options = null)
-	{
-		using PooledOutputStream stream = new();
-		Encode(pixels, stream, options);
-		return stream.ToArray();
+		ArrayBuffers<byte>.Return(scratch);
 	}
 
 	private static (int ColorType, int Depth) Target(PixelLayout layout) => layout switch
@@ -353,21 +363,34 @@ internal static class PngEncoder
 
 	private static byte Unpremultiply(int c, int a) => a == 0 ? (byte)0 : (byte)Math.Min(255, ((c * 255) + (a / 2)) / a);
 
-	/// <summary>A write-only stream that frames the bytes written to it as IDAT chunks.</summary>
-	private sealed class IdatStream : Stream
+	/// <summary>
+	/// A write-only stream that frames the bytes written to it as IDAT chunks, or as the fdAT chunks of an animation
+	/// frame, which start with a sequence number.
+	/// </summary>
+	private sealed class DataStream : Stream
 	{
 		private readonly Stream output;
 		private readonly byte[] buffer;
+		private readonly int start;
 		private readonly int size;
 		private int count;
 		private bool disposed;
 
-		public IdatStream(Stream output, int chunkSize)
+		/// <param name="output">The file.</param>
+		/// <param name="chunkSize">The largest number of image data bytes in a chunk.</param>
+		/// <param name="sequence">The sequence number of the first fdAT chunk, or <c>null</c> to write IDAT chunks.</param>
+		public DataStream(Stream output, int chunkSize, uint? sequence = null)
 		{
 			this.output = output;
-			this.buffer = ArrayBuffers<byte>.Rent(chunkSize);
-			this.size = chunkSize;
+			this.start = sequence == null ? 0 : 4;
+			this.size = checked(this.start + chunkSize);
+			this.buffer = ArrayBuffers<byte>.Rent(this.size);
+			this.count = this.start;
+			this.Sequence = sequence;
 		}
+
+		/// <summary>Gets the sequence number of the next fdAT chunk.</summary>
+		public uint? Sequence { get; private set; }
 
 		public override bool CanRead => false;
 
@@ -426,12 +449,19 @@ internal static class PngEncoder
 			base.Dispose(disposing);
 		}
 
-		private void FlushChunk()
+		/// <summary>Writes the buffered bytes as a chunk.</summary>
+		public void FlushChunk()
 		{
-			if (this.count > 0)
+			if (this.count > this.start)
 			{
-				PngFormat.WriteChunk(this.output, PngFormat.IDAT, this.buffer.AsSpan(0, this.count));
-				this.count = 0;
+				if (this.Sequence is uint sequence)
+				{
+					BinaryPrimitives.WriteUInt32BigEndian(this.buffer, sequence);
+					this.Sequence = sequence + 1;
+				}
+
+				PngFormat.WriteChunk(this.output, this.Sequence == null ? PngFormat.IDAT : PngFormat.Fdat, this.buffer.AsSpan(0, this.count));
+				this.count = this.start;
 			}
 		}
 	}

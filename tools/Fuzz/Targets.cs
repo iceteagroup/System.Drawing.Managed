@@ -21,7 +21,7 @@ internal static class Targets
 	/// <summary>The targets by name, with the file extensions their seed corpus uses.</summary>
 	public static readonly IReadOnlyDictionary<string, (Action<byte[]> Run, string[] Extensions)> All = new Dictionary<string, (Action<byte[]>, string[])>(StringComparer.OrdinalIgnoreCase)
 	{
-		["image"] = (Image, new[] { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".avif", ".heic", ".ico" }),
+		["image"] = (Image, new[] { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".avif", ".heic", ".ico", ".jp2", ".j2k", ".psd" }),
 		["svg"] = (Svg, new[] { ".svg", ".svgz" }),
 		["font"] = (Font, new[] { ".ttf", ".otf", ".ttc", ".woff", ".woff2" }),
 		["metafile"] = (Metafile, new[] { ".emf", ".wmf" }),

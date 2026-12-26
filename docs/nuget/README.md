@@ -43,8 +43,10 @@ g.DrawImage(icon, new Rectangle(0, 0, 64, 64));
 
 | Format | Load | Save |
 |---|---|---|
-| BMP, GIF (animated), JPEG, PNG, TIFF (multi-page), WebP | ✓ | ✓ |
+| BMP, GIF (animated), JPEG, PNG (animated), TIFF (multi-page), WebP | ✓ | ✓ |
 | AVIF (managed AV1 decoder), HEIC (operating system decoder) | ✓ | |
+| JPEG 2000, PSD and PSB (flattened picture) | ✓ | |
+| Camera raw: CR2, NEF, ARW, DNG (embedded JPEG preview) | ✓ | |
 | ICO | ✓ | via Icon.Save |
 | WMF, EMF, EMF+ | ✓ played as vectors, enumerated | ✓ recorded |
 | SVG, SVGZ | ✓ as vectors | ✓ |

@@ -2,13 +2,14 @@
 
 using System.Drawing.Engine.Codecs;
 using System.Drawing.Engine.Codecs.Gif;
+using System.Drawing.Engine.Codecs.Png;
 using System.Drawing.Engine.Codecs.Tiff;
 using System.Drawing.Engine.Pixels;
 
 namespace System.Drawing.Imaging;
 
 /// <summary>
-/// The frames of a multi-frame image (GIF animation, TIFF pages), decoded on demand by
+/// The frames of a multi-frame image (GIF or PNG animation, TIFF pages), decoded on demand by
 /// <see cref="Image.SelectActiveFrame(FrameDimension, int)"/>. Each call returns a new buffer the image owns, so
 /// changes made to a frame are lost when another frame is selected, as with GDI+.
 /// </summary>
@@ -75,6 +76,32 @@ internal sealed class GifFrameProvider : ImageFrameProvider
 	/// <summary>Initializes a new instance of the <see cref="GifFrameProvider"/> class.</summary>
 	/// <param name="source">The engine frame source.</param>
 	public GifFrameProvider(GifFrameSource source) => this.source = source;
+
+	/// <inheritdoc/>
+	public override int Count => this.source.FrameCount;
+
+	/// <inheritdoc/>
+	public override Guid Dimension => FrameDimension.Time.Guid;
+
+	/// <inheritdoc/>
+	public override PixelBuffer Decode(int index)
+	{
+		lock (this.sync)
+		{
+			return this.source.DecodeFrame(index);
+		}
+	}
+}
+
+/// <summary>The frames of an animated PNG, composited lazily by the engine's <see cref="PngFrameSource"/>.</summary>
+internal sealed class PngFrameProvider : ImageFrameProvider
+{
+	private readonly PngFrameSource source;
+	private readonly object sync = new();
+
+	/// <summary>Initializes a new instance of the <see cref="PngFrameProvider"/> class.</summary>
+	/// <param name="source">The engine frame source.</param>
+	public PngFrameProvider(PngFrameSource source) => this.source = source;
 
 	/// <inheritdoc/>
 	public override int Count => this.source.FrameCount;

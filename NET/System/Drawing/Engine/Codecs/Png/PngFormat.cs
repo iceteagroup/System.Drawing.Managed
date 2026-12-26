@@ -49,6 +49,15 @@ internal static class PngFormat
 	/// <summary>Chunk type tIME.</summary>
 	public const uint Time = 0x74494D45;
 
+	/// <summary>Chunk type acTL (animation control).</summary>
+	public const uint Actl = 0x6163544C;
+
+	/// <summary>Chunk type fcTL (frame control).</summary>
+	public const uint Fctl = 0x6663544C;
+
+	/// <summary>Chunk type fdAT (frame data).</summary>
+	public const uint Fdat = 0x66644154;
+
 	/// <summary>Colour type 0: greyscale.</summary>
 	public const int ColorGrey = 0;
 

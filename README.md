@@ -36,7 +36,11 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org), [WPF-NT](https:/
 |---|---|---|
 | BMP, GIF, JPEG, PNG, TIFF | yes | yes |
 | ICO | yes | no encoder (as in GDI+); `Icon.Save` writes ICO files |
+| **Animated PNG** | yes, its frames as those of an animated GIF | yes |
 | WebP | yes | yes |
+| **JPEG 2000** (JP2, J2K) | yes | no encoder |
+| **PSD, PSB** (Photoshop) | yes, the flattened picture | no encoder |
+| **Camera raw** (CR2, NEF, ARW, DNG) | the embedded JPEG preview, as a JPEG image | no encoder |
 | **AVIF** (AV1 in HEIF) | yes, decoded by SDM | no encoder |
 | **HEIC** (HEVC in HEIF) | yes, decoded by the operating system's decoder | no encoder |
 | WMF, EMF, EMF+ (`Metafile`) | yes, played as vectors | as a raster format |
@@ -63,6 +67,26 @@ keeps its values.
   Android 11 and later, libheif with an HEVC plugin (`libheif1`, `libheif-plugin-libde265`) on Linux and FreeBSD. Without
   one, loading throws an exception that says what to install. Tested with libheif; the Windows, Apple and Android paths
   are not tested by the repository's test suites.
+
+### Animated PNG, JPEG 2000, Photoshop and camera raw files
+
+These go beyond GDI+ too. All are recognized by content and decoded in managed code on every platform, with 8 bits per
+channel.
+
+- **Animated PNG** works like an animated GIF: `GetFrameCount(FrameDimension.Time)`, `SelectActiveFrame`,
+  `ImageAnimator`, the delays in `PropertyTagFrameDelay` (1/100 s) and the loop count in `PropertyTagLoopCount`. GDI+
+  shows only the still image. `Save` as PNG keeps the animation of a loaded file. To make one, set the frame delay
+  property on the first image, then call `Save` with `EncoderValue.MultiFrame`, `SaveAdd` per frame and `SaveAdd` with
+  `EncoderValue.Flush`. The frames match Chrome's (`tools/ApngCorpus`). An invalid animation loads as its still image.
+- **JPEG 2000** images load as `ImageFormat.Jpeg2000`, with the decoder that PDF files use. The pixels are those of
+  OpenJPEG (`tools/Jp2Corpus`), within 1 level for the irreversible transform. High-throughput JPEG 2000 (JPH) is not supported.
+- **Photoshop** files load as `ImageFormat.Psd`: the flattened picture, in every color mode and depth, with its
+  transparency. Layers are not read. A file saved with "Maximize Compatibility" off has no flattened picture and does
+  not load. CMYK files are converted to RGB without their profile, as CMYK JPEG files are.
+- **Camera raw** files show the largest JPEG preview the camera stored, often the full size of the photo; the sensor data
+  is not developed. The image is a JPEG image (`ImageFormat.Jpeg`) with the camera, orientation, date and exposure
+  properties of the raw file. As with a JPEG file, the orientation is a property and is not applied. A raw file without
+  a preview, such as some DNG files written by phone apps, does not load.
 
 PDF and SVG go beyond GDI+, which has neither format. Both are recognized by content, in managed code on every target.
 

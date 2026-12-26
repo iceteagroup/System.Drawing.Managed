@@ -610,6 +610,7 @@ namespace System.Drawing.Pdf.Engine.Imaging.Codecs
 
 			// decode the tiles; a broken tile leaves its area empty and the others still decode.
 			var complete = !codestream.Truncated;
+			var decodedTiles = 0;
 			var decoder = new JpxTileDecoder(codestream, reduce, planes);
 			foreach (var tile in codestream.Tiles)
 			{
@@ -622,6 +623,7 @@ namespace System.Drawing.Pdf.Engine.Imaging.Codecs
 				try
 				{
 					decoder.Decode(tile);
+					decodedTiles++;
 				}
 				catch (OutOfMemoryException)
 				{
@@ -638,7 +640,16 @@ namespace System.Drawing.Pdf.Engine.Imaging.Codecs
 
 			var image = BuildImage(codestream, file, planes, channels, width, height, reduce);
 			image.IsComplete = complete;
+			image.DecodedTiles = decodedTiles;
+			image.HasSubsampledChroma = IsChromaSubsampled(codestream);
 			return image;
+		}
+
+		// returns whether the components are laid out like luma and sub-sampled chroma.
+		private static bool IsChromaSubsampled(JpxCodestream codestream)
+		{
+			var c = codestream.Components;
+			return c.Length >= 3 && c[0].XRsiz == 1 && c[0].YRsiz == 1 && c[1].XRsiz * c[1].YRsiz > 1 && c[2].XRsiz * c[2].YRsiz > 1;
 		}
 
 		// converts the component planes to interleaved 8-bit channels.

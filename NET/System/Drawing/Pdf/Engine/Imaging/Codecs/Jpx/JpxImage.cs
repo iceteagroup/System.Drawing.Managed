@@ -90,5 +90,15 @@ namespace System.Drawing.Pdf.Engine.Imaging.Codecs
 		/// False when the codestream was truncated or corrupt and only part of it could be decoded.
 		/// </summary>
 		public bool IsComplete;
+
+		/// <summary>
+		/// The number of tiles that were decoded, possibly in part.
+		/// </summary>
+		public int DecodedTiles;
+
+		/// <summary>
+		/// True when the second and third components are sub-sampled and the first is not, as chroma planes are.
+		/// </summary>
+		public bool HasSubsampledChroma;
 	}
 }

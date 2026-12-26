@@ -46,4 +46,10 @@ internal static class RawFormats
 
 	/// <summary>HEIF (AVIF and HEIC): the GUID of System.Drawing.Common's <c>ImageFormat.Heif</c>.</summary>
 	public static readonly Guid Heif = new("b96b3cb6-0728-11d3-9d7b-0000f81ef32e");
+
+	/// <summary>JPEG 2000 (JP2 files and codestreams): the GUID of SDM's <c>ImageFormat.Jpeg2000</c>, not a GDI+ one.</summary>
+	public static readonly Guid Jpeg2000 = new("7c1a9f3e-52d4-4b0e-8f6b-2e9d4c7a1b58");
+
+	/// <summary>Photoshop (PSD, PSB): the GUID of SDM's <c>ImageFormat.Psd</c>, not a GDI+ one.</summary>
+	public static readonly Guid Psd = new("e3b7d2c4-1f86-4a59-9d0c-6b5a8e2f7c13");
 }
