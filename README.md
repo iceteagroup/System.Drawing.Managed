@@ -12,6 +12,10 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org), [WPF-NT](https:/
 [MAUI-NT](https://maui-nt.org), and is used by
 [Wisej.NET](https://wisej.com).
 
+<p align="center">
+<a href="https://systemdrawing-nt.org"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/infographic/infographic-dark.svg"><img src="docs/images/infographic/infographic-light.svg" alt="System.Drawing-NT, New Technology for drawing in .NET. The newest: GDI+ is from 2001, Skia from 2008, Direct2D from 2009, SkiaSharp from 2016, System.Drawing-NT from 2026. The most complete: photos, animations, Photoshop and camera raw files, vectors, PDF documents and metafiles. New ways to draw: fluent calls, an MCP server, an adaptive GPU package and expressions. Every core at work: multithreaded, parallel, with bounded memory. Every platform: Windows, Linux, macOS, Android, iOS and the browser with WebAssembly. All managed code. Free and open source, MIT license." width="100%"></picture></a>
+</p>
+
 ## Targets
 
 - **net48, net8.0, net9.0, net10.0**: everything (imaging, codecs, drawing, text, SVG, metafiles) runs on the
