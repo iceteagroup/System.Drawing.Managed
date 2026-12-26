@@ -1,4 +1,15 @@
 #nullable enable
+System.Drawing.Fluent.GraphicsFluentExtensions
+System.Drawing.Fluent.GraphicsPathFluentExtensions
+System.Drawing.Font.Font(string! familyName, float emSize, System.Drawing.FontStyle style, System.Drawing.GraphicsUnit unit, byte gdiCharSet, bool gdiVerticalFont, int weight, float letterSpacing, float lineHeight) -> void
+System.Drawing.Font.LetterSpacing.get -> float
+System.Drawing.Font.LetterSpacing.init -> void
+System.Drawing.Font.LineHeight.get -> float
+System.Drawing.Font.LineHeight.init -> void
+System.Drawing.Font.Weight.get -> int
+System.Drawing.Font.Weight.init -> void
+System.Drawing.Graphics.CrispRoundedRectangles.get -> bool
+System.Drawing.Graphics.CrispRoundedRectangles.set -> void
 System.Drawing.Graphics.DrawHtml(string? html, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> void
 System.Drawing.Graphics.DrawMarkdown(string? text, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> void
 System.Drawing.Graphics.MeasureHtml(string? html, System.Drawing.Font! font, float width, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.SizeF
@@ -73,25 +84,265 @@ System.Drawing.Svg.SvgLimits.MaxRenderedElements.get -> int
 System.Drawing.Svg.SvgLimits.MaxRenderedElements.set -> void
 System.Drawing.Svg.SvgRenderOptions.CancellationToken.get -> System.Threading.CancellationToken
 System.Drawing.Svg.SvgRenderOptions.CancellationToken.set -> void
+System.Drawing.Text.CssTextMetrics.CharactersFitted.get -> int
+System.Drawing.Text.CssTextMetrics.LinesFilled.get -> int
 System.Drawing.Text.TextMeasurer
 System.Drawing.TextureBrush.InterpolationMode.get -> System.Drawing.Drawing2D.InterpolationMode
 System.Drawing.TextureBrush.InterpolationMode.set -> void
+static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Rectangle rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.RectangleF rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, float x, float y, float width, float height, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, int x, int y, int width, int height, int startAngle, int sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Background(this System.Drawing.Graphics! graphics, System.Drawing.Color color) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Bezier(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point pt1, System.Drawing.Point pt2, System.Drawing.Point pt3, System.Drawing.Point pt4) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Bezier(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF pt1, System.Drawing.PointF pt2, System.Drawing.PointF pt3, System.Drawing.PointF pt4) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Bezier(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Beziers(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Beziers(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Beziers(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Beziers(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Clip(this System.Drawing.Graphics! graphics, System.Drawing.Region! value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClipOut(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.GraphicsPath! path) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClipOut(this System.Drawing.Graphics! graphics, System.Drawing.Rectangle rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClipOut(this System.Drawing.Graphics! graphics, System.Drawing.RectangleF rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClipOut(this System.Drawing.Graphics! graphics, System.Drawing.Region! region) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClipTo(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.GraphicsPath! path) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClipTo(this System.Drawing.Graphics! graphics, System.Drawing.Rectangle rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClipTo(this System.Drawing.Graphics! graphics, System.Drawing.RectangleF rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClipTo(this System.Drawing.Graphics! graphics, System.Drawing.Region! region) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.PointF[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.PointF[]! points, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.PointF[]! points, System.Drawing.Drawing2D.FillMode fillMode, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.PointF[]! points, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Point[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Point[]! points, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Point[]! points, System.Drawing.Drawing2D.FillMode fillMode, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Point[]! points, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.ReadOnlySpan<System.Drawing.Point> points, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.ReadOnlySpan<System.Drawing.Point> points, System.Drawing.Drawing2D.FillMode fillMode, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.ReadOnlySpan<System.Drawing.PointF> points, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.ReadOnlySpan<System.Drawing.PointF> points, System.Drawing.Drawing2D.FillMode fillMode, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points, float tension, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points, float tension, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.ReadOnlySpan<System.Drawing.Point> points, float tension, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.ReadOnlySpan<System.Drawing.PointF> points, float tension, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.CompositingMode(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.CompositingMode value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.CompositingQuality(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.CompositingQuality value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.CrispRoundedRectangles(this System.Drawing.Graphics! graphics, bool value = true) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.CssTextOptions(this System.Drawing.Graphics! graphics, System.Drawing.Text.CssTextOptions? value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points, int offset, int numberOfSegments) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points, int offset, int numberOfSegments, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points, int offset, int numberOfSegments) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points, int offset, int numberOfSegments, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.ReadOnlySpan<System.Drawing.Point> points, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.ReadOnlySpan<System.Drawing.Point> points, int offset, int numberOfSegments, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.ReadOnlySpan<System.Drawing.PointF> points, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.ReadOnlySpan<System.Drawing.PointF> points, int offset, int numberOfSegments) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.ReadOnlySpan<System.Drawing.PointF> points, int offset, int numberOfSegments, float tension) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Ellipse(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Rectangle rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Ellipse(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.RectangleF rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Ellipse(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, float x, float y, float width, float height) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Ellipse(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, int x, int y, int width, int height) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Ellipse(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Rectangle rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Ellipse(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.RectangleF rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Ellipse(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, float x, float y, float width, float height) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Ellipse(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, int x, int y, int width, int height) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.FractionalGridFitAdvances(this System.Drawing.Graphics! graphics, bool value = true) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Html(this System.Drawing.Graphics! graphics, string? html, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Icon(this System.Drawing.Graphics! graphics, System.Drawing.Icon! icon, System.Drawing.Rectangle targetRect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Icon(this System.Drawing.Graphics! graphics, System.Drawing.Icon! icon, int x, int y) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Point point) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.PointF point) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.PointF[]! destPoints) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.PointF[]! destPoints, System.Drawing.RectangleF srcRect, System.Drawing.GraphicsUnit srcUnit) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.PointF[]! destPoints, System.Drawing.RectangleF srcRect, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Imaging.ImageAttributes? imageAttr) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Point[]! destPoints) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Point[]! destPoints, System.Drawing.Rectangle srcRect, System.Drawing.GraphicsUnit srcUnit) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Point[]! destPoints, System.Drawing.Rectangle srcRect, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Imaging.ImageAttributes? imageAttr) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Rectangle destRect, System.Drawing.Rectangle srcRect, System.Drawing.GraphicsUnit srcUnit) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Rectangle destRect, float srcX, float srcY, float srcWidth, float srcHeight, System.Drawing.GraphicsUnit srcUnit) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Rectangle destRect, float srcX, float srcY, float srcWidth, float srcHeight, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Imaging.ImageAttributes? imageAttr) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Rectangle destRect, int srcX, int srcY, int srcWidth, int srcHeight, System.Drawing.GraphicsUnit srcUnit) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Rectangle destRect, int srcX, int srcY, int srcWidth, int srcHeight, System.Drawing.GraphicsUnit srcUnit, System.Drawing.Imaging.ImageAttributes? imageAttr) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Rectangle rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.RectangleF destRect, System.Drawing.RectangleF srcRect, System.Drawing.GraphicsUnit srcUnit) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.RectangleF rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, float x, float y) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, float x, float y, System.Drawing.RectangleF srcRect, System.Drawing.GraphicsUnit srcUnit) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, float x, float y, float width, float height) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, int x, int y) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, int x, int y, System.Drawing.Rectangle srcRect, System.Drawing.GraphicsUnit srcUnit) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, int x, int y, int width, int height) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.InterpolationMode(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.InterpolationMode value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Isolate(this System.Drawing.Graphics! graphics, System.Action<System.Drawing.Graphics!>! draw) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Line(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point pt1, System.Drawing.Point pt2) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Line(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF pt1, System.Drawing.PointF pt2) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Line(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, float x1, float y1, float x2, float y2) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Line(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, int x1, int y1, int x2, int y2) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Lines(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Lines(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Lines(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Lines(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Markdown(this System.Drawing.Graphics! graphics, string? text, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.PageScale(this System.Drawing.Graphics! graphics, float value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.PageUnit(this System.Drawing.Graphics! graphics, System.Drawing.GraphicsUnit value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Path(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Drawing2D.GraphicsPath! path) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Path(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Drawing2D.GraphicsPath! path) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Pie(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Rectangle rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Pie(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.RectangleF rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Pie(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, float x, float y, float width, float height, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Pie(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, int x, int y, int width, int height, int startAngle, int sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Pie(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Rectangle rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Pie(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.RectangleF rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Pie(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, float x, float y, float width, float height, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Pie(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, int x, int y, int width, int height, int startAngle, int sweepAngle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.PixelOffsetMode(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.PixelOffsetMode value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.PointF[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.PointF[]! points, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Point[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Point[]! points, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.ReadOnlySpan<System.Drawing.Point> points, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.ReadOnlySpan<System.Drawing.PointF> points, System.Drawing.Drawing2D.FillMode fillMode) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Polygon(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangle(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Rectangle rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangle(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.RectangleF rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangle(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, float x, float y, float width, float height) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangle(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, int x, int y, int width, int height) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangle(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Rectangle rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangle(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.RectangleF rect) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangle(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, float x, float y, float width, float height) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangle(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, int x, int y, int width, int height) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangles(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.RectangleF[]! rects) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangles(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Rectangle[]! rects) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangles(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, params System.ReadOnlySpan<System.Drawing.Rectangle> rects) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangles(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, params System.ReadOnlySpan<System.Drawing.RectangleF> rects) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangles(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.RectangleF[]! rects) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangles(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Rectangle[]! rects) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangles(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.Rectangle> rects) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rectangles(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.RectangleF> rects) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Region(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Region! region) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.RenderingOrigin(this System.Drawing.Graphics! graphics, System.Drawing.Point value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rotate(this System.Drawing.Graphics! graphics, float angle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Rotate(this System.Drawing.Graphics! graphics, float angle, System.Drawing.Drawing2D.MatrixOrder order) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.RoundedRectangle(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.Rectangle rect, System.Drawing.Size radius) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.RoundedRectangle(this System.Drawing.Graphics! graphics, System.Drawing.Brush! brush, System.Drawing.RectangleF rect, System.Drawing.SizeF radius) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.RoundedRectangle(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Rectangle rect, System.Drawing.Size radius) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.RoundedRectangle(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.RectangleF rect, System.Drawing.SizeF radius) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Scale(this System.Drawing.Graphics! graphics, float sx, float sy) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Scale(this System.Drawing.Graphics! graphics, float sx, float sy, System.Drawing.Drawing2D.MatrixOrder order) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.SmoothingMode(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.SmoothingMode value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.StrictPixelOffset(this System.Drawing.Graphics! graphics, bool value = true) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, System.ReadOnlySpan<char> s, System.Drawing.Font! font, System.Drawing.Brush! brush, System.Drawing.PointF point) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, System.ReadOnlySpan<char> s, System.Drawing.Font! font, System.Drawing.Brush! brush, System.Drawing.PointF point, System.Drawing.StringFormat? format) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, System.ReadOnlySpan<char> s, System.Drawing.Font! font, System.Drawing.Brush! brush, System.Drawing.RectangleF layoutRectangle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, System.ReadOnlySpan<char> s, System.Drawing.Font! font, System.Drawing.Brush! brush, System.Drawing.RectangleF layoutRectangle, System.Drawing.StringFormat? format) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, System.ReadOnlySpan<char> s, System.Drawing.Font! font, System.Drawing.Brush! brush, float x, float y) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, System.ReadOnlySpan<char> s, System.Drawing.Font! font, System.Drawing.Brush! brush, float x, float y, System.Drawing.StringFormat? format) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, string? s, System.Drawing.Font! font, System.Drawing.Brush! brush, System.Drawing.PointF point) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, string? s, System.Drawing.Font! font, System.Drawing.Brush! brush, System.Drawing.PointF point, System.Drawing.StringFormat? format) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, string? s, System.Drawing.Font! font, System.Drawing.Brush! brush, System.Drawing.RectangleF layoutRectangle) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, string? s, System.Drawing.Font! font, System.Drawing.Brush! brush, System.Drawing.RectangleF layoutRectangle, System.Drawing.StringFormat? format) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, string? s, System.Drawing.Font! font, System.Drawing.Brush! brush, float x, float y) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Text(this System.Drawing.Graphics! graphics, string? s, System.Drawing.Font! font, System.Drawing.Brush! brush, float x, float y, System.Drawing.StringFormat? format) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.TextContrast(this System.Drawing.Graphics! graphics, int value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.TextEnhancedContrast(this System.Drawing.Graphics! graphics, float value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.TextGamma(this System.Drawing.Graphics! graphics, float value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.TextLayoutMode(this System.Drawing.Graphics! graphics, System.Drawing.Text.TextLayoutMode value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.TextRenderingHint(this System.Drawing.Graphics! graphics, System.Drawing.Text.TextRenderingHint value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.TextSubpixelOrder(this System.Drawing.Graphics! graphics, System.Drawing.Text.TextSubpixelOrder value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Transform(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.Matrix! value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.TransformElements(this System.Drawing.Graphics! graphics, System.Numerics.Matrix3x2 value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Translate(this System.Drawing.Graphics! graphics, float dx, float dy) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.Translate(this System.Drawing.Graphics! graphics, float dx, float dy, System.Drawing.Drawing2D.MatrixOrder order) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Append(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Drawing2D.GraphicsPath! addingPath, bool connect) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Arc(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Rectangle rect, float startAngle, float sweepAngle) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Arc(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.RectangleF rect, float startAngle, float sweepAngle) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Arc(this System.Drawing.Drawing2D.GraphicsPath! path, float x, float y, float width, float height, float startAngle, float sweepAngle) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Arc(this System.Drawing.Drawing2D.GraphicsPath! path, int x, int y, int width, int height, float startAngle, float sweepAngle) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Bezier(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Point pt1, System.Drawing.Point pt2, System.Drawing.Point pt3, System.Drawing.Point pt4) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Bezier(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.PointF pt1, System.Drawing.PointF pt2, System.Drawing.PointF pt3, System.Drawing.PointF pt4) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Bezier(this System.Drawing.Drawing2D.GraphicsPath! path, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Bezier(this System.Drawing.Drawing2D.GraphicsPath! path, int x1, int y1, int x2, int y2, int x3, int y3, int x4, int y4) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Beziers(this System.Drawing.Drawing2D.GraphicsPath! path, params System.Drawing.PointF[]! points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Beziers(this System.Drawing.Drawing2D.GraphicsPath! path, params System.Drawing.Point[]! points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Beziers(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Beziers(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Close(this System.Drawing.Drawing2D.GraphicsPath! path) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.ClosedCurve(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.PointF[]! points, float tension) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.ClosedCurve(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Point[]! points, float tension) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.ClosedCurve(this System.Drawing.Drawing2D.GraphicsPath! path, System.ReadOnlySpan<System.Drawing.Point> points, float tension) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.ClosedCurve(this System.Drawing.Drawing2D.GraphicsPath! path, System.ReadOnlySpan<System.Drawing.PointF> points, float tension) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.ClosedCurve(this System.Drawing.Drawing2D.GraphicsPath! path, params System.Drawing.PointF[]! points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.ClosedCurve(this System.Drawing.Drawing2D.GraphicsPath! path, params System.Drawing.Point[]! points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.ClosedCurve(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.ClosedCurve(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Curve(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.PointF[]! points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Curve(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.PointF[]! points, float tension) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Curve(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.PointF[]! points, int offset, int numberOfSegments, float tension) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Curve(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Point[]! points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Curve(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Point[]! points, float tension) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Curve(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Point[]! points, int offset, int numberOfSegments, float tension) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Curve(this System.Drawing.Drawing2D.GraphicsPath! path, System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Curve(this System.Drawing.Drawing2D.GraphicsPath! path, System.ReadOnlySpan<System.Drawing.Point> points, float tension) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Curve(this System.Drawing.Drawing2D.GraphicsPath! path, System.ReadOnlySpan<System.Drawing.PointF> points, float tension) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Curve(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Ellipse(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Rectangle rect) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Ellipse(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.RectangleF rect) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Ellipse(this System.Drawing.Drawing2D.GraphicsPath! path, float x, float y, float width, float height) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Ellipse(this System.Drawing.Drawing2D.GraphicsPath! path, int x, int y, int width, int height) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.FillMode(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Drawing2D.FillMode value) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Line(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Point pt1, System.Drawing.Point pt2) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Line(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.PointF pt1, System.Drawing.PointF pt2) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Line(this System.Drawing.Drawing2D.GraphicsPath! path, float x1, float y1, float x2, float y2) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Line(this System.Drawing.Drawing2D.GraphicsPath! path, int x1, int y1, int x2, int y2) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Lines(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.PointF[]! points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Lines(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Point[]! points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Lines(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Lines(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Pie(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Rectangle rect, float startAngle, float sweepAngle) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Pie(this System.Drawing.Drawing2D.GraphicsPath! path, float x, float y, float width, float height, float startAngle, float sweepAngle) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Pie(this System.Drawing.Drawing2D.GraphicsPath! path, int x, int y, int width, int height, float startAngle, float sweepAngle) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Polygon(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.PointF[]! points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Polygon(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Point[]! points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Polygon(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Polygon(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Rectangle(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Rectangle rect) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Rectangle(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.RectangleF rect) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Rectangles(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.RectangleF[]! rects) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Rectangles(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Rectangle[]! rects) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Rectangles(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.Rectangle> rects) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Rectangles(this System.Drawing.Drawing2D.GraphicsPath! path, params System.ReadOnlySpan<System.Drawing.RectangleF> rects) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.RoundedRectangle(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.Rectangle rect, System.Drawing.Size radius) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.RoundedRectangle(this System.Drawing.Drawing2D.GraphicsPath! path, System.Drawing.RectangleF rect, System.Drawing.SizeF radius) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Start(this System.Drawing.Drawing2D.GraphicsPath! path) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Text(this System.Drawing.Drawing2D.GraphicsPath! path, string! s, System.Drawing.FontFamily! family, int style, float emSize, System.Drawing.Point origin, System.Drawing.StringFormat? format) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Text(this System.Drawing.Drawing2D.GraphicsPath! path, string! s, System.Drawing.FontFamily! family, int style, float emSize, System.Drawing.PointF origin, System.Drawing.StringFormat? format) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Text(this System.Drawing.Drawing2D.GraphicsPath! path, string! s, System.Drawing.FontFamily! family, int style, float emSize, System.Drawing.Rectangle layoutRect, System.Drawing.StringFormat? format) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Fluent.GraphicsPathFluentExtensions.Text(this System.Drawing.Drawing2D.GraphicsPath! path, string! s, System.Drawing.FontFamily! family, int style, float emSize, System.Drawing.RectangleF layoutRect, System.Drawing.StringFormat? format) -> System.Drawing.Drawing2D.GraphicsPath!
+static System.Drawing.Graphics.DefaultCrispRoundedRectangles.get -> bool
+static System.Drawing.Graphics.DefaultCrispRoundedRectangles.set -> void
 static System.Drawing.Markup.MarkupDocument.FromHtml(string! html, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
 static System.Drawing.Markup.MarkupDocument.FromMarkdown(string! text, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
+static System.Drawing.Text.CssTextMeasurer.Measure(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, System.Drawing.Text.CssTextOptions? options = null) -> System.Drawing.Text.CssTextMetrics!
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, out int charactersFitted, out int linesFilled, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, float width = 0, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
-System.Drawing.Text.CssTextMetrics.CharactersFitted.get -> int
-System.Drawing.Text.CssTextMetrics.LinesFilled.get -> int
-static System.Drawing.Text.CssTextMeasurer.Measure(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, System.Drawing.Text.CssTextOptions? options = null) -> System.Drawing.Text.CssTextMetrics!
-System.Drawing.Graphics.CrispRoundedRectangles.get -> bool
-System.Drawing.Graphics.CrispRoundedRectangles.set -> void
-static System.Drawing.Graphics.DefaultCrispRoundedRectangles.get -> bool
-static System.Drawing.Graphics.DefaultCrispRoundedRectangles.set -> void
-System.Drawing.Font.Font(string! familyName, float emSize, System.Drawing.FontStyle style, System.Drawing.GraphicsUnit unit, byte gdiCharSet, bool gdiVerticalFont, int weight, float letterSpacing, float lineHeight) -> void
-System.Drawing.Font.LetterSpacing.get -> float
-System.Drawing.Font.LetterSpacing.init -> void
-System.Drawing.Font.LineHeight.get -> float
-System.Drawing.Font.LineHeight.init -> void
-System.Drawing.Font.Weight.get -> int
-System.Drawing.Font.Weight.init -> void

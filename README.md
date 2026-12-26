@@ -1113,6 +1113,40 @@ place as one that is, where a browser shows the alternative text of an image it 
 Code is in the font browsers use for `monospace` on the system (Consolas on Windows, Menlo on macOS, the one of
 fontconfig on Linux) unless `MarkupStyle.MonospaceFontFamily` is set.
 
+## Fluent drawing
+
+The namespace `System.Drawing.Fluent` (an SDM extension) has the methods of `Graphics` and `GraphicsPath` as extension
+methods that return the object they are called on, so that calls can be chained. Code sees them only with the `using`;
+the methods of `Graphics` and `GraphicsPath` themselves do not change.
+
+```csharp
+using System.Drawing.Fluent;
+
+graphics
+    .SmoothingMode(SmoothingMode.AntiAlias)
+    .Rectangle(Brushes.LightBlue, bounds)           // a brush fills
+    .Rectangle(pen, bounds)                         // a pen draws the outline
+    .Isolate(g => g.Translate(100, 100).Rotate(30).Line(pen, 0, 0, 50, 0))
+    .Text("Hello", font, Brushes.Black, 30, 30);
+
+using GraphicsPath path = new GraphicsPath().Line(10, 10, 60, 10).Arc(corner, 270, 90).Close();
+```
+
+| Group | Methods |
+|---|---|
+| Pen or brush | `Rectangle`, `Rectangles`, `RoundedRectangle`, `Ellipse`, `Pie`, `Polygon`, `ClosedCurve`, `Path` |
+| Pen | `Line`, `Lines`, `Arc`, `Bezier`, `Beziers`, `Curve` |
+| Brush | `Region`; `Background(color)` is `Clear` |
+| Content | `Text`, `Image`, `Icon`, `Markdown`, `Html` |
+| Transform | `Translate`, `Rotate`, `Scale` |
+| Clip | `ClipTo` intersects the clip with a rectangle, region or path, `ClipOut` takes one out of it |
+| State | `Isolate(g => ...)` saves the state, draws and restores the state, also after an exception |
+| Settings | the name of the property: `SmoothingMode(...)`, `TextRenderingHint(...)`, `InterpolationMode(...)`... |
+| `GraphicsPath` | the shapes, `Text`, `Append`, `Start` and `Close` (a figure), `FillMode(...)` |
+
+They take the parameters of the methods they call, except the `DrawImage` overloads with a callback. `Clip(region)`
+replaces the clip, as the property does.
+
 ## Texture brushes with hard pixel edges
 
 GDI+ samples a `TextureBrush` bilinearly, whatever the `InterpolationMode` of the graphics, and so does SDM by
