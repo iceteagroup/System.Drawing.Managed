@@ -105,8 +105,8 @@ internal sealed partial class TextGeometry
 				strike = null;
 			}
 
-			Matrix3x2 transform = faceTransform * (Matrix3x2.CreateTranslation(g.X, g.Y) * toWorld);
-			Matrix3x2 device = transform * worldToDevice;
+			Matrix3x2 transform = Multiply(faceTransform, Multiply(Matrix3x2.CreateTranslation(g.X, g.Y), toWorld));
+			Matrix3x2 device = Multiply(transform, worldToDevice);
 			if (hinting != HintingMode.None && Math.Abs(device.M31) < 1 << 24 && Math.Abs(device.M32) < 1 << 24)
 			{
 				// Grid-fitted glyphs start on whole device pixels; hinted vertically only (subpixel text), on whole
@@ -293,6 +293,19 @@ internal sealed partial class TextGeometry
 	}
 
 	private static float MapAxis(float v, float scale, float offset) => float.IsInfinity(v) ? v : (v * scale) + offset;
+
+	/// <summary>
+	/// The matrix product <paramref name="a"/> * <paramref name="b"/>, for the code that runs once per glyph. The operator
+	/// of <see cref="Matrix3x2"/> uses <c>MultiplyAddEstimate</c>, which ReadyToRun code never contains: with CoreCLR on
+	/// iOS, where nothing is compiled at run time, the interpreter runs it (12 calls per product).
+	/// </summary>
+	private static Matrix3x2 Multiply(in Matrix3x2 a, in Matrix3x2 b) => new(
+		(a.M11 * b.M11) + (a.M12 * b.M21),
+		(a.M11 * b.M12) + (a.M12 * b.M22),
+		(a.M21 * b.M11) + (a.M22 * b.M21),
+		(a.M21 * b.M12) + (a.M22 * b.M22),
+		(a.M31 * b.M11) + (a.M32 * b.M21) + b.M31,
+		(a.M31 * b.M12) + (a.M32 * b.M22) + b.M32);
 
 	private static RectangleF TransformBounds(RectangleF r, in Matrix3x2 m)
 	{
