@@ -43,6 +43,7 @@ public sealed class VideoWriter : IDisposable
 	private int audioEnd;
 	private long audioWritten;
 	private int frameCount;
+	private bool failed;
 	private bool closed;
 
 	/// <summary>
@@ -160,7 +161,8 @@ public sealed class VideoWriter : IDisposable
 				graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
 				graphics.PixelOffsetMode = PixelOffsetMode.Half;
 				float scale = Math.Min((float)this.Width / image.Width, (float)this.Height / image.Height);
-				float width = image.Width * scale, height = image.Height * scale;
+				float width = image.Width * scale;
+				float height = image.Height * scale;
 				graphics.DrawImage(image, new RectangleF((this.Width - width) / 2, (this.Height - height) / 2, width, height));
 			}
 
@@ -277,6 +279,10 @@ public sealed class VideoWriter : IDisposable
 	/// Completes the file: writes the frames still being compressed, the rest of the sound and the index. Closing a
 	/// closed writer does nothing.
 	/// </summary>
+	/// <remarks>
+	/// After <see cref="AddFrame(Image)"/> threw an <see cref="IOException"/>, closing completes the file with the
+	/// frames that were written before it.
+	/// </remarks>
 	public void Close()
 	{
 		if (this.closed)
@@ -287,12 +293,17 @@ public sealed class VideoWriter : IDisposable
 		this.closed = true;
 		try
 		{
-			while (this.pending.Count > 0)
+			// After a frame could not be written (the file is full, or the disk is), the caller has had that
+			// exception: the rest is dropped without a second one.
+			while (this.pending.Count > 0 && !this.failed)
 			{
 				this.WriteOldest();
 			}
 
-			this.WriteAudio(all: true);
+			if (!this.failed)
+			{
+				this.WriteAudio(all: true);
+			}
 		}
 		finally
 		{
@@ -368,6 +379,19 @@ public sealed class VideoWriter : IDisposable
 		PendingFrame frame = this.pending.Peek();
 		byte[] picture = frame.Picture.GetAwaiter().GetResult();
 		this.pending.Dequeue();
+		try
+		{
+			this.WriteFrameAndSound(frame, picture);
+		}
+		catch
+		{
+			this.failed = true;
+			throw;
+		}
+	}
+
+	private void WriteFrameAndSound(PendingFrame frame, byte[] picture)
+	{
 		this.file.WriteFrame(picture);
 		this.WriteAudio(all: false);
 		for (int i = 1; i < frame.Count; i++)

@@ -17,19 +17,30 @@ internal sealed class AviFile
 	/// <summary>RIFF sizes are 32 bits, and readers that take them as signed numbers end at 2 GiB.</summary>
 	private const long MaxLength = int.MaxValue;
 
-	private const uint FlagHasIndex = 0x10, FlagIsInterleaved = 0x100, FlagTrustChunkType = 0x800, IndexKeyFrame = 0x10;
-	private const uint VideoChunk = 0x63643030, AudioChunk = 0x62773130; // '00dc' and '01wb', as little-endian numbers
+	private const uint FlagHasIndex = 0x10;
+	private const uint FlagIsInterleaved = 0x100;
+	private const uint FlagTrustChunkType = 0x800;
+	private const uint IndexKeyFrame = 0x10;
+
+	/// <summary>The chunk ids '00dc' (a picture of stream 0) and '01wb' (sound of stream 1), as little-endian numbers.</summary>
+	private const uint VideoChunk = 0x63643030;
+	private const uint AudioChunk = 0x62773130;
 
 	private readonly Stream stream;
 	private readonly bool leaveOpen;
 	private readonly long start;
-	private readonly int width, height, sampleRate, channels;
-	private readonly uint rate, scale;
+	private readonly int width;
+	private readonly int height;
+	private readonly int sampleRate;
+	private readonly int channels;
+	private readonly uint rate;
+	private readonly uint scale;
 	private readonly List<uint> index = new();
 	private readonly byte[] scratch = new byte[8];
 	private long moviList;
 	private long audioBytes;
-	private uint largestFrame, largestAudio;
+	private uint largestFrame;
+	private uint largestAudio;
 	private bool closed;
 
 	/// <summary>Initializes a new instance of the <see cref="AviFile"/> class and writes the headers.</summary>
@@ -201,8 +212,12 @@ internal sealed class AviFile
 		uint frames = (uint)this.FramesWritten;
 		double seconds = frames * (double)this.scale / this.rate;
 		long payload = this.stream.Length - this.start;
-		const uint streamHeader = 56, videoFormat = 40, audioFormat = 18, mainHeader = 56;
-		uint videoList = 4 + 8 + streamHeader + 8 + videoFormat, audioList = 4 + 8 + streamHeader + 8 + audioFormat;
+		const uint mainHeader = 56;
+		const uint streamHeader = 56;
+		const uint videoFormat = 40;
+		const uint audioFormat = 18;
+		uint videoList = 4 + 8 + streamHeader + 8 + videoFormat;
+		uint audioList = 4 + 8 + streamHeader + 8 + audioFormat;
 
 		this.Tag("RIFF");
 		this.U32(riffSize);
