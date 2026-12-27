@@ -35,7 +35,7 @@ internal static class Codecs
 		new { format = "wmf", load = true, save = "unchanged only", alpha = false, frames = "single", notes = "Loaded WMF files play as vectors and are saved as WMF only while unchanged; save as emf otherwise." },
 		new { format = "svg", load = true, save = true, alpha = true, frames = "single", notes = "SVG documents save their source. Other documents are saved as an SVG that embeds a PNG. Build SVG text yourself and use create_svg to draw SVG vectors." },
 		new { format = "svgz", load = true, save = true, alpha = true, frames = "single", notes = "Gzip-compressed SVG." },
-		new { format = "avi", load = false, save = true, alpha = false, frames = "video", notes = "A video of all frames (Motion JPEG in AVI; plays in VLC, ffmpeg and video editors, not in browsers). Each frame is shown for its delay. save: quality 1-100 (default 85); transparency is flattened on 'background' (default black). No sound." },
+		new { format = "avi", load = false, save = true, alpha = false, frames = "video", notes = "A video of all frames (Motion JPEG in AVI, for desktop players and video editors; browsers do not play it). Each frame is shown for its delay. save: quality 1-100 (default 85); transparency is flattened on 'background' (default black). No sound." },
 	};
 
 	/// <summary>

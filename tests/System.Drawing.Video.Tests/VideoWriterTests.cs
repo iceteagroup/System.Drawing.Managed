@@ -151,6 +151,9 @@ public class VideoWriterTests
 		}
 
 		using Bitmap frame = source.Clone(new Rectangle(0, 0, 64, 48), format);
+
+		// The resolution of a picture is for printing: a frame is its pixels.
+		frame.SetResolution(300, 300);
 		byte[] file = Write(64, 48, 25, new VideoWriterOptions { Quality = 100 }, video => video.AddFrame(frame));
 
 		using MemoryStream stream = new(new AviReader(file).Frames.Single());

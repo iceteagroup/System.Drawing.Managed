@@ -18,7 +18,7 @@ on Windows, Linux and macOS, with no native graphics library.
 | EMF, EMF+ | yes, played as vectors | yes, **recorded as vectors** |
 | WMF | yes, played as vectors | only while unchanged (save as EMF otherwise) |
 | SVG, SVGZ | yes, rendered by the SVG engine | yes (the source; other documents embed a PNG) |
-| AVI (video) | no | yes, a video of all frames, each shown for its delay (Motion JPEG; quality; plays in VLC, ffmpeg and video editors) |
+| AVI (video) | no | yes, a video of all frames, each shown for its delay (Motion JPEG, with a quality; for desktop players and video editors, not browsers) |
 
 `save` reloads the file it wrote and returns what it really holds (kind, size, frames, delays, loop count) with a
 preview of the saved file, a frame sheet for animations, so an agent can check its output without more calls

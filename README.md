@@ -200,8 +200,9 @@ for (int i = 0; i < 300; i++)
 }
 ```
 
-- **Format.** An AVI file with Motion JPEG pictures: every frame is a JPEG picture, so a video can be cut at any frame,
-  and VLC, ffmpeg, Windows Media Player and video editors read it. Browsers do not play AVI files.
+- **Format.** An AVI file with Motion JPEG pictures: every frame is a JPEG picture, so a video can be cut at any frame.
+  It is the long-established format of video editors and desktop players; browsers do not play it. The tests check
+  the files with ffmpeg, which reads every frame and every sound sample back, also from a file over 3 GiB.
   `VideoWriterOptions.Quality` (1 to 100, default 85) sets the size and the quality of the pictures.
 - **Frames.** A picture of another size is scaled to fit the video and centered, keeping its shape; what it leaves free,
   and what is behind transparent pixels, has `VideoWriterOptions.BackColor` (black). `AddFrame(image, count)` holds a

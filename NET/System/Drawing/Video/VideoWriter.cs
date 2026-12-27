@@ -14,7 +14,7 @@ namespace System.Drawing.Video;
 /// <remarks>
 /// <para>The file is an AVI file with Motion JPEG pictures, in managed code on every platform. The frames are compressed
 /// on the thread pool, several at a time, and written in the order they were added. A file over 1 GiB is written
-/// with the OpenDML extensions, which players of this decade read; its limit is 256 GiB.</para>
+/// with the OpenDML extensions of the format; its limit is 256 GiB.</para>
 /// <para>The file is complete when the writer is closed or disposed. A writer is not thread-safe: call it from one
 /// thread at a time.</para>
 /// </remarks>
@@ -177,8 +177,10 @@ public sealed class VideoWriter : IDisposable
 				graphics.Clear(this.backColor);
 				if (image.Width == this.Width && image.Height == this.Height)
 				{
-					// The size of the video: the pixels are copied over the back color as they are.
-					graphics.DrawImageUnscaled(image, 0, 0);
+					// The size of the video: pixel for pixel over the back color, whatever resolution the picture has.
+					graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+					graphics.PixelOffsetMode = PixelOffsetMode.Half;
+					graphics.DrawImage(image, new Rectangle(0, 0, this.Width, this.Height));
 				}
 				else
 				{
