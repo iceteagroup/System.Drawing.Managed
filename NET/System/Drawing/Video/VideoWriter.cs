@@ -175,12 +175,20 @@ public sealed class VideoWriter : IDisposable
 			using (Graphics graphics = Graphics.FromImage(target))
 			{
 				graphics.Clear(this.backColor);
-				graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-				graphics.PixelOffsetMode = PixelOffsetMode.Half;
-				float scale = Math.Min((float)this.Width / image.Width, (float)this.Height / image.Height);
-				float width = image.Width * scale;
-				float height = image.Height * scale;
-				graphics.DrawImage(image, new RectangleF((this.Width - width) / 2, (this.Height - height) / 2, width, height));
+				if (image.Width == this.Width && image.Height == this.Height)
+				{
+					// The size of the video: the pixels are copied over the back color as they are.
+					graphics.DrawImageUnscaled(image, 0, 0);
+				}
+				else
+				{
+					graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+					graphics.PixelOffsetMode = PixelOffsetMode.Half;
+					float scale = Math.Min((float)this.Width / image.Width, (float)this.Height / image.Height);
+					float width = image.Width * scale;
+					float height = image.Height * scale;
+					graphics.DrawImage(image, new RectangleF((this.Width - width) / 2, (this.Height - height) / 2, width, height));
+				}
 			}
 
 			pixels = target.Raster.Clone();

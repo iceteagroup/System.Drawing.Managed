@@ -131,6 +131,36 @@ public class VideoWriterTests
 		AssertNear(Color.White, picture.GetPixel(20, 20));
 	}
 
+	[Theory]
+	[InlineData(PixelFormat.Format24bppRgb)]
+	[InlineData(PixelFormat.Format32bppRgb)]
+	[InlineData(PixelFormat.Format32bppArgb)]
+	[InlineData(PixelFormat.Format32bppPArgb)]
+	[InlineData(PixelFormat.Format16bppRgb565)]
+	[InlineData(PixelFormat.Format8bppIndexed)]
+	public void APictureOfTheVideoSizeKeepsItsPixelsInEveryFormat(PixelFormat format)
+	{
+		// Sharp columns of two colors: scaling or a shift by a pixel would blur them.
+		using Bitmap source = new(64, 48, PixelFormat.Format32bppArgb);
+		for (int y = 0; y < 48; y++)
+		{
+			for (int x = 0; x < 64; x++)
+			{
+				source.SetPixel(x, y, x < 32 ? Color.Black : Color.White);
+			}
+		}
+
+		using Bitmap frame = source.Clone(new Rectangle(0, 0, 64, 48), format);
+		byte[] file = Write(64, 48, 25, new VideoWriterOptions { Quality = 100 }, video => video.AddFrame(frame));
+
+		using MemoryStream stream = new(new AviReader(file).Frames.Single());
+		using Bitmap picture = new(stream);
+		for (int x = 0; x < 64; x++)
+		{
+			AssertNear(x < 32 ? Color.Black : Color.White, picture.GetPixel(x, 20), 12);
+		}
+	}
+
 	[Fact]
 	public void AHeldPictureIsStoredAtItsStartAndEnd()
 	{
