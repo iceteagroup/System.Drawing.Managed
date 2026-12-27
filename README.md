@@ -12,27 +12,11 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org), [WPF-NT](https:/
 [MAUI-NT](https://maui-nt.org), and is used by
 [Wisej.NET](https://wisej.com).
 
+It runs on .NET and .NET Framework.
+
 <p align="center">
 <a href="https://systemdrawing-nt.org"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/infographic/infographic-dark.svg"><img src="docs/images/infographic/infographic-light.svg" alt="System.Drawing-NT, New Technology for drawing in .NET. The newest: GDI+ is from 2001, Skia from 2008, Direct2D from 2009, SkiaSharp from 2016, System.Drawing-NT from 2026. The most complete: photos, animations, Photoshop and camera raw files, vectors, PDF documents and metafiles. New ways to draw: fluent calls, an MCP server, an adaptive GPU package and expressions. The fastest overall in our CPU benchmarks: on average 3.4x GDI+ and 1.9x SkiaSharp on Windows, 3.1x SkiaSharp on Linux; multithreaded, parallel, with bounded memory. Every platform: Windows, Linux, macOS, Android, iOS and the browser with WebAssembly. All managed code. Free and open source, MIT license." width="100%"></picture></a>
 </p>
-
-## Targets
-
-- **net48, net8.0, net9.0, net10.0**: everything (imaging, codecs, drawing, text, SVG, metafiles) runs on the
-  library's own fully managed engine (`NET/System/Drawing/Engine`), the same code on every target. Where
-  System.Drawing.Common versions behave differently, each build follows the version of its framework: from net10.0
-  on, the invalid input GDI+ reports as "out of memory" (a corrupt image file, an empty clone rectangle, a gradient
-  between two equal points, ...) throws `ExternalException` instead of `OutOfMemoryException`, as
-  System.Drawing.Common 10 does (net48 to net9.0 throw `OutOfMemoryException`).
-- **net48** specifics: the drawing structs (`Point`, `Rectangle`, `Size`, their `F` forms, `Color`, `KnownColor`) are
-  those of the framework's `System.Drawing.dll`, which WinForms uses too; SDM's `Image`, `Bitmap`, `Font` and `Icon`
-  convert implicitly to and from the framework's GDI+ classes. .NET Framework has no hardware intrinsics, so the
-  kernels run their scalar paths (only the `System.Numerics.Vector<T>` loops stay vectorized), which give the same
-  pixels as the vector ones (`Polyfills/` has the few .NET types the framework lacks, `NET/System/Drawing/Compat` the
-  members). WOFF2 fonts need Brotli and are not supported.
-  Without a pinned object heap, the arrays a JPEG decode keeps pointers to are pinned with GC handles for the time of
-  that decode only (`ArrayPins`). `ZLibStream` (PNG, TIFF) decompresses with a managed inflater that checks the
-  header and the Adler-32 trailer as .NET's zlib stream does.
 
 ## Image formats
 
