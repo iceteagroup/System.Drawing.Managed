@@ -73,6 +73,9 @@ for all of these operations, so the package leaves them on the CPU. .NET Framewo
 instructions, and there even this card is worth it. A faster card can win on .NET 10 too: the package measures it on
 each computer.
 
+An Apple M1 (Mac mini, macOS 27, .NET 10) is close: its GPU does a 4K bicubic rotation in 21.7 ms, against 30.8 ms on the
+CPU, and the package leaves the rest to the CPU. With saved results the GPU is ready there in 0.03 seconds.
+
 ## Settings
 
 `GpuAcceleration.Mode` applies to the process, `SetGpuMode` to one `Graphics`:
