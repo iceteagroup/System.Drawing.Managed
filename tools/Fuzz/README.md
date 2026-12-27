@@ -31,9 +31,15 @@ tools/Fuzz/seed-corpus.sh [out-dir] [max-files-per-target] [max-file-kib]   # de
 ```
 
 Copies small samples from `tests/`, `samples/`, `docs/` and `tools/` into `corpus/{image,svg,font,metafile}` (at most 200
-files of at most 64 KiB per target; the 3,000+ test PNGs are sampled evenly by size). Nothing is committed: the
-files already live in the repository and the corpus is rebuilt on demand. (The script uses GNU `find -printf`; on macOS
-install `findutils` and use `gfind`.)
+files of at most 64 KiB per file extension, so that the 3,000+ test PNGs, sampled evenly by size, leave room for the
+other formats). Nothing is committed: the files already live in the repository and the corpus is rebuilt on demand. (The
+script uses GNU `find -printf`; on macOS install `findutils` and use `gfind`.)
+
+The repository holds almost no JPEG, GIF, BMP, TIFF, WebP, ICO and PSD files. When ImageMagick (`convert`) is installed,
+the script also writes about 80 small files of those formats and of JPEG 2000 into `corpus/image/generated_*`, in the
+variants that decoders treat differently: progressive, arithmetic and CMYK JPEG, palettes and bit depths, the TIFF
+compressions with strips, tiles, planes and pages, animations, layers. Without ImageMagick the step is skipped, and the
+corpus covers those formats with the few files the repository has.
 
 ## Replay (no fuzzer)
 
