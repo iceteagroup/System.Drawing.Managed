@@ -556,6 +556,52 @@ public sealed class ServerTests
 	}
 
 	[Fact]
+	public async Task GenerateAnimatesFramesIntoAVideo()
+	{
+		string doc = await this.NewBitmap(64, 48, "white");
+		await this.server.OkAsync("generate", new
+		{
+			doc,
+			frames = 12,
+			delayMs = 40,
+			ops = new object[] { new { op = "rectangle", rect = new object[] { "=frame*5", 0, 5, 48 }, fill = "blue" } },
+		});
+		ToolResult r = await this.server.OkAsync("save", new { doc, path = "generated.avi", quality = 90 });
+		Assert.Equal("avi", r.Str("format"));
+		JsonElement saved = r.Json.GetProperty("saved");
+		Assert.Equal("video", saved.GetProperty("kind").GetString());
+		Assert.Equal(64, saved.GetProperty("width").GetInt32());
+		Assert.Equal(48, saved.GetProperty("height").GetInt32());
+		Assert.Equal(12, saved.GetProperty("frames").GetInt32());
+		Assert.Equal(25, saved.GetProperty("framesPerSecond").GetDouble());
+		Assert.Equal(480, saved.GetProperty("durationMs").GetInt64());
+
+		// The preview is the first picture of the file: the bar is at the left.
+		using Bitmap first = new(new MemoryStream(Assert.Single(r.Images)));
+		Assert.Equal(new Size(64, 48), first.Size);
+		Assert.True(first.GetPixel(2, 24).B > 200 && first.GetPixel(2, 24).R < 60, first.GetPixel(2, 24).ToString());
+		Assert.True(first.GetPixel(40, 24).R > 240, first.GetPixel(40, 24).ToString());
+
+		byte[] file = File.ReadAllBytes(Path.Combine(this.server.Root, "generated.avi"));
+		Assert.Equal("RIFF"u8.ToArray(), file.AsSpan(0, 4).ToArray());
+		Assert.Equal("AVI "u8.ToArray(), file.AsSpan(8, 4).ToArray());
+	}
+
+	[Fact]
+	public async Task AVideoShowsEachFrameForItsDelay()
+	{
+		// 200 ms and 300 ms: at 10 frames per second that is 2 frames and 3 frames.
+		string doc = await this.NewBitmap(20, 20, "red");
+		await this.server.OkAsync("add_frame", new { doc, background = "blue", delayMs = 300 });
+		JsonElement frames = (await this.server.OkAsync("list_frames", new { doc })).Json.GetProperty("frames");
+		int first = frames[0].GetProperty("delayMs").GetInt32();
+		JsonElement saved = (await this.server.OkAsync("save", new { doc, format = "avi" })).Json.GetProperty("saved");
+		Assert.Equal((first + 300) / 100, saved.GetProperty("frames").GetInt32());
+		Assert.Equal(10, saved.GetProperty("framesPerSecond").GetDouble());
+		Assert.Equal(first + 300, saved.GetProperty("durationMs").GetInt64());
+	}
+
+	[Fact]
 	public async Task ResourcesAndPrompts()
 	{
 		var resources = await this.server.Client.ListResourcesAsync();

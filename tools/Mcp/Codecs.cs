@@ -16,7 +16,7 @@ namespace SystemDrawing.Mcp;
 internal static class Codecs
 {
 	/// <summary>The formats save writes, by name.</summary>
-	public static readonly string[] SaveFormats = { "png", "jpeg", "gif", "bmp", "tiff", "webp", "ico", "emf", "wmf", "svg", "svgz" };
+	public static readonly string[] SaveFormats = { "png", "jpeg", "gif", "bmp", "tiff", "webp", "ico", "emf", "wmf", "svg", "svgz", "avi" };
 
 	/// <summary>
 	/// Describes what each format supports.
@@ -35,6 +35,7 @@ internal static class Codecs
 		new { format = "wmf", load = true, save = "unchanged only", alpha = false, frames = "single", notes = "Loaded WMF files play as vectors and are saved as WMF only while unchanged; save as emf otherwise." },
 		new { format = "svg", load = true, save = true, alpha = true, frames = "single", notes = "SVG documents save their source. Other documents are saved as an SVG that embeds a PNG. Build SVG text yourself and use create_svg to draw SVG vectors." },
 		new { format = "svgz", load = true, save = true, alpha = true, frames = "single", notes = "Gzip-compressed SVG." },
+		new { format = "avi", load = false, save = true, alpha = false, frames = "video", notes = "A video of all frames (Motion JPEG in AVI; plays in VLC, ffmpeg and video editors, not in browsers). Each frame is shown for its delay. save: quality 1-100 (default 85); transparency is flattened on 'background' (default black). No sound." },
 	};
 
 	/// <summary>
@@ -314,8 +315,101 @@ internal static class Codecs
 				throw new ToolException("WMF files cannot be written: only a WMF loaded and not changed is saved as WMF. Save as 'emf' instead.");
 			case "ico":
 				return SaveIcon(doc, request, notes);
+			case "avi":
+				return SaveVideo(doc, request, notes);
 			default:
 				return SaveRaster(doc, format, request, notes);
+		}
+	}
+
+	/// <summary>
+	/// Describes a video file that <see cref="Save"/> wrote, from the file itself: the size, the frames and the frame
+	/// rate of its headers, and its first picture.
+	/// </summary>
+	/// <param name="file">The AVI file.</param>
+	/// <returns>The description, and the first frame as a PNG file.</returns>
+	public static (Dictionary<string, object?> Info, byte[]? Preview) DescribeVideo(byte[] file)
+	{
+		// The main header and the first stream header (the video's) have fixed layouts; the pictures follow 'movi'.
+		int main = file.AsSpan().IndexOf("avih"u8), stream = file.AsSpan().IndexOf("strh"u8), movie = file.AsSpan().IndexOf("movi"u8);
+		if (main < 0 || stream < 0 || movie < 0)
+		{
+			return (new() { ["error"] = "The written file is not an AVI file." }, null);
+		}
+
+		uint U32(int at) => BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(at));
+		uint scale = U32(stream + 28), rate = U32(stream + 32), frames = U32(stream + 40);
+		Dictionary<string, object?> info = new()
+		{
+			["kind"] = "video",
+			["format"] = "avi",
+			["width"] = (int)U32(main + 40),
+			["height"] = (int)U32(main + 44),
+			["frames"] = (int)frames,
+			["framesPerSecond"] = Math.Round((double)rate / scale, 3),
+			["durationMs"] = (long)Math.Round(frames * 1000.0 * scale / rate),
+		};
+		byte[]? preview = null;
+		if (frames > 0 && file.AsSpan(movie + 4, 4).SequenceEqual("00dc"u8))
+		{
+			using MemoryStream first = new(file, movie + 12, (int)U32(movie + 8));
+			using Bitmap picture = new(first);
+			preview = Raster.Png(picture);
+		}
+
+		return (info, preview);
+	}
+
+	/// <summary>
+	/// Writes the frames of a document as a video. Each frame plays for its delay: the frame rate is the one at which
+	/// every delay is a whole number of frames, up to 100 frames per second.
+	/// </summary>
+	private static byte[] SaveVideo(Document doc, SaveRequest request, List<string> notes)
+	{
+		List<Bitmap> owned = new();
+		try
+		{
+			List<(Bitmap Bitmap, int Delay)> frames = new();
+			if (doc is RasterDocument raster)
+			{
+				IEnumerable<int> indices = request.AllFrames ? Enumerable.Range(0, raster.Frames.Count) : new[] { raster.Active };
+				frames.AddRange(indices.Select(i => (raster.Frames[i].Bitmap, Math.Max(10, raster.Frames[i].DelayMs))));
+			}
+			else
+			{
+				Bitmap b = doc.Render(doc.Width, doc.Height);
+				owned.Add(b);
+				frames.Add((b, 1000));
+			}
+
+			// Delays in steps of 10 ms, as GIF has them: their greatest common divisor is the time of one video frame.
+			static int Gcd(int a, int b) => b == 0 ? a : Gcd(b, a % b);
+			int unit = frames.Aggregate(0, (u, f) => Gcd(Math.Max(1, (int)Math.Round(f.Delay / 10.0)) * 10, u));
+
+			System.Drawing.Video.VideoWriterOptions options = new()
+			{
+				Quality = Math.Clamp(request.Quality ?? 85, 1, 100),
+				BackColor = request.Background is null ? Color.Black : Parse.Color(request.Background),
+			};
+			using MemoryStream stream = new();
+			using (System.Drawing.Video.VideoWriter video = new(stream, frames[0].Bitmap.Width, frames[0].Bitmap.Height, 1000.0 / unit, options, leaveOpen: true))
+			{
+				foreach ((Bitmap bitmap, int delay) in frames)
+				{
+					video.AddFrame(bitmap, Math.Max(1, (int)Math.Round(delay / (double)unit)));
+				}
+
+				notes.Add($"A video of {video.FrameCount} frames at {1000.0 / unit:0.###} frames per second ({video.Duration.TotalSeconds:0.###} s), Motion JPEG in AVI. It plays once: a video has no loop count.");
+			}
+
+			return stream.ToArray();
+		}
+		finally
+		{
+			foreach (Bitmap b in owned)
+			{
+				b.Dispose();
+			}
 		}
 	}
 
