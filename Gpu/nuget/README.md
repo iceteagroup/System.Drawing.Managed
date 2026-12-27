@@ -27,7 +27,7 @@ GpuAcceleration.Mode = GpuMode.Auto;
 |---|---|
 | Gaussian blur | ImageEffects.GaussianBlur |
 | Drop shadow | ImageEffects.DropShadow |
-| Resize | Graphics.DrawImage with Bicubic or HighQualityBicubic |
+| Resize | Graphics.DrawImage with Bicubic or HighQualityBicubic, and HighQualityBilinear to reduce |
 | Rotate and skew | Graphics.DrawImage with a transform, also with Bilinear |
 
 It is made for large pictures. Small ones stay on the CPU, which finishes them before a GPU could start.

@@ -110,6 +110,17 @@ public class PixelTests : GpuTest
 			}
 		}
 
+		// Enlarged, the high-quality bilinear filter is the bilinear one.
+		foreach (float angle in new[] { 0F, 13F, 90F, 200F })
+		{
+			foreach (float scale in new[] { 0.3F, 0.77F, 0.95F })
+			{
+				data.Add(InterpolationMode.HighQualityBilinear, scale, angle, PixelOffsetMode.Default, PixelFormat.Format32bppPArgb);
+			}
+
+			data.Add(InterpolationMode.HighQualityBilinear, 0.6F, angle, PixelOffsetMode.Half, PixelFormat.Format24bppRgb);
+		}
+
 		return data;
 	}
 

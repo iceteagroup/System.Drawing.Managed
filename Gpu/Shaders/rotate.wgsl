@@ -14,8 +14,9 @@ fn texel(x: i32, y: i32) -> u32 {
 	return source[u32(y * p.sourceSize.x + x)];
 }
 
-fn cubic(d: f32) -> f32 {
+fn weight(d: f32) -> f32 {
 	let t = abs(d);
+	if ($TENT) { return max(0.0, 1.0 - t); }
 	if (t < 1.0) { return (1.5 * t - 2.5) * t * t + 1.0; }
 	if (t < 2.0) { return ((-0.5 * t + 2.5) * t - 4.0) * t + 2.0; }
 	return 0.0;
@@ -60,11 +61,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 	var total = vec2<f32>(0.0);
 	var sum = vec4<f32>(0.0);
 	for (var i = 0; i < $TAPS; i++) {
-		wx[i] = cubic((f32(i - $REACH + 1) - r.x) / p.scale.x);
+		wx[i] = weight((f32(i - $REACH + 1) - r.x) / p.scale.x);
 		total.x += wx[i];
 	}
 	for (var j = 0; j < $TAPS; j++) {
-		let wy = cubic((f32(j - $REACH + 1) - r.y) / p.scale.y);
+		let wy = weight((f32(j - $REACH + 1) - r.y) / p.scale.y);
 		total.y += wy;
 		var row = vec4<f32>(0.0);
 		for (var i = 0; i < $TAPS; i++) {

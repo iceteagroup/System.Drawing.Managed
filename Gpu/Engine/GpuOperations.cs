@@ -43,7 +43,7 @@ internal static unsafe class GpuOperations
 		double covered = Math.Min((double)region.Width * region.Height, (double)texels.Width * texels.Height / texelsPerPixel);
 		if (kernel.AxisAligned)
 		{
-			work = GpuWork.Image(GpuOperation.Resize, region.Size, texels.Size, covered, kernel.PixelCost, TapCount(kernel.ScaleX), TapCount(kernel.ScaleY));
+			work = GpuWork.Image(GpuOperation.Resize, region.Size, texels.Size, covered, kernel.PixelCost, TapCount(kernel, kernel.ScaleX), TapCount(kernel, kernel.ScaleY));
 			return true;
 		}
 
@@ -62,7 +62,7 @@ internal static unsafe class GpuOperations
 
 	/// <summary>Returns the shaders an image needs.</summary>
 	public static string[] Shaders(in SamplerKernel kernel)
-		=> kernel.AxisAligned ? new[] { "scale-columns", "scale-rows" } : new[] { Rotate(kernel.Bilinear, Reach(kernel)) };
+		=> kernel.AxisAligned ? new[] { "scale-columns", "scale-rows" } : new[] { Rotate(kernel.Bilinear, kernel.Tent, Reach(kernel)) };
 
 	/// <summary>Compiles the shaders; those of reduced rotated images wait for the first one.</summary>
 	public static void CompileAll(GpuDevice gpu)
@@ -78,8 +78,8 @@ internal static unsafe class GpuOperations
 
 		gpu.Pipeline("scale-columns");
 		gpu.Pipeline("scale-rows");
-		gpu.Pipeline(Rotate(bilinear: false, reach: 2));
-		gpu.Pipeline(Rotate(bilinear: true, reach: 1));
+		gpu.Pipeline(Rotate(bilinear: false, tent: false, reach: 2));
+		gpu.Pipeline(Rotate(bilinear: true, tent: false, reach: 1));
 	}
 
 	/// <summary>Blurs pixels in place, or their alpha into <see cref="BlurJob.Alpha"/>.</summary>
@@ -185,8 +185,8 @@ internal static unsafe class GpuOperations
 		if (kernel.AxisAligned)
 		{
 			(double u, double v) = sampler.TexelAt(region.X, region.Y);
-			(int[] firstX, float[] weightsX, int tapsX) = Taps(u - part.X, m.M11, w, sw, kernel.ScaleX);
-			(int[] firstY, float[] weightsY, int tapsY) = Taps(v - part.Y, m.M22, h, sh, kernel.ScaleY);
+			(int[] firstX, float[] weightsX, int tapsX) = Taps(u - part.X, m.M11, w, sw, kernel, kernel.ScaleX);
+			(int[] firstY, float[] weightsY, int tapsY) = Taps(v - part.Y, m.M22, h, sh, kernel, kernel.ScaleY);
 			gpu.Upload("scale-params", new[] { sw, w, h, tapsX, tapsY, 0, 0, 0 }, uniform: true);
 			gpu.Upload("firstX", firstX);
 			gpu.Upload("firstY", firstY);
@@ -214,7 +214,7 @@ internal static unsafe class GpuOperations
 			gpu.Upload("rotate-params", new[] { sw, sh, w, h, stepX, stepY, (int)stepXFraction, (int)stepYFraction, Bits(kernel.ScaleX), Bits(kernel.ScaleY), 0, 0 }, uniform: true);
 			gpu.Upload("whole", whole);
 			gpu.Upload("fraction", fraction);
-			gpu.Dispatch(Rotate(kernel.Bilinear, Reach(kernel)), Groups(w), Groups(h), "rotate-params", "source", "whole", "fraction", "result");
+			gpu.Dispatch(Rotate(kernel.Bilinear, kernel.Tent, Reach(kernel)), Groups(w), Groups(h), "rotate-params", "source", "whole", "fraction", "result");
 		}
 
 		fixed (uint* r = result)
@@ -253,15 +253,18 @@ internal static unsafe class GpuOperations
 	}
 
 	private static int Reach(in SamplerKernel kernel)
-		=> kernel.Bilinear ? 1 : (int)MathF.Ceiling((2 * Math.Max(kernel.ScaleX, kernel.ScaleY)) - 1e-3f);
+		=> kernel.Bilinear ? 1 : (int)MathF.Ceiling((Radius(kernel) * Math.Max(kernel.ScaleX, kernel.ScaleY)) - 1e-3f);
 
-	private static int TapCount(float scale) => (int)MathF.Ceiling(4 * scale) + 1;
+	/// <summary>The texels the kernel reaches on each side when it is not widened.</summary>
+	private static int Radius(in SamplerKernel kernel) => kernel.Tent ? 1 : 2;
+
+	private static int TapCount(in SamplerKernel kernel, float scale) => (int)MathF.Ceiling(2 * Radius(kernel) * scale) + 1;
 
 	private static string BlurShader(string name, bool rows, bool even)
 		=> $"{name}:ROWS={(rows ? "true" : "false")},EVEN={(even ? "true" : "false")}";
 
-	private static string Rotate(bool bilinear, int reach)
-		=> $"rotate:TAPS={2 * reach},REACH={reach},BILINEAR={(bilinear ? "true" : "false")}";
+	private static string Rotate(bool bilinear, bool tent, int reach)
+		=> $"rotate:TAPS={2 * reach},REACH={reach},BILINEAR={(bilinear ? "true" : "false")},TENT={(tent ? "true" : "false")}";
 
 	private static uint Groups(int size) => (uint)((size + 7) / 8);
 
@@ -293,32 +296,35 @@ internal static unsafe class GpuOperations
 	}
 
 	/// <summary>
-	/// The taps of one axis (ImageSampler.BuildTaps, bicubic): per output pixel the first texel and the weights, those
+	/// The taps of one axis (ImageSampler.BuildTaps): per output pixel the first texel and the weights, those
 	/// outside the source left out (transparent).
 	/// </summary>
-	private static (int[] First, float[] Weights, int Taps) Taps(double origin, double step, int count, int size, float scale)
+	private static (int[] First, float[] Weights, int Taps) Taps(double origin, double step, int count, int size, in SamplerKernel kernel, float scale)
 	{
-		int taps = TapCount(scale);
+		int taps = TapCount(kernel, scale);
+		float radius = Radius(kernel) * scale;
 		int[] first = new int[count];
 		float[] weights = new float[count * taps];
 		double u = origin;
 		for (int k = 0; k < count; k++, u += step)
 		{
-			int from = (int)Math.Floor(u - (2 * scale)) + 1, to = (int)Math.Floor(u + (2 * scale));
+			int from = (int)Math.Floor(u - radius) + 1, to = (int)Math.Floor(u + radius);
 			float sum = 0;
 			for (int i = from; i <= to; i++)
 			{
-				sum += ImageSampler.Cubic((float)((i - u) / scale));
+				sum += Weight(kernel, (float)((i - u) / scale));
 			}
 
 			first[k] = MathCompat.Clamp(from, 0, size - 1);
 			for (int i = Math.Max(from, 0); i <= to && i < size; i++)
 			{
-				float weight = ImageSampler.Cubic((float)((i - u) / scale));
+				float weight = Weight(kernel, (float)((i - u) / scale));
 				weights[(k * taps) + i - first[k]] = scale > 1 ? weight / sum : weight;
 			}
 		}
 
 		return (first, weights, taps);
 	}
+
+	private static float Weight(in SamplerKernel kernel, float t) => kernel.Tent ? Math.Max(0, 1 - Math.Abs(t)) : ImageSampler.Cubic(t);
 }

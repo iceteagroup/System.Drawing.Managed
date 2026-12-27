@@ -12,14 +12,14 @@ internal sealed partial class ImageSampler
 	/// <summary>Describes the sampling for an accelerator.</summary>
 	/// <param name="kernel">The kernel.</param>
 	/// <returns>
-	/// <see langword="false"/> for what accelerators do not cover: nearest neighbour, the high-quality bilinear filter,
-	/// bilinear draws without rotation or skew (faster than any copy), texels outside the source other than transparent,
-	/// and large reductions, which average boxes first.
+	/// <see langword="false"/> for what accelerators do not cover: nearest neighbour, bilinear draws without rotation or
+	/// skew (faster than any copy), texels outside the source other than transparent, and large reductions, which average
+	/// boxes first.
 	/// </returns>
 	public bool TryDescribe(out SamplerKernel kernel)
 	{
 		bool bilinear = this.filter == Filter.Bilinear;
-		if ((bilinear ? this.axisAligned : this.filter is not (Filter.Bicubic or Filter.HighQualityBicubic))
+		if ((bilinear ? this.axisAligned : this.filter is not (Filter.Bicubic or Filter.HighQualityBilinear or Filter.HighQualityBicubic))
 			|| this.wrap != WrapModeKind.Clamp || this.border != 0
 			|| this.texWidth == 0 || this.texHeight == 0
 			|| (this.separable && (this.boxX > 1 || this.boxY > 1)))
@@ -28,9 +28,10 @@ internal sealed partial class ImageSampler
 			return false;
 		}
 
-		bool prefilter = this.filter == Filter.HighQualityBicubic;
+		bool prefilter = this.filter != Filter.Bicubic && !bilinear;
 		kernel = new SamplerKernel(
 			bilinear,
+			this.filter == Filter.HighQualityBilinear,
 			this.axisAligned,
 			prefilter ? Math.Max(1, this.scaleX) : 1,
 			prefilter ? Math.Max(1, this.scaleY) : 1,

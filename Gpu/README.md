@@ -27,8 +27,8 @@ this package.
 |---|---|---|
 | `ImageEffects.GaussianBlur` | the radius is about 2 to 135 pixels | smaller and larger radii |
 | `ImageEffects.DropShadow` | the same, for the blur of the shadow | the shape itself and the blending |
-| `DrawImage`, scaled | `Bicubic` or `HighQualityBicubic` | the other interpolation modes, reductions to an eighth or less |
-| `DrawImage`, rotated or skewed | also `Bilinear` | nearest neighbour, `HighQualityBilinear` |
+| `DrawImage`, scaled | `Bicubic` or `HighQualityBicubic`; `HighQualityBilinear` when it reduces | the other interpolation modes, reductions to an eighth or less |
+| `DrawImage`, rotated or skewed | also `Bilinear` | nearest neighbour |
 
 Everything else, such as shapes, text, gradients, SVG and codecs, is not affected. Neither are areas below 65,536 pixels
 (256 x 256), which take less time than a trip to the GPU, and `DrawImage` calls with a wrap mode that repeats the image.

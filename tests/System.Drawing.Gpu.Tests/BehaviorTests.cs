@@ -150,7 +150,7 @@ public class BehaviorTests : GpuTest
 		using ImageAttributes mirrored = new();
 		mirrored.SetWrapMode(WrapMode.TileFlipXY);
 		SameAsCpu("wrap mode", b => Draw(b, g => g.DrawImage(source, new[] { new Point(10, 0), new Point(250, 30), new Point(0, 190) }, new Rectangle(0, 0, 700, 700), GraphicsUnit.Pixel, mirrored)));
-		SameAsCpu("interpolation", b => Draw(b, Rotated(source), InterpolationMode.HighQualityBilinear));
+		SameAsCpu("interpolation", b => Draw(b, Rotated(source), InterpolationMode.NearestNeighbor));
 		SameAsCpu("reduction", b => Draw(b, g =>
 		{
 			g.RotateTransform(5);
