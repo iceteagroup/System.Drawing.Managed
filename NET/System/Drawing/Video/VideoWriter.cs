@@ -13,7 +13,8 @@ namespace System.Drawing.Video;
 /// </summary>
 /// <remarks>
 /// <para>The file is an AVI file with Motion JPEG pictures, in managed code on every platform. The frames are compressed
-/// on the thread pool, several at a time, and written in the order they were added.</para>
+/// on the thread pool, several at a time, and written in the order they were added. A file over 1 GiB is written
+/// with the OpenDML extensions, which players of this decade read; its limit is 256 GiB.</para>
 /// <para>The file is complete when the writer is closed or disposed. A writer is not thread-safe: call it from one
 /// thread at a time.</para>
 /// </remarks>
@@ -76,6 +77,22 @@ public sealed class VideoWriter : IDisposable
 	/// <exception cref="ArgumentOutOfRangeException">The size is not from 1 to 65535, or the frame rate is not above 0
 	/// and at most 1000.</exception>
 	public VideoWriter(Stream stream, int width, int height, double framesPerSecond, VideoWriterOptions? options = null, bool leaveOpen = false)
+		: this(stream, width, height, framesPerSecond, options, leaveOpen, AviFile.DefaultFormLength)
+	{
+	}
+
+	/// <summary>
+	/// Initializes a new instance of the <see cref="VideoWriter"/> class whose file is split into parts of a given
+	/// length, as a file over 1 GiB is: for tests.
+	/// </summary>
+	/// <param name="stream">The stream.</param>
+	/// <param name="width">The width of the video in pixels.</param>
+	/// <param name="height">The height of the video in pixels.</param>
+	/// <param name="framesPerSecond">The number of frames per second.</param>
+	/// <param name="options">The settings, or <see langword="null"/> for the defaults.</param>
+	/// <param name="leaveOpen"><see langword="true"/> to leave the stream open when the writer is closed.</param>
+	/// <param name="partLength">The largest length of a part in bytes.</param>
+	internal VideoWriter(Stream stream, int width, int height, double framesPerSecond, VideoWriterOptions? options, bool leaveOpen, long partLength)
 	{
 		Arguments.ThrowIfNull(stream);
 		if (!stream.CanWrite || !stream.CanSeek)
@@ -95,7 +112,7 @@ public sealed class VideoWriter : IDisposable
 
 		// Baseline pictures with the tables of the specification and 4:2:0 color, which every Motion JPEG player reads.
 		this.encoder = new JpegEncoderOptions { Quality = options.Quality, Subsampling = JpegChromaSubsampling.Ratio420 };
-		this.file = new AviFile(stream, leaveOpen, width, height, framesPerSecond, this.AudioSampleRate, this.AudioChannels);
+		this.file = new AviFile(stream, leaveOpen, width, height, framesPerSecond, this.AudioSampleRate, this.AudioChannels, partLength);
 	}
 
 	/// <summary>Gets the width of the video in pixels.</summary>
@@ -126,7 +143,7 @@ public sealed class VideoWriter : IDisposable
 	/// shape. The picture can be changed or disposed after the call.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ObjectDisposedException">The writer is closed.</exception>
-	/// <exception cref="IOException">The file would pass the limit of the format, 2 GiB.</exception>
+	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB.</exception>
 	public void AddFrame(Image image) => this.AddFrame(image, 1);
 
 	/// <summary>
@@ -139,7 +156,7 @@ public sealed class VideoWriter : IDisposable
 	/// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1.</exception>
 	/// <exception cref="ObjectDisposedException">The writer is closed.</exception>
-	/// <exception cref="IOException">The file would pass the limit of the format, 2 GiB.</exception>
+	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB.</exception>
 	public void AddFrame(Image image, int count)
 	{
 		Arguments.ThrowIfNull(image);
@@ -179,7 +196,7 @@ public sealed class VideoWriter : IDisposable
 	/// <param name="draw">Draws the frame.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="draw"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ObjectDisposedException">The writer is closed.</exception>
-	/// <exception cref="IOException">The file would pass the limit of the format, 2 GiB.</exception>
+	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB.</exception>
 	public void AddFrame(Action<Graphics> draw) => this.AddFrame(draw, 1);
 
 	/// <summary>
@@ -191,7 +208,7 @@ public sealed class VideoWriter : IDisposable
 	/// <exception cref="ArgumentNullException"><paramref name="draw"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1.</exception>
 	/// <exception cref="ObjectDisposedException">The writer is closed.</exception>
-	/// <exception cref="IOException">The file would pass the limit of the format, 2 GiB.</exception>
+	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB.</exception>
 	public void AddFrame(Action<Graphics> draw, int count)
 	{
 		Arguments.ThrowIfNull(draw);
@@ -431,9 +448,17 @@ public sealed class VideoWriter : IDisposable
 			}
 		}
 
-		this.file.WriteAudio(this.audio, this.audioStart, bytes);
-		this.audioStart += bytes;
-		this.audioWritten += bytes;
+		// Sound that is left over when the video is closed goes in pieces of half a second, as the rest does.
+		int piece = Math.Max(this.audioBlock, this.AudioSampleRate / 2 * this.audioBlock);
+		while (bytes > 0)
+		{
+			int count = all ? Math.Min(bytes, piece) : bytes;
+			this.file.WriteAudio(this.audio, this.audioStart, count);
+			this.audioStart += count;
+			this.audioWritten += count;
+			bytes -= count;
+		}
+
 		if (this.audioStart == this.audioEnd)
 		{
 			this.audioStart = this.audioEnd = 0;

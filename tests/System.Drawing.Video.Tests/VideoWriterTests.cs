@@ -43,7 +43,7 @@ public class VideoWriterTests
 		});
 
 		AviReader avi = new(file);
-		Assert.True(avi.HasIndex);
+		Assert.Equal(1, avi.Forms);
 		Assert.Equal(100000u, avi.MainHeader[0]);
 		Assert.Equal(0x910u, avi.MainHeader[3]);
 		Assert.Equal(5u, avi.MainHeader[4]);
@@ -224,7 +224,7 @@ public class VideoWriterTests
 		AviReader avi = new(Write(32, 32, 30, null, _ => { }));
 		Assert.Equal(0u, avi.MainHeader[4]);
 		Assert.Empty(avi.Chunks);
-		Assert.True(avi.HasIndex);
+		Assert.Equal(1, avi.Forms);
 	}
 
 	[Fact]
@@ -322,6 +322,125 @@ public class VideoWriterTests
 		int low = new AviReader(Write(160, 120, 30, new VideoWriterOptions { Quality = 20 }, v => v.AddFrame(Draw))).Frames.Single().Length;
 		int high = new AviReader(Write(160, 120, 30, new VideoWriterOptions { Quality = 95 }, v => v.AddFrame(Draw))).Frames.Single().Length;
 		Assert.True(high > low * 2, $"{low} and {high} bytes");
+	}
+
+	/// <summary>A noisy picture with its number in the corner, so that each frame takes a few thousand bytes.</summary>
+	private static void DrawNumbered(Graphics g, int number)
+	{
+		var random = new Random(number);
+		for (int i = 0; i < 300; i++)
+		{
+			using var brush = new SolidBrush(Color.FromArgb(random.Next(256), random.Next(256), random.Next(256)));
+			g.FillRectangle(brush, random.Next(160), random.Next(120), 12, 12);
+		}
+
+		using var gray = new SolidBrush(Color.FromArgb(number, number, number));
+		g.FillRectangle(gray, 0, 0, 32, 32);
+	}
+
+	private static byte[] WriteInParts(int frames, long partLength)
+	{
+		using MemoryStream stream = new();
+		using (VideoWriter video = new(stream, 160, 120, 25, new VideoWriterOptions { AudioSampleRate = 8000, AudioChannels = 1 }, leaveOpen: true, partLength))
+		{
+			for (int i = 0; i < frames; i++)
+			{
+				int number = i;
+				video.AddFrame(g => DrawNumbered(g, number));
+				video.AddAudio(Enumerable.Range(i * 320, 320).Select(n => (short)n).ToArray());
+			}
+		}
+
+		return stream.ToArray();
+	}
+
+	[Fact]
+	public void ALongVideoIsWrittenInParts()
+	{
+		// Parts of 64 KiB stand for the parts of 1 GiB of a real file.
+		const int Part = 64 * 1024;
+		AviReader avi = new(WriteInParts(200, Part));
+
+		Assert.True(avi.Forms > 5, $"{avi.Forms} parts");
+		Assert.All(avi.FormLengths, length => Assert.True(length <= Part, $"A part of {length} bytes"));
+		Assert.All(avi.FormLengths.Take(avi.Forms - 1), length => Assert.True(length > Part * 3 / 4, $"A part of only {length} bytes"));
+		Assert.Equal(200u, avi.TotalFrames);
+		Assert.Equal(200u, avi.Streams[0].Fields[6]);
+		Assert.Equal(64000u, avi.Streams[1].Fields[6]);
+		Assert.True(avi.MainHeader[4] is > 0 and < 100, $"{avi.MainHeader[4]} frames in the first part");
+		Assert.Equal(avi.Forms, avi.SuperIndexes[0].Count);
+		Assert.Equal(200L, avi.SuperIndexes[0].Sum(e => e.Duration));
+		Assert.Equal(64000L, avi.SuperIndexes[1].Sum(e => e.Duration));
+
+		byte[][] frames = avi.Frames.ToArray();
+		for (int i = 0; i < frames.Length; i++)
+		{
+			using MemoryStream stream = new(frames[i]);
+			using Bitmap picture = new(stream);
+			AssertNear(Color.FromArgb(i, i, i), picture.GetPixel(8, 8), 3);
+		}
+
+		Assert.Equal(Enumerable.Range(0, 64000).Select(n => (short)n), System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(avi.Audio).ToArray());
+	}
+
+	[Fact]
+	public void TooManyPartsEndTheFileWhereItIsFull()
+	{
+		// 256 parts with room for one frame each.
+		using MemoryStream stream = new();
+		VideoWriter video = new(stream, 16, 16, 25, null, leaveOpen: true, partLength: 1);
+		IOException? full = null;
+		for (int i = 0; i < 300 && full is null; i++)
+		{
+			full = Record.Exception(() => video.AddFrame(g => g.Clear(Color.Gray))) as IOException;
+		}
+
+		Assert.NotNull(full);
+		video.Dispose();
+		AviReader avi = new(stream.ToArray());
+		Assert.Equal(256, avi.Forms);
+		Assert.Equal(256u, avi.TotalFrames);
+	}
+
+	/// <summary>Another program plays all parts of a long video, not only the first.</summary>
+	[Fact]
+	public void FfmpegReadsALongVideo()
+	{
+		if (Run("ffprobe", "-version") is null || Run("ffmpeg", "-version") is null)
+		{
+			return;
+		}
+
+		string directory = Path.Combine(Path.GetTempPath(), "sdm-video-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(directory);
+		try
+		{
+			string path = Path.Combine(directory, "parts.avi");
+			File.WriteAllBytes(path, WriteInParts(200, 64 * 1024));
+
+			string? streams = Run("ffprobe", $"-v error -count_frames -show_entries stream=codec_name,nb_frames,nb_read_frames -of default=nw=1 \"{path}\"");
+			Assert.NotNull(streams);
+			Assert.Contains("nb_frames=200", streams);
+			Assert.Contains("nb_read_frames=200", streams);
+			Assert.Contains("nb_frames=64000", streams);
+			Assert.Contains("duration=8.000000", Run("ffprobe", $"-v error -show_entries format=duration -of default=nw=1 \"{path}\""));
+
+			// Seeking uses the indexes: the frame at second 6 is frame 150, in one of the last parts.
+			string picture = Path.Combine(directory, "f150.png");
+			Assert.Equal(string.Empty, Run("ffmpeg", $"-v error -ss 6 -i \"{path}\" -frames:v 1 \"{picture}\""));
+			using (Bitmap frame = new(picture))
+			{
+				AssertNear(Color.FromArgb(150, 150, 150), frame.GetPixel(8, 8), 3);
+			}
+
+			string raw = Path.Combine(directory, "sound.raw");
+			Assert.Equal(string.Empty, Run("ffmpeg", $"-v error -i \"{path}\" -f s16le -c:a pcm_s16le \"{raw}\""));
+			Assert.Equal(Enumerable.Range(0, 64000).Select(n => (short)n), System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(File.ReadAllBytes(raw)).ToArray());
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
 	}
 
 	/// <summary>

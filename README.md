@@ -210,9 +210,11 @@ for (int i = 0; i < 300; i++)
   samples. The writer stores them beside the frames of their time, whenever they are added.
 - **Speed.** The frames are compressed on the thread pool, as many at a time as the machine has cores, and written in
   the order they were added. Memory stays at that many frames.
-- **Limits.** An AVI file ends at 2 GiB: `AddFrame` then throws an `IOException`, and closing the writer completes the
-  file with the frames before it. The frame rate goes up to 1000 and is stored as a fraction (29.97 as 30000/1001).
-  A writer is used from one thread at a time, and writes to a file or to a stream that can seek.
+- **Long videos.** A file over 1 GiB is written with the OpenDML extensions of the AVI format, up to 256 GiB. Its first
+  gigabyte is also a complete file of the older kind, for a player that does not know the extensions.
+- **Limits.** The frame rate goes up to 1000 and is stored as a fraction (29.97 as 30000/1001). A writer is used from
+  one thread at a time, and writes to a file or to a stream that can seek. When the disk is full `AddFrame` throws an
+  `IOException`; closing the writer then completes the file with the frames before it.
 
 ## Icons
 

@@ -8,19 +8,29 @@ namespace System.Drawing.Video;
 /// Writes the chunks of an AVI file with one Motion JPEG video stream and, optionally, one PCM sound stream.
 /// </summary>
 /// <remarks>
-/// Written from Microsoft's "AVI RIFF File Reference" (the RIFF form 'AVI ', the lists 'hdrl', 'strl' and 'movi', the
-/// structures AVIMAINHEADER, AVISTREAMHEADER and AVIOLDINDEX), with BITMAPINFOHEADER and WAVEFORMATEX as the stream
-/// formats. The headers are written first with their sizes at zero, and again when the file is closed.
+/// <para>Written from Microsoft's "AVI RIFF File Reference" (the RIFF form 'AVI ', the lists 'hdrl', 'strl' and 'movi',
+/// the structures AVIMAINHEADER, AVISTREAMHEADER and AVIOLDINDEX), with BITMAPINFOHEADER and WAVEFORMATEX as the stream
+/// formats, and from the "OpenDML AVI File Format Extensions" (version 1.02) for files of any length: the file is a
+/// row of RIFF forms, 'AVI ' and then 'AVIX', each with a 'movi' list that ends with one index of its chunks per
+/// stream (AVISTDINDEX, 'ix00' and 'ix01'); the stream headers hold an index of those indexes (AVISUPERINDEX, 'indx'),
+/// and the list 'odml' holds the number of frames of the whole file.</para>
+/// <para>The first form is also a complete AVI file of the older kind, with its 'idx1' index, so that a reader that
+/// does not know the extensions plays the first part. The headers are written first with their sizes at zero, and
+/// again when the file is closed.</para>
 /// </remarks>
 internal sealed class AviFile
 {
-	/// <summary>RIFF sizes are 32 bits, and readers that take them as signed numbers end at 2 GiB.</summary>
-	private const long MaxLength = int.MaxValue;
+	/// <summary>The largest RIFF form: the extensions recommend 1 GiB for the first one, for readers of the older kind.</summary>
+	internal const long DefaultFormLength = 1L << 30;
+
+	/// <summary>The entries of an index of indexes, one per RIFF form: the room for them is kept in the headers.</summary>
+	internal const int MaxForms = 256;
 
 	private const uint FlagHasIndex = 0x10;
 	private const uint FlagIsInterleaved = 0x100;
 	private const uint FlagTrustChunkType = 0x800;
 	private const uint IndexKeyFrame = 0x10;
+	private const uint NotKeyFrame = 0x80000000;
 
 	/// <summary>The chunk ids '00dc' (a picture of stream 0) and '01wb' (sound of stream 1), as little-endian numbers.</summary>
 	private const uint VideoChunk = 0x63643030;
@@ -29,15 +39,21 @@ internal sealed class AviFile
 	private readonly Stream stream;
 	private readonly bool leaveOpen;
 	private readonly long start;
+	private readonly long formLength;
 	private readonly int width;
 	private readonly int height;
 	private readonly int sampleRate;
 	private readonly int channels;
 	private readonly uint rate;
 	private readonly uint scale;
-	private readonly List<uint> index = new();
+	private readonly List<uint> oldIndex = new();
+	private readonly StreamIndex[] indexes = { new StreamIndex(), new StreamIndex() };
 	private readonly byte[] scratch = new byte[8];
+	private long form;
 	private long moviList;
+	private int forms;
+	private int chunksInForm;
+	private int firstFormFrames;
 	private long audioBytes;
 	private uint largestFrame;
 	private uint largestAudio;
@@ -51,17 +67,20 @@ internal sealed class AviFile
 	/// <param name="framesPerSecond">The frame rate.</param>
 	/// <param name="sampleRate">The sound samples per second, or 0 for no sound stream.</param>
 	/// <param name="channels">The sound channels.</param>
-	public AviFile(Stream stream, bool leaveOpen, int width, int height, double framesPerSecond, int sampleRate, int channels)
+	/// <param name="formLength">The largest RIFF form in bytes; smaller in tests.</param>
+	public AviFile(Stream stream, bool leaveOpen, int width, int height, double framesPerSecond, int sampleRate, int channels, long formLength = DefaultFormLength)
 	{
 		this.stream = stream;
 		this.leaveOpen = leaveOpen;
 		this.start = stream.Position;
+		this.formLength = formLength;
 		this.width = width;
 		this.height = height;
 		this.sampleRate = sampleRate;
 		this.channels = channels;
 		(this.rate, this.scale) = FrameRate(framesPerSecond);
 		this.WriteHeaders();
+		this.forms = 1;
 	}
 
 	/// <summary>Gets the number of frames written, held frames included.</summary>
@@ -97,19 +116,21 @@ internal sealed class AviFile
 
 	/// <summary>Writes a compressed picture as the next frame.</summary>
 	/// <param name="picture">A JPEG file.</param>
-	/// <exception cref="IOException">The file would pass 2 GiB.</exception>
+	/// <exception cref="IOException">The file would pass its largest length.</exception>
 	public void WriteFrame(byte[] picture)
 	{
-		this.WriteChunk(VideoChunk, IndexKeyFrame, picture, 0, picture.Length);
+		this.WriteChunk(0, VideoChunk, true, picture, 0, picture.Length);
 		this.largestFrame = Math.Max(this.largestFrame, (uint)picture.Length);
+		this.indexes[0].Duration++;
 		this.FramesWritten++;
 	}
 
 	/// <summary>Writes a frame that shows the picture before it again: a chunk without data.</summary>
-	/// <exception cref="IOException">The file would pass 2 GiB.</exception>
+	/// <exception cref="IOException">The file would pass its largest length.</exception>
 	public void WriteHeldFrame()
 	{
-		this.WriteChunk(VideoChunk, 0, this.scratch, 0, 0);
+		this.WriteChunk(0, VideoChunk, false, this.scratch, 0, 0);
+		this.indexes[0].Duration++;
 		this.FramesWritten++;
 	}
 
@@ -117,15 +138,16 @@ internal sealed class AviFile
 	/// <param name="samples">16-bit little-endian PCM, the channels in turns.</param>
 	/// <param name="offset">The first byte.</param>
 	/// <param name="count">The number of bytes.</param>
-	/// <exception cref="IOException">The file would pass 2 GiB.</exception>
+	/// <exception cref="IOException">The file would pass its largest length.</exception>
 	public void WriteAudio(byte[] samples, int offset, int count)
 	{
-		this.WriteChunk(AudioChunk, IndexKeyFrame, samples, offset, count);
+		this.WriteChunk(1, AudioChunk, true, samples, offset, count);
 		this.largestAudio = Math.Max(this.largestAudio, (uint)count);
+		this.indexes[1].Duration += (uint)(count / (this.channels * 2));
 		this.audioBytes += count;
 	}
 
-	/// <summary>Writes the index and the final headers, and closes the stream unless it stays open.</summary>
+	/// <summary>Writes the indexes and the final headers, and closes the stream unless it stays open.</summary>
 	public void Close()
 	{
 		if (this.closed)
@@ -136,20 +158,10 @@ internal sealed class AviFile
 		this.closed = true;
 		try
 		{
-			long moviEnd = this.stream.Position;
-			byte[] entries = new byte[this.index.Count * 4];
-			for (int i = 0; i < this.index.Count; i++)
-			{
-				Put(entries, i * 4, this.index[i]);
-			}
-
-			this.Tag("idx1");
-			this.U32((uint)entries.Length);
-			this.stream.Write(entries, 0, entries.Length);
+			this.EndForm();
 			long end = this.stream.Position;
-
 			this.stream.Position = this.start;
-			this.WriteHeaders((uint)(end - this.start - 8), (uint)(moviEnd - this.moviList - 8));
+			this.WriteHeaders();
 			this.stream.Position = end;
 			this.stream.Flush();
 		}
@@ -180,20 +192,51 @@ internal sealed class AviFile
 		target[at + 3] = (byte)(value >> 24);
 	}
 
-	private void WriteChunk(uint id, uint flags, byte[] data, int offset, int count)
+	private void WriteChunk(int streamIndex, uint id, bool keyFrame, byte[] data, int offset, int count)
 	{
-		// Room for this chunk and for the index, which grows by 16 bytes per chunk and is written last.
-		long after = this.stream.Position - this.start + 8 + count + (count & 1) + 8 + ((this.index.Count + 4) * 4L);
-		if (after > MaxLength)
+		// A form has room for this chunk and for the indexes that end it: 8 bytes per chunk in the index of a stream,
+		// and in the first form 16 more in the index of the older kind.
+		long indexes = ((8 + 24 + 8) * 2L) + (8L * (this.chunksInForm + 1)) + (this.forms == 1 ? 8 + (16L * (this.chunksInForm + 1)) : 0);
+		long after = this.stream.Position - this.form + 8 + count + (count & 1) + indexes;
+		if (after > this.formLength && this.chunksInForm > 0)
 		{
-			throw new IOException("The video would pass 2 GiB, the limit of an AVI file. Close it and go on in another file.");
+			if (this.forms == MaxForms)
+			{
+				throw new IOException("The video is too long for an AVI file. Close it and go on in another file.");
+			}
+
+			this.EndForm();
+			this.form = this.stream.Position;
+			this.Tag("RIFF");
+			this.U32(0);
+			this.Tag("AVIX");
+			this.moviList = this.stream.Position;
+			this.Tag("LIST");
+			this.U32(4);
+			this.Tag("movi");
+			this.forms++;
 		}
 
-		// AVIOLDINDEX: the offset counts from the 'movi' list type, and points to the header of the chunk.
-		this.index.Add(id);
-		this.index.Add(flags);
-		this.index.Add((uint)(this.stream.Position - (this.moviList + 8)));
-		this.index.Add((uint)count);
+		long position = this.stream.Position;
+		if (this.forms == 1)
+		{
+			// AVIOLDINDEX: the offset counts from the 'movi' list type, and points to the header of the chunk.
+			this.oldIndex.Add(id);
+			this.oldIndex.Add(keyFrame ? IndexKeyFrame : 0);
+			this.oldIndex.Add((uint)(position - (this.moviList + 8)));
+			this.oldIndex.Add((uint)count);
+			if (streamIndex == 0)
+			{
+				this.firstFormFrames++;
+			}
+		}
+
+		// AVISTDINDEX: the offset counts from the base of the index, here the 'movi' list, and points to the data.
+		StreamIndex index = this.indexes[streamIndex];
+		index.Entries.Add((uint)(position + 8 - this.moviList));
+		index.Entries.Add((uint)count | (keyFrame ? 0 : NotKeyFrame));
+		this.chunksInForm++;
+
 		this.U32(id);
 		this.U32((uint)count);
 		this.stream.Write(data, offset, count);
@@ -204,8 +247,69 @@ internal sealed class AviFile
 		}
 	}
 
-	/// <summary>Writes everything before the first frame. The sizes are zero until the file is closed.</summary>
-	private void WriteHeaders(uint riffSize = 0, uint moviSize = 4)
+	/// <summary>
+	/// Ends a RIFF form: the index of each stream's chunks goes to the end of the 'movi' list, the first form gets
+	/// the index of the older kind after it, and the sizes of the list and of the form are filled in.
+	/// </summary>
+	private void EndForm()
+	{
+		for (int i = 0; i < this.indexes.Length; i++)
+		{
+			StreamIndex index = this.indexes[i];
+			if (index.Entries.Count == 0)
+			{
+				continue;
+			}
+
+			long at = this.stream.Position;
+			uint size = (uint)(24 + (index.Entries.Count * 4));
+			this.Tag(i == 0 ? "ix00" : "ix01");
+			this.U32(size);
+			this.U16(2); // wLongsPerEntry
+			this.U16(0x0100); // bIndexSubType 0, bIndexType AVI_INDEX_OF_CHUNKS
+			this.U32((uint)(index.Entries.Count / 2)); // nEntriesInUse
+			this.U32(i == 0 ? VideoChunk : AudioChunk); // dwChunkId
+			this.U64((ulong)(this.moviList - this.start)); // qwBaseOffset
+			this.U32(0);
+			this.WriteNumbers(index.Entries);
+			index.Forms.Add((at - this.start, size + 8, index.Duration));
+			index.Entries.Clear();
+			index.Duration = 0;
+		}
+
+		long moviEnd = this.stream.Position;
+		if (this.forms <= 1)
+		{
+			this.Tag("idx1");
+			this.U32((uint)(this.oldIndex.Count * 4));
+			this.WriteNumbers(this.oldIndex);
+		}
+
+		long end = this.stream.Position;
+		this.stream.Position = this.moviList + 4;
+		this.U32((uint)(moviEnd - this.moviList - 8));
+		this.stream.Position = this.form + 4;
+		this.U32((uint)(end - this.form - 8));
+		this.stream.Position = end;
+		this.chunksInForm = 0;
+	}
+
+	private void WriteNumbers(List<uint> numbers)
+	{
+		byte[] bytes = new byte[numbers.Count * 4];
+		for (int i = 0; i < numbers.Count; i++)
+		{
+			Put(bytes, i * 4, numbers[i]);
+		}
+
+		this.stream.Write(bytes, 0, bytes.Length);
+	}
+
+	/// <summary>
+	/// Writes everything before the first frame. It is written twice, with the same length: when the file is created,
+	/// and with the final numbers when it is closed. The sizes of the first form and of its 'movi' list are kept.
+	/// </summary>
+	private void WriteHeaders()
 	{
 		bool sound = this.sampleRate > 0;
 		int blockAlign = this.channels * 2;
@@ -216,14 +320,17 @@ internal sealed class AviFile
 		const uint streamHeader = 56;
 		const uint videoFormat = 40;
 		const uint audioFormat = 18;
-		uint videoList = 4 + 8 + streamHeader + 8 + videoFormat;
-		uint audioList = 4 + 8 + streamHeader + 8 + audioFormat;
+		const uint superIndex = 24 + (16 * MaxForms);
+		const uint extendedList = 4 + 8 + 4;
+		uint videoList = 4 + 8 + streamHeader + 8 + videoFormat + 8 + superIndex;
+		uint audioList = 4 + 8 + streamHeader + 8 + audioFormat + 8 + superIndex;
 
+		this.form = this.stream.Position;
 		this.Tag("RIFF");
-		this.U32(riffSize);
+		this.Skip();
 		this.Tag("AVI ");
 		this.Tag("LIST");
-		this.U32(4 + 8 + mainHeader + 8 + videoList + (sound ? 8 + audioList : 0));
+		this.U32(4 + 8 + mainHeader + 8 + videoList + (sound ? 8 + audioList : 0) + 8 + extendedList);
 		this.Tag("hdrl");
 
 		// AVIMAINHEADER
@@ -233,7 +340,7 @@ internal sealed class AviFile
 		this.U32(seconds > 0 ? (uint)Math.Min(uint.MaxValue, payload / seconds) : 0); // dwMaxBytesPerSec
 		this.U32(0); // dwPaddingGranularity
 		this.U32(FlagHasIndex | FlagIsInterleaved | FlagTrustChunkType);
-		this.U32(frames); // dwTotalFrames
+		this.U32((uint)this.firstFormFrames); // dwTotalFrames: those of the first form, the whole file is in 'dmlh'
 		this.U32(0); // dwInitialFrames
 		this.U32(sound ? 2u : 1u); // dwStreams
 		this.U32(Math.Max(this.largestFrame, this.largestAudio)); // dwSuggestedBufferSize
@@ -244,7 +351,7 @@ internal sealed class AviFile
 		this.U32(0);
 		this.U32(0);
 
-		// The video stream: AVISTREAMHEADER and BITMAPINFOHEADER.
+		// The video stream: AVISTREAMHEADER, BITMAPINFOHEADER and AVISUPERINDEX.
 		this.Tag("LIST");
 		this.U32(videoList);
 		this.Tag("strl");
@@ -279,10 +386,11 @@ internal sealed class AviFile
 		this.U32(0);
 		this.U32(0);
 		this.U32(0);
+		this.WriteSuperIndex(this.indexes[0], VideoChunk);
 
 		if (sound)
 		{
-			// The sound stream: AVISTREAMHEADER and WAVEFORMATEX. Its unit is one sample of all channels.
+			// The sound stream: AVISTREAMHEADER, WAVEFORMATEX and AVISUPERINDEX. Its unit is one sample of all channels.
 			this.Tag("LIST");
 			this.U32(audioList);
 			this.Tag("strl");
@@ -311,12 +419,55 @@ internal sealed class AviFile
 			this.U16((ushort)blockAlign);
 			this.U16(16); // wBitsPerSample
 			this.U16(0); // cbSize
+			this.WriteSuperIndex(this.indexes[1], AudioChunk);
 		}
+
+		// The extended header: the frames of all forms.
+		this.Tag("LIST");
+		this.U32(extendedList);
+		this.Tag("odml");
+		this.Tag("dmlh");
+		this.U32(4);
+		this.U32(frames);
 
 		this.moviList = this.stream.Position;
 		this.Tag("LIST");
-		this.U32(moviSize);
+		this.Skip();
 		this.Tag("movi");
+	}
+
+	/// <summary>Writes the index of a stream's indexes, with room for one entry per form.</summary>
+	private void WriteSuperIndex(StreamIndex index, uint chunkId)
+	{
+		this.Tag("indx");
+		this.U32(24 + (16 * MaxForms));
+		this.U16(4); // wLongsPerEntry
+		this.U16(0); // bIndexSubType 0, bIndexType AVI_INDEX_OF_INDEXES
+		this.U32((uint)index.Forms.Count); // nEntriesInUse
+		this.U32(chunkId); // dwChunkId
+		this.U32(0);
+		this.U32(0);
+		this.U32(0);
+		for (int i = 0; i < MaxForms; i++)
+		{
+			(long offset, uint size, uint duration) = i < index.Forms.Count ? index.Forms[i] : default;
+			this.U64((ulong)offset); // qwOffset: the index chunk, from the start of the file
+			this.U32(size); // dwSize: the index chunk with its header
+			this.U32(duration); // dwDuration: its frames, or its samples
+		}
+	}
+
+	/// <summary>Leaves a size as it is: EndForm fills it in. A new file has zeros there.</summary>
+	private void Skip()
+	{
+		if (this.stream.Position + 4 > this.stream.Length)
+		{
+			this.U32(0);
+		}
+		else
+		{
+			this.stream.Position += 4;
+		}
 	}
 
 	private void Tag(string fourCharacters)
@@ -331,10 +482,30 @@ internal sealed class AviFile
 		this.stream.Write(this.scratch, 0, 4);
 	}
 
+	private void U64(ulong value)
+	{
+		Put(this.scratch, 0, (uint)value);
+		Put(this.scratch, 4, (uint)(value >> 32));
+		this.stream.Write(this.scratch, 0, 8);
+	}
+
 	private void U16(ushort value)
 	{
 		this.scratch[0] = (byte)value;
 		this.scratch[1] = (byte)(value >> 8);
 		this.stream.Write(this.scratch, 0, 2);
+	}
+
+	/// <summary>The index of one stream: the chunks of the form being written, and one entry per form that ended.</summary>
+	private sealed class StreamIndex
+	{
+		/// <summary>Gets pairs of numbers per chunk of the form: the offset of its data, and its size with the key frame bit.</summary>
+		public List<uint> Entries { get; } = new();
+
+		/// <summary>Gets the index chunk of each form: its offset, its size and the frames or samples that it covers.</summary>
+		public List<(long Offset, uint Size, uint Duration)> Forms { get; } = new();
+
+		/// <summary>Gets or sets the frames or samples of the form being written.</summary>
+		public uint Duration { get; set; }
 	}
 }
