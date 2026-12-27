@@ -1110,6 +1110,27 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	}
 
 	/// <summary>
+	/// Decodes a frame other than the one the file was loaded with. A file is accepted when its first frame is valid,
+	/// so a damaged later frame is found here: it is reported as GDI+ reports a frame that it cannot read, with the
+	/// decoder's exception as the cause.
+	/// </summary>
+	/// <param name="provider">The frames.</param>
+	/// <param name="index">The frame index.</param>
+	/// <returns>A new buffer the caller owns.</returns>
+	/// <exception cref="ExternalException">The data of the frame is not valid.</exception>
+	private static PixelBuffer DecodeFrame(ImageFrameProvider provider, int index)
+	{
+		try
+		{
+			return provider.Decode(index);
+		}
+		catch (Exception e) when (ImageCodecs.IsMalformedData(e))
+		{
+			throw new ExternalException("A generic error occurred in GDI+.", e);
+		}
+	}
+
+	/// <summary>
 	/// Selects the active frame of the specified dimension and index.
 	/// </summary>
 	/// <param name="dimension">A <see cref="FrameDimension"/> that specifies the dimension type.</param>
@@ -1121,7 +1142,8 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 	/// or Resolution dimension of a GIF, or of the Time dimension of a PNG, is selected and returns 0. A negative index
 	/// or one past the last frame throws <see cref="ExternalException"/>.</para>
 	/// </remarks>
-	/// <exception cref="ExternalException">The index is negative or not less than the number of frames.</exception>
+	/// <exception cref="ExternalException">The index is negative or not less than the number of frames, or the data of
+	/// the frame is not valid: the image then stays on the frame that was active.</exception>
 	/// <exception cref="InvalidOperationException">The pixels of the active frame are locked by <c>LockBits</c>.</exception>
 	public int SelectActiveFrame(FrameDimension dimension, int frameIndex)
 	{
@@ -1144,7 +1166,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 
 			// Reject the selection before the decode when LockBits holds the pixels: ReplaceRaster would refuse the new frame.
 			ThrowIfLocked(current);
-			PixelBuffer next = this.frames.Decode(frameIndex);
+			PixelBuffer next = DecodeFrame(this.frames, frameIndex);
 			try
 			{
 				if (next.DpiX == 96f && next.DpiY == 96f)
@@ -1387,7 +1409,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 			return this.Raster.Clone();
 		}
 
-		PixelBuffer pixels = this.frames.Decode(index);
+		PixelBuffer pixels = DecodeFrame(this.frames, index);
 		if (pixels.DpiX == 96f && pixels.DpiY == 96f)
 		{
 			pixels.DpiX = this.CurrentRaster.DpiX;
@@ -1746,7 +1768,7 @@ public partial class Image : MarshalByRefObject, IDisposable, ICloneable, ISeria
 			List<PixelBuffer> all = new(animation.Count);
 			for (int i = 0; i < animation.Count; i++)
 			{
-				all.Add(i == this.activeFrameIndex ? pixels : animation.Decode(i));
+				all.Add(i == this.activeFrameIndex ? pixels : DecodeFrame(animation, i));
 			}
 
 			if (encoder.FormatID == ImageFormat.Webp.Guid)
