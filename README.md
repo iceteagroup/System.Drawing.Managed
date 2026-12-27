@@ -29,9 +29,9 @@ It runs on .NET and .NET Framework.
 | **JPEG 2000** (JP2, J2K) | yes | no encoder yet |
 | **JPEG XL** (JXL) | yes, with the frames of an animation | no encoder yet |
 | **PSD, PSB** (Photoshop) | yes, the flattened picture | no encoder yet |
-| **Camera raw** (CR2, NEF, ARW, DNG) | the embedded JPEG preview, as a JPEG image | no encoder yet |
+| **Camera raw** (CR2, NEF, ARW, DNG) | the embedded JPEG preview, as a JPEG image | N/A |
 | **AVIF** (AV1 in HEIF) | yes, decoded by SDM | no encoder yet |
-| **HEIC** (HEVC in HEIF) | yes, decoded by the operating system's decoder | no encoder yet |
+| **HEIC** (HEVC in HEIF) | yes, decoded by the operating system's decoder | N/A |
 | WMF, EMF, EMF+ (`Metafile`) | yes, played as vectors | as a raster format |
 | **SVG, SVGZ** (`System.Drawing.Svg.SvgImage`) | yes, rendered as vectors | original bytes (`ImageFormat.Svg`) or a raster format |
 | **PDF** (`System.Drawing.Pdf.PdfImage`) | yes, pages rendered as vectors (one frame per page) | original bytes; any image as PDF pages (`ImageFormat.Pdf`): metafiles and SVG as vectors, bitmaps as raster, multi-page with `SaveAdd` |
