@@ -18,6 +18,7 @@ on Windows, Linux and macOS, with no native graphics library.
 | EMF, EMF+ | yes, played as vectors | yes, **recorded as vectors** |
 | WMF | yes, played as vectors | only while unchanged (save as EMF otherwise) |
 | SVG, SVGZ | yes, rendered by the SVG engine | yes (the source; other documents embed a PNG) |
+| AVI (video) | no | yes, a video of all frames, each shown for its delay (Motion JPEG, with a quality; for desktop players and video editors, not browsers) |
 
 `save` reloads the file it wrote and returns what it really holds (kind, size, frames, delays, loop count) with a
 preview of the saved file, a frame sheet for animations, so an agent can check its output without more calls
@@ -153,7 +154,7 @@ change the geometry (`resize`, `crop`, ...) reset them.
   lerp clamp smoothstep mod deg rad`, plus `rand(seed)` (deterministic, 0 to 1).
 
 With `frames: N` each frame starts from a copy of the active frame (draw a static background first) or a blank one,
-and the document's frames are replaced: save as `.gif` for an animation or `.tiff` for pages. On a metafile document
+and the document's frames are replaced: save as `.gif` for an animation, `.avi` for a video or `.tiff` for pages. On a metafile document
 the expanded ops are recorded as vectors. A 24-frame loading spinner is one call:
 
 ```json
