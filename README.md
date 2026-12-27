@@ -23,15 +23,15 @@ It runs on .NET and .NET Framework.
 | Format | Load (`Image.FromFile`/`FromStream`, `new Bitmap(...)`) | Save |
 |---|---|---|
 | BMP, GIF, JPEG, PNG, TIFF | yes | yes |
-| ICO | yes | no encoder (as in GDI+); `Icon.Save` writes ICO files |
+| ICO | yes | no encoder yet (GDI+ has none either); `Icon.Save` writes ICO files |
 | **Animated PNG** | yes, its frames as those of an animated GIF | yes |
 | WebP | yes, with the frames of an animation | yes; a loaded animation keeps its frames |
-| **JPEG 2000** (JP2, J2K) | yes | no encoder |
-| **JPEG XL** (JXL) | yes, with the frames of an animation | no encoder |
-| **PSD, PSB** (Photoshop) | yes, the flattened picture | no encoder |
-| **Camera raw** (CR2, NEF, ARW, DNG) | the embedded JPEG preview, as a JPEG image | no encoder |
-| **AVIF** (AV1 in HEIF) | yes, decoded by SDM | no encoder |
-| **HEIC** (HEVC in HEIF) | yes, decoded by the operating system's decoder | no encoder |
+| **JPEG 2000** (JP2, J2K) | yes | no encoder yet |
+| **JPEG XL** (JXL) | yes, with the frames of an animation | no encoder yet |
+| **PSD, PSB** (Photoshop) | yes, the flattened picture | no encoder yet |
+| **Camera raw** (CR2, NEF, ARW, DNG) | the embedded JPEG preview, as a JPEG image | no encoder yet |
+| **AVIF** (AV1 in HEIF) | yes, decoded by SDM | no encoder yet |
+| **HEIC** (HEVC in HEIF) | yes, decoded by the operating system's decoder | no encoder yet |
 | WMF, EMF, EMF+ (`Metafile`) | yes, played as vectors | as a raster format |
 | **SVG, SVGZ** (`System.Drawing.Svg.SvgImage`) | yes, rendered as vectors | original bytes (`ImageFormat.Svg`) or a raster format |
 | **PDF** (`System.Drawing.Pdf.PdfImage`) | yes, pages rendered as vectors (one frame per page) | original bytes; any image as PDF pages (`ImageFormat.Pdf`): metafiles and SVG as vectors, bitmaps as raster, multi-page with `SaveAdd` |
