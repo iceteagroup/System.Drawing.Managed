@@ -23,6 +23,12 @@ internal static class Program
 		    --verbose         print every file before it runs (attributes a fatal crash such as a stack overflow)
 		    --rethrow         stop at the first crash and let it escape, to catch it in a debugger
 		    --slow <seconds>  report files that take longer (default 5)
+
+		Mutate (no fuzzer; repeatable random damage to every file of a corpus, in child processes; exit code 1 on a failure):
+		  --mutate <dir>      the corpus (seed-corpus.sh)
+		    --seeds 1-5       one input per file and seed; a seed always gives the same bytes
+		    --out <json>      write the distinct failures
+		    --save <dir>      write one damaged file per distinct failure, for --replay
 		""";
 
 	private static int Main(string[] args)
@@ -33,7 +39,7 @@ internal static class Program
 			return 2;
 		}
 
-		string? replay = null, extensions = null;
+		string? replay = null, extensions = null, mutate = null, seeds = "1-5", report = null, save = null, range = null;
 		bool libFuzzer = Environment.GetEnvironmentVariable("SDM_FUZZ_LIBFUZZER") == "1", stdin = false, verbose = false, rethrow = false;
 		double slow = 5;
 		for (int i = 1; i < args.Length; i++)
@@ -48,6 +54,21 @@ internal static class Program
 					break;
 				case "--slow" when i + 1 < args.Length:
 					slow = double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
+					break;
+				case "--mutate" when i + 1 < args.Length:
+					mutate = args[++i];
+					break;
+				case "--seeds" when i + 1 < args.Length:
+					seeds = args[++i];
+					break;
+				case "--out" when i + 1 < args.Length:
+					report = args[++i];
+					break;
+				case "--save" when i + 1 < args.Length:
+					save = args[++i];
+					break;
+				case "--range" when i + 1 < args.Length:
+					range = args[++i];
 					break;
 				case "--libfuzzer":
 					libFuzzer = true;
@@ -65,6 +86,17 @@ internal static class Program
 					Console.Error.WriteLine($"Unknown or incomplete option {args[i]}.\n{Usage}");
 					return 2;
 			}
+		}
+
+		if (mutate != null)
+		{
+			if (range == null)
+			{
+				return Mutate.Run(args[0], target.Extensions, mutate, seeds, report, save);
+			}
+
+			int[] part = range.Split('-').Select(int.Parse).ToArray();
+			return Mutate.RunRange(target.Run, target.Extensions, mutate, seeds, part[0], part[1]);
 		}
 
 		if (replay != null)

@@ -13,7 +13,7 @@ Every other exception (an `IndexOutOfRangeException`, a stray `InvalidDataExcept
 escapes the target, so the fuzzer or `--replay` reports it as a crash. That is deliberate: the list above is the
 library's contract (README.md, `Image.cs`, `ImageCodecs.cs`); widening a `catch` hides bugs.
 
-Files: `Program.cs` (modes, `--replay`), `Targets.cs` (the targets), `seed-corpus.sh`.
+Files: `Program.cs` (modes, `--replay`), `Mutate.cs` (`--mutate`), `Targets.cs` (the targets), `seed-corpus.sh`.
 
 ## Build
 
@@ -54,6 +54,19 @@ counts and the exit code is 1 when anything crashed. Options:
 - `--rethrow`: stop at the first crash and let it escape, so a debugger breaks on it
   (`dotnet out/fuzz/Fuzz.dll image --replay crash-file --rethrow`, or run the project from the IDE with these arguments).
 - `--slow <seconds>`: also report files that take longer than this (default 5), the symptom of a hang or quadratic input.
+
+## Mutate (no fuzzer)
+
+```sh
+dotnet out/fuzz/Fuzz.dll image --mutate tools/Fuzz/corpus/image --seeds 1-20
+dotnet out/fuzz/Fuzz.dll image --mutate tools/Fuzz/corpus/image --seeds 1-20 --out failures.json --save findings
+```
+
+Damages every file of the corpus once per seed (flipped bits, extreme values, cut, repeated and moved parts) and runs the
+result through the target. A seed always gives the same bytes, so two versions of the library can be compared on the same
+inputs. Child processes run the inputs with a 1.5 GiB heap: a stack overflow, or an input that takes longer than 30 seconds,
+counts as a failure and the rest goes on. Failures with the same exception and method count as one. `--save` writes one
+damaged file for each, for `--replay`.
 
 ## Instrument the library
 
