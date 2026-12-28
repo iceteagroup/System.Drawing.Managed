@@ -216,6 +216,7 @@ for (int i = 0; i < 300; i++)
 - **Limits.** The frame rate goes up to 1000 and is stored as a fraction (29.97 as 30000/1001). A writer is used from
   one thread at a time, and writes to a file or to a stream that can seek. When the disk is full `AddFrame` throws an
   `IOException`; closing the writer then completes the file with the frames before it.
+
 ## Comparing images
 
 `System.Drawing.Comparison.ImageComparer` tells which pixels of two images differ, where and how much: for tests of user
