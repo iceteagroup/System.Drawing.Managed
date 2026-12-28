@@ -1,4 +1,31 @@
 #nullable enable
+System.Drawing.Comparison.ImageComparer
+System.Drawing.Comparison.ImageComparerOptions
+System.Drawing.Comparison.ImageComparerOptions.EdgeTolerance.get -> int
+System.Drawing.Comparison.ImageComparerOptions.EdgeTolerance.set -> void
+System.Drawing.Comparison.ImageComparerOptions.IgnoredAreas.get -> System.Collections.Generic.IList<System.Drawing.Rectangle>!
+System.Drawing.Comparison.ImageComparerOptions.ImageComparerOptions() -> void
+System.Drawing.Comparison.ImageComparerOptions.RegionDistance.get -> int
+System.Drawing.Comparison.ImageComparerOptions.RegionDistance.set -> void
+System.Drawing.Comparison.ImageComparerOptions.Tolerance.get -> int
+System.Drawing.Comparison.ImageComparerOptions.Tolerance.set -> void
+System.Drawing.Comparison.ImageComparisonResult
+System.Drawing.Comparison.ImageComparisonResult.ActualSize.get -> System.Drawing.Size
+System.Drawing.Comparison.ImageComparisonResult.ComparedPixels.get -> long
+System.Drawing.Comparison.ImageComparisonResult.CreateDifferenceImage(System.Drawing.Image? background = null) -> System.Drawing.Bitmap!
+System.Drawing.Comparison.ImageComparisonResult.DifferentFraction.get -> double
+System.Drawing.Comparison.ImageComparisonResult.DifferentPixels.get -> long
+System.Drawing.Comparison.ImageComparisonResult.ExpectedSize.get -> System.Drawing.Size
+System.Drawing.Comparison.ImageComparisonResult.HarmlessPixels.get -> long
+System.Drawing.Comparison.ImageComparisonResult.IsMatch.get -> bool
+System.Drawing.Comparison.ImageComparisonResult.MaxDifference.get -> int
+System.Drawing.Comparison.ImageComparisonResult.MeanDifference.get -> double
+System.Drawing.Comparison.ImageComparisonResult.PeakSignalToNoiseRatio.get -> double
+System.Drawing.Comparison.ImageComparisonResult.Regions.get -> System.Collections.Generic.IReadOnlyList<System.Drawing.Comparison.ImageDifferenceRegion!>!
+System.Drawing.Comparison.ImageDifferenceRegion
+System.Drawing.Comparison.ImageDifferenceRegion.Bounds.get -> System.Drawing.Rectangle
+System.Drawing.Comparison.ImageDifferenceRegion.DifferentPixels.get -> long
+System.Drawing.Comparison.ImageDifferenceRegion.MaxDifference.get -> int
 System.Drawing.Fluent.GraphicsFluentExtensions
 System.Drawing.Fluent.GraphicsPathFluentExtensions
 System.Drawing.Font.Font(string! familyName, float emSize, System.Drawing.FontStyle style, System.Drawing.GraphicsUnit unit, byte gdiCharSet, bool gdiVerticalFont, int weight, float letterSpacing, float lineHeight) -> void
@@ -117,6 +144,10 @@ System.Drawing.Video.VideoWriterOptions.BackColor.set -> void
 System.Drawing.Video.VideoWriterOptions.Quality.get -> int
 System.Drawing.Video.VideoWriterOptions.Quality.set -> void
 System.Drawing.Video.VideoWriterOptions.VideoWriterOptions() -> void
+override System.Drawing.Comparison.ImageComparisonResult.ToString() -> string!
+override System.Drawing.Comparison.ImageDifferenceRegion.ToString() -> string!
+static System.Drawing.Comparison.ImageComparer.Compare(System.Drawing.Image! expected, System.Drawing.Image! actual, System.Drawing.Comparison.ImageComparerOptions? options = null) -> System.Drawing.Comparison.ImageComparisonResult!
+static System.Drawing.Comparison.ImageComparer.GetStructuralSimilarity(System.Drawing.Image! expected, System.Drawing.Image! actual) -> double
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Rectangle rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.RectangleF rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, float x, float y, float width, float height, float startAngle, float sweepAngle) -> System.Drawing.Graphics!

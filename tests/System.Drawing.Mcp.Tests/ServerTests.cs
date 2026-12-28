@@ -400,6 +400,32 @@ public sealed class ServerTests
 	}
 
 	[Fact]
+	public async Task CompareTellsWhatChanged()
+	{
+		string a = await this.NewBitmap(200, 100, "white");
+		await this.server.OkAsync("draw", new { doc = a, ops = new object[] { new { op = "rectangle", rect = new[] { 20, 20, 60, 30 }, fill = "navy" } } });
+		string b = await this.NewBitmap(200, 100, "white");
+		await this.server.OkAsync("draw", new { doc = b, ops = new object[] { new { op = "rectangle", rect = new[] { 21, 20, 60, 30 }, fill = "navy" }, new { op = "rectangle", rect = new[] { 150, 60, 10, 5 }, fill = "red" } } });
+
+		ToolResult cmp = await this.server.OkAsync("compare", new { a, b });
+		Assert.Equal(30 + 30 + 50, cmp.Int("differingPixels"));
+		Assert.Equal(3, cmp.Int("regionCount"));
+		Assert.InRange(cmp.Json.GetProperty("structuralSimilarity").GetDouble(), 0.5, 0.99);
+
+		// The rectangle that moved by a pixel is harmless, the new one is not.
+		cmp = await this.server.OkAsync("compare", new { a, b, edgeTolerance = 1 });
+		Assert.Equal(50, cmp.Int("differingPixels"));
+		Assert.Equal(60, cmp.Int("harmlessPixels"));
+		var region = Assert.Single(cmp.Json.GetProperty("regions").EnumerateArray());
+		Assert.Equal(new[] { 150, 60, 10, 5, 50 }, new[] { "x", "y", "width", "height", "pixels" }.Select(n => region.GetProperty(n).GetInt32()));
+
+		cmp = await this.server.OkAsync("compare", new { a, b, edgeTolerance = 1, ignore = new[] { new[] { 145, 55, 30, 20 } } });
+		Assert.Equal(0, cmp.Int("differingPixels"));
+		Assert.True((await this.server.CallAsync("compare", new { a, b, ignore = new[] { new[] { 1, 2 } } })).IsError);
+		Assert.True((await this.server.CallAsync("compare", new { a, b, edgeTolerance = 9 })).IsError);
+	}
+
+	[Fact]
 	public async Task GenerateRepeatsWithExpressions()
 	{
 		string doc = await this.NewBitmap(100, 20);
