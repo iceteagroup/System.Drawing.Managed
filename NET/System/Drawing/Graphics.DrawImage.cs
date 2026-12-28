@@ -909,7 +909,7 @@ public partial class Graphics
 	/// The pixels of an image offset by whole pixels, as premultiplied ARGB, colour-adjusted when image attributes
 	/// adjust colours (DrawImage without scaling).
 	/// </summary>
-	private sealed class CopyPaint : IPaintSource
+	private sealed class CopyPaint : IBlendingPaintSource
 	{
 		private PixelBuffer? source;
 		private ColorTransform? adjuster;
@@ -924,6 +924,18 @@ public partial class Graphics
 			this.adjuster = adjuster;
 			this.dx = dx;
 			this.dy = dy;
+		}
+
+		public bool TryBlend(int x, int y, Span<uint> destination)
+		{
+#if NET
+			// A layer with an opacity: blended without a copy of its colours.
+			PixelBuffer s = this.source!;
+			return this.adjuster is { } adjuster && s.Layout == PixelLayout.Format32bppPArgb
+				&& adjuster.TryBlendPremultiplied(MemoryMarshal.Cast<byte, uint>(s.Row(y - this.dy)).Slice(x - this.dx, destination.Length), destination);
+#else
+			return false;
+#endif
 		}
 
 		public void GetSpan(int x, int y, Span<uint> destination)

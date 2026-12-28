@@ -539,6 +539,28 @@ public class PixelSimdPathTests
 					return d;
 				},
 				$"opacity {opacity}");
+
+			// Blended in one pass: the same as scaling and then blending.
+			uint[] background = expected.Select(_ => ColorMath.Premultiply((uint)random.NextInt64(0, 1L << 32))).ToArray();
+			uint[] over = (uint[])background.Clone();
+			for (int i = 0; i < over.Length; i++)
+			{
+				over[i] = System.Drawing.Engine.Raster.PixelMath.Over(over[i], expected[i]);
+			}
+
+			SimdPaths.AssertSame(
+				() =>
+				{
+					uint[] d = (uint[])background.Clone();
+					if (!transform.TryBlendPremultiplied(MemoryMarshal.Cast<byte, uint>(buffer.Row(0)).Slice(3), d))
+					{
+						System.Drawing.Engine.Raster.PixelMath.Over(d, expected);
+					}
+
+					Assert.Equal(over, d);
+					return d;
+				},
+				$"blended with opacity {opacity}");
 		}
 	}
 

@@ -59,7 +59,7 @@ internal sealed partial class SupersampleRasterizer
 	private byte[] marks = Array.Empty<byte>();
 
 	/// <summary>Gets the number of elements of the scratch buffers this instance keeps (for pooling decisions).</summary>
-	public int ScratchLength => this.edges.Length + this.bucketStart.Length + this.accumulator.Length + this.line.Length + this.marks.Length + this.crossings.Length;
+	public int ScratchLength => this.edges.Length + this.bucketStart.Length + this.accumulator.Length + this.line.Length + this.marks.Length + this.crossings.Length + (this.contourBoxes.Length * 8);
 
 	private int left;
 	private int right;

@@ -20,3 +20,14 @@ internal interface IPaintSource
 	/// </summary>
 	void GetSpan(int x, int y, Span<uint> destination);
 }
+
+/// <summary>A paint source that can blend its pixels itself, faster than through a span of colours.</summary>
+internal interface IBlendingPaintSource : IPaintSource
+{
+	/// <summary>
+	/// Blends the source over premultiplied device pixels from (<paramref name="x"/>, <paramref name="y"/>) (source over,
+	/// full coverage), with the result <see cref="IPaintSource.GetSpan"/> and blending would give. Returns false, having
+	/// drawn nothing, when it cannot.
+	/// </summary>
+	bool TryBlend(int x, int y, Span<uint> destination);
+}

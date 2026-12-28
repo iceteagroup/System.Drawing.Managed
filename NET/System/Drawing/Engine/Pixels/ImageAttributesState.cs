@@ -520,18 +520,11 @@ internal sealed class ColorTransform
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
 	private void ScalePremultiplied(ReadOnlySpan<uint> source, Span<uint> destination)
 	{
-		const int Block = 16;
 		uint opacity = this.diagonal![768 + 255];
 		int i = 0;
 		while (i < source.Length)
 		{
-			int kind = Classify(source.Slice(i, Math.Min(Block, source.Length - i)));
-			int end = Math.Min(i + Block, source.Length);
-			while (end < source.Length && Classify(source.Slice(end, Math.Min(Block, source.Length - end))) == kind)
-			{
-				end = Math.Min(end + Block, source.Length);
-			}
-
+			int kind = Stretch(source, i, out int end);
 			Span<uint> stretch = destination.Slice(i, end - i);
 			if (kind == 0)
 			{
@@ -552,6 +545,62 @@ internal sealed class ColorTransform
 
 			i = end;
 		}
+	}
+
+	/// <summary>
+	/// Blends a layer over premultiplied pixels with the opacity matrix: the bytes of <see cref="ToAdjustedPArgb"/> and
+	/// <see cref="Raster.PixelMath.Over(Span{uint}, ReadOnlySpan{uint})"/>, in one pass over its opaque stretches. Returns
+	/// false, having drawn nothing, for other transforms.
+	/// </summary>
+	/// <param name="source">The premultiplied pixels of the layer.</param>
+	/// <param name="destination">The premultiplied pixels drawn over.</param>
+	/// <returns>Whether the layer was drawn.</returns>
+	public bool TryBlendPremultiplied(ReadOnlySpan<uint> source, Span<uint> destination)
+	{
+		if (!this.opacityOnly || !SimdMath.UseVector128Basic)
+		{
+			return false;
+		}
+
+		uint opacity = this.diagonal![768 + 255];
+		Span<uint> scratch = stackalloc uint[256];
+		int i = 0;
+		while (i < source.Length)
+		{
+			int kind = Stretch(source, i, out int end);
+			if (kind == 1)
+			{
+				Raster.PixelMath.OverWithOpacity(destination.Slice(i, end - i), source.Slice(i, end - i), opacity);
+			}
+			else if (kind == 2)
+			{
+				for (int k = i; k < end; k += scratch.Length)
+				{
+					Span<uint> part = scratch.Slice(0, Math.Min(scratch.Length, end - k));
+					source.Slice(k, part.Length).CopyTo(part);
+					this.ApplyPremultiplied(part);
+					Raster.PixelMath.Over(destination.Slice(k, part.Length), part);
+				}
+			}
+
+			i = end;
+		}
+
+		return true;
+	}
+
+	/// <summary>Finds the pixels from <paramref name="start"/> to <paramref name="end"/> of one kind (<see cref="Classify"/>).</summary>
+	private static int Stretch(ReadOnlySpan<uint> source, int start, out int end)
+	{
+		const int Block = 16;
+		int kind = Classify(source.Slice(start, Math.Min(Block, source.Length - start)));
+		end = Math.Min(start + Block, source.Length);
+		while (end < source.Length && Classify(source.Slice(end, Math.Min(Block, source.Length - end))) == kind)
+		{
+			end = Math.Min(end + Block, source.Length);
+		}
+
+		return kind;
 	}
 
 	/// <summary>Returns 0 for pixels that are all transparent black, 1 for pixels that are all opaque, else 2.</summary>

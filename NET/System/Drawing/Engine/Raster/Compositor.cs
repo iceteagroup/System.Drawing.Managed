@@ -227,7 +227,7 @@ internal sealed partial class Compositor
 
 		if (antialias && this.BoxFilter && this.TryGetSolidSink(out SolidSink solidSink))
 		{
-			this.Supersampler().Rasterize(figures, fillRule, bounds, pixelCenter, ref solidSink);
+			this.Supersampler().RasterizeApart(figures, fillRule, bounds, pixelCenter, ref solidSink);
 			return;
 		}
 
@@ -1022,6 +1022,11 @@ internal sealed partial class Compositor
 		if (!this.gamma && c == 255 && (this.copy || this.opaque))
 		{
 			this.paint.GetSpan(x, y, d);
+			return;
+		}
+
+		if (c == 255 && !this.gamma && !this.copy && this.paint is IBlendingPaintSource blending && blending.TryBlend(x, y, d))
+		{
 			return;
 		}
 
