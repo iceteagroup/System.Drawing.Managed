@@ -304,6 +304,47 @@ internal static class PixelMath
 		}
 	}
 
+	/// <summary>
+	/// Source over for a span of opaque pixels drawn with an opacity: <c>d[i] = Scale(s[i], opacity) +
+	/// Scale(d[i], 255 - opacity)</c>, what scaling the source and <see cref="Over(Span{uint}, ReadOnlySpan{uint})"/>
+	/// give (vectorized).
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	public static void OverWithOpacity(Span<uint> destination, ReadOnlySpan<uint> source, uint opacity)
+	{
+		int n = Math.Min(destination.Length, source.Length);
+		int i = 0;
+		ref uint dr = ref MemoryMarshal.GetReference(destination);
+		ref uint sr = ref MemoryMarshal.GetReference(source);
+#if NET
+		if (SimdMath.UseVector256 && n >= 8)
+		{
+			Vector256<ushort> f = Vector256.Create((ushort)opacity), inv = Vector256.Create((ushort)(255 - opacity));
+			for (; i <= n - 8; i += 8)
+			{
+				Vector256<byte> s = Vector256.LoadUnsafe(ref sr, (nuint)i).AsByte(), d = Vector256.LoadUnsafe(ref dr, (nuint)i).AsByte();
+				(ScaleVector(s, f, f) + ScaleVector(d, inv, inv)).AsUInt32().StoreUnsafe(ref dr, (nuint)i);
+			}
+		}
+
+		if (SimdMath.UseVector128)
+		{
+			Vector128<byte> f = Vector128.Create((byte)opacity), inv = Vector128.Create((byte)(255 - opacity));
+			for (; i <= n - 4; i += 4)
+			{
+				Vector128<byte> s = Vector128.LoadUnsafe(ref sr, (nuint)i).AsByte(), d = Vector128.LoadUnsafe(ref dr, (nuint)i).AsByte();
+				(ScaleBytes(s, f) + ScaleBytes(d, inv)).AsUInt32().StoreUnsafe(ref dr, (nuint)i);
+			}
+		}
+#endif
+
+		for (; i < n; i++)
+		{
+			ref uint d = ref Unsafe.Add(ref dr, i);
+			d = Scale(Unsafe.Add(ref sr, i), opacity) + Scale(d, 255 - opacity);
+		}
+	}
+
 	/// <summary>Source over for a span: <c>d[i] = s[i] + Scale(d[i], 255 - alpha(s[i]))</c> (vectorized).</summary>
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
 	public static void Over(Span<uint> destination, ReadOnlySpan<uint> source)
@@ -863,7 +904,7 @@ internal static class PixelMath
 
 	/// <summary>Source over for four pixels: <c>Scale(d, 255 - a) + Scale(solid, f)</c> per channel.</summary>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private static Vector128<byte> BlendMask4(Vector128<byte> dst, Vector128<byte> factor, Vector128<byte> solidBytes, Vector128<byte> alphas, bool opaque)
+	internal static Vector128<byte> BlendMask4(Vector128<byte> dst, Vector128<byte> factor, Vector128<byte> solidBytes, Vector128<byte> alphas, bool opaque)
 	{
 		Vector128<byte> scaled = Scale8(solidBytes, factor);
 

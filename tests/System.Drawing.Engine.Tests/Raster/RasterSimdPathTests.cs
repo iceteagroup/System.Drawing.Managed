@@ -345,6 +345,123 @@ public class RasterSimdPathTests
 		}
 	}
 
+	[Fact]
+	public void SolidFillsBlendTheCoverageOfTheRasterizer()
+	{
+		// Fills and hairline bands of a solid colour over premultiplied pixels go from the sample counts to the pixels
+		// in one step (SolidRow): the same as blending the coverage, for every colour and inside a rectangular clip.
+		var random = new Random(48);
+		const int Width = 131, Height = 60;
+		for (int i = 0; i < 200; i++)
+		{
+			bool hairlines = random.Next(3) == 0;
+			Polylines figures = RandomFigures(random, 1 + random.Next(3), 3 + random.Next(6), Width, Height);
+			if (hairlines)
+			{
+				var bands = new Polylines();
+				HairlineRasterizer.ToBands(figures, bands, 0.5);
+				figures = bands;
+			}
+
+			FillRule rule = hairlines || random.Next(2) == 0 ? FillRule.NonZero : FillRule.EvenOdd;
+			float center = random.Next(2) * 0.5f;
+			uint argb = (uint)random.NextInt64(0, 1L << 32) | (random.Next(2) == 0 ? 0xFF000000u : 0);
+			var all = new Rectangle(0, 0, Width, Height);
+			Rectangle area = random.Next(2) == 0 ? all : Rectangle.Intersect(all, new Rectangle(random.Next(-5, 60), random.Next(-5, 30), random.Next(1, 90), random.Next(1, 50)));
+			uint[] background = Enumerable.Range(0, Width * Height).Select(_ => PixelMath.Premultiply((uint)random.NextInt64(0, 1L << 32))).ToArray();
+			byte[] coverage = Reference(figures, rule, area, center);
+			uint[] expected = (uint[])background.Clone();
+			for (int y = 0; y < area.Height; y++)
+			{
+				for (int x = 0; x < area.Width; x++)
+				{
+					ref uint pixel = ref expected[((area.Y + y) * Width) + area.X + x];
+					pixel = PixelMath.Over(pixel, PixelMath.Scale(PixelMath.Premultiply(argb), coverage[(y * area.Width) + x]));
+				}
+			}
+
+			SimdPaths.AssertSame(
+				() =>
+				{
+					var target = new PixelBuffer(Width, Height, PixelLayout.Format32bppPArgb);
+					for (int y = 0; y < Height; y++)
+					{
+						MemoryMarshal.AsBytes(background.AsSpan(y * Width, Width)).CopyTo(target.Row(y));
+					}
+
+					var compositor = new Compositor(target) { BoxFilter = true, Clip = area == all ? null : new RasterClip(ScanRegion.FromRectangle(area)) };
+					compositor.SetSource(argb);
+					if (hairlines)
+					{
+						compositor.FillBands(figures, center);
+					}
+					else
+					{
+						compositor.FillFigures(figures, rule, true, center);
+					}
+
+					uint[] result = MemoryMarshal.Cast<byte, uint>(SimdPaths.Bytes(target)).ToArray();
+					Assert.Equal(expected, result);
+					return result;
+				},
+				$"solid fill {i}");
+		}
+	}
+
+	[Fact]
+	public void ContoursThatLieApartAreTheSameAsTogether()
+	{
+		// Many small contours (glyphs with holes, some touching or over each other) are rasterized in groups: the pixels
+		// of one sweep over all of them.
+		var random = new Random(49);
+		const int Width = 180, Height = 70;
+		for (int i = 0; i < 150; i++)
+		{
+			var figures = new Polylines();
+			int count = random.Next(12, 70), size = random.Next(3, 22);
+			for (int f = 0; f < count; f++)
+			{
+				// On quarters, so that sides and samples meet, or anywhere.
+				bool grid = random.Next(2) == 0;
+				float x = random.Next(-10, Width), y = random.Next(-10, Height);
+				figures.BeginFigure();
+				for (int k = random.Next(3, 8); k > 0; k--)
+				{
+					figures.Add(grid
+						? new PointF(x + (random.Next(size * 4) / 4f), y + (random.Next(size * 4) / 4f))
+						: new PointF(x + (float)(random.NextDouble() * size), y + (float)(random.NextDouble() * size)));
+				}
+
+				figures.EndFigure(true);
+			}
+
+			FillRule rule = random.Next(2) == 0 ? FillRule.NonZero : FillRule.EvenOdd;
+			float center = random.Next(2) * 0.5f;
+			Rectangle area = random.Next(2) == 0 ? new Rectangle(0, 0, Width, Height) : new Rectangle(random.Next(60), random.Next(30), random.Next(1, 120), random.Next(1, 40));
+			byte[] coverage = Reference(figures, rule, area, center);
+			SimdPaths.AssertSame(
+				() =>
+				{
+					var target = new PixelBuffer(Width, Height, PixelLayout.Format32bppPArgb);
+					var compositor = new Compositor(target) { BoxFilter = true, Clip = new RasterClip(ScanRegion.FromRectangle(area)) };
+					compositor.SetSource(0xFFFFFFFFu);
+					compositor.FillFigures(figures, rule, true, center);
+					uint[] pixels = MemoryMarshal.Cast<byte, uint>(SimdPaths.Bytes(target)).ToArray();
+					for (int y = 0; y < Height; y++)
+					{
+						for (int x = 0; x < Width; x++)
+						{
+							int expected = area.Contains(x, y) ? coverage[((y - area.Y) * area.Width) + x - area.X] : 0;
+							Assert.Equal((uint)expected * 0x01010101u, pixels[(y * Width) + x]);
+						}
+					}
+
+					return pixels;
+				},
+				$"contours apart {i}");
+		}
+	}
+
 	private static Polylines RandomFigures(Random random, int count, int points, float width, float height)
 	{
 		var figures = new Polylines();

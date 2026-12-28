@@ -35,6 +35,17 @@ internal sealed class JpegHuffmanTable
 	/// <summary>Gets the coefficient value of a <see cref="FastLength"/> entry.</summary>
 	public short[] FastValue { get; } = new short[1 << LookupBits];
 
+	/// <summary>The number of bits resolved by <see cref="Codings"/>.</summary>
+	public const int CodingBits = 10;
+
+	/// <summary>
+	/// Gets, for the next <see cref="CodingBits"/> bits, a whole AC coding: a nonzero coefficient whose code and magnitude
+	/// bits fit has its value in the high half, its run plus one in bits 8 to 15 and its total length in the low byte.
+	/// The other codes that fit have a high half of 0, their symbol in bits 8 to 15 and the length of the code alone.
+	/// Longer codes are 0.
+	/// </summary>
+	public uint[] Codings { get; } = new uint[1 << CodingBits];
+
 	/// <summary>Gets a value indicating whether a table was defined.</summary>
 	public bool IsDefined { get; private set; }
 
@@ -105,6 +116,37 @@ internal sealed class JpegHuffmanTable
 			this.FastValue[i] = (short)value;
 		}
 
+		this.BuildCodings(counts);
 		this.IsDefined = true;
+	}
+
+	/// <summary>Fills <see cref="Codings"/> from the symbols in code order (the counts were checked).</summary>
+	private void BuildCodings(ReadOnlySpan<byte> counts)
+	{
+		uint[] codings = this.Codings;
+		Array.Clear(codings, 0, codings.Length);
+		int code = 0, k = 0;
+		for (int length = 1; length <= CodingBits; length++, code <<= 1)
+		{
+			for (int j = counts[length - 1]; j > 0; j--, code++, k++)
+			{
+				int symbol = this.Values[k], size = symbol & 15;
+				int free = CodingBits - length;
+				Span<uint> entries = codings.AsSpan(code << free, 1 << free);
+				if (size == 0 || size > free)
+				{
+					entries.Fill((uint)((symbol << 8) | length));
+					continue;
+				}
+
+				int repeat = 1 << (free - size);
+				uint low = (uint)((((symbol >> 4) + 1) << 8) | (length + size));
+				for (int bits = 0; bits < (1 << size); bits++)
+				{
+					int value = bits < (1 << (size - 1)) ? bits - (1 << size) + 1 : bits;
+					entries.Slice(bits * repeat, repeat).Fill(((uint)value << 16) | low);
+				}
+			}
+		}
 	}
 }

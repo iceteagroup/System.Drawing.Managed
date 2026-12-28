@@ -73,6 +73,9 @@ for all of these operations, so the package leaves them on the CPU. .NET Framewo
 instructions, and there even this card is worth it. A faster card can win on .NET 10 too: the package measures it on
 each computer.
 
+An Apple M1 (Mac mini, macOS 27, .NET 10) is close: its GPU does a 4K bicubic rotation in 21.7 ms, against 30.8 ms on the
+CPU, and the package leaves the rest to the CPU. With saved results the GPU is ready there in 0.03 seconds.
+
 ## Settings
 
 `GpuAcceleration.Mode` applies to the process, `SetGpuMode` to one `Graphics`:
@@ -108,10 +111,10 @@ first one does. Either way it happens once in the process, on a background threa
 does the work until the GPU is ready.
 
 The first process on a computer compiles all shaders and measures. It saves the results in a small file for each user,
-next to SDM's font index: `%LOCALAPPDATA%\SystemDrawing-NT` on Windows, `$XDG_CACHE_HOME/systemdrawing-nt` (else
-`~/.cache/systemdrawing-nt`) on Linux. Later processes read the file and only open the GPU: 0.4 seconds instead of 3 to 4
-on the computer of the table above. They compile a shader when an operation first needs it, also in the background: the
-CPU does the work until it is ready.
+next to SDM's font index: `%LOCALAPPDATA%\SystemDrawing-NT` on Windows, `~/Library/Caches/SystemDrawing-NT` on macOS,
+`$XDG_CACHE_HOME/systemdrawing-nt` (else `~/.cache/systemdrawing-nt`) on Linux. Later processes read the file and only
+open the GPU: 0.4 seconds instead of 3 to 4 on the computer of the table above. They compile a shader when an operation
+first needs it, also in the background: the CPU does the work until it is ready.
 
 The results are measured again after a week, and when the GPU, its driver, the operating system, .NET or the package
 changes. Without a writable folder every process measures. The AppContext switch
@@ -143,7 +146,8 @@ Console.WriteLine(GpuAcceleration.Status);   // The GPU, what it does faster, an
 | Frameworks | .NET 8 and later, .NET Framework 4.8 |
 | Windows | x64, x86 and Arm64, with a Direct3D 12 GPU |
 | Linux | x64 and Arm64 with glibc, with a Vulkan GPU |
-| Elsewhere | macOS, Android, iOS and the browser: the CPU does the work |
+| macOS | Apple silicon and Intel, with Metal |
+| Elsewhere | Android, iOS and the browser: the CPU does the work |
 
 Software renderers (WARP, llvmpipe) do not count as GPUs. The package always has exactly the version of
 `IceTeaGroup.SystemDrawing-NT` it was built with.

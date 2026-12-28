@@ -67,6 +67,8 @@
     <WgpuNative Include="win-arm64" Archive="windows-aarch64-msvc" File="wgpu_native.dll" Sha256="4a876421a8c1e5fe72f849b3722214280fe485cb1c56f77f8b0c82414be5b29f" />
     <WgpuNative Include="linux-x64" Archive="linux-x86_64" File="libwgpu_native.so" Sha256="95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a" />
     <WgpuNative Include="linux-arm64" Archive="linux-aarch64" File="libwgpu_native.so" Sha256="015fcdf1dbae82e614a783cc38017e5399ae0927a889fe9b69c9b664bc61b47a" />
+    <WgpuNative Include="osx-arm64" Archive="macos-aarch64" File="libwgpu_native.dylib" Sha256="a5797a37b1adf720bcd5dcffb291edbbd5b7b14be0a3874c28e6393a655a7a3e" />
+    <WgpuNative Include="osx-x64" Archive="macos-x86_64" File="libwgpu_native.dylib" Sha256="8e2f7378548ddd0e2cf21e7d864dda46e953f0af724855a33778b85ead206d41" />
   </ItemGroup>
   <Target Name="FetchWgpuNative" Outputs="%(WgpuNative.Identity)">
     <PropertyGroup>

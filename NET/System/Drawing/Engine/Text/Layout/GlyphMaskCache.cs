@@ -144,7 +144,10 @@ internal sealed class GlyphMaskCache
 	/// Lock-free (see the remarks of the class); marking the mask used is a plain write. Not counted in
 	/// <see cref="Hits"/> and <see cref="Misses"/>: the caller counts and calls <see cref="Record"/>.
 	/// </remarks>
-	public GlyphMask? TryGet(Strike strike, int glyph)
+	public GlyphMask? TryGet(Strike strike, int glyph) => this.TryGet(strike, glyph, IdleTrimmer.CoarseNow);
+
+	/// <summary><see cref="TryGet(Strike, int)"/> at a time the caller read from <see cref="IdleTrimmer.CoarseNow"/> (once for a run of glyphs).</summary>
+	public GlyphMask? TryGet(Strike strike, int glyph, long now)
 	{
 		if (strike.Removed)
 		{
@@ -160,7 +163,6 @@ internal sealed class GlyphMaskCache
 				mask.CacheReferenced = true;
 			}
 
-			long now = IdleTrimmer.CoarseNow;
 			if (now > mask.CacheStamp)
 			{
 				mask.CacheStamp = now;

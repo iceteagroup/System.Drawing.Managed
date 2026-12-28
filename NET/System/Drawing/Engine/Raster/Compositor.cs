@@ -225,6 +225,12 @@ internal sealed partial class Compositor
 			return;
 		}
 
+		if (antialias && this.BoxFilter && this.TryGetSolidSink(out SolidSink solidSink))
+		{
+			this.Supersampler().RasterizeApart(figures, fillRule, bounds, pixelCenter, ref solidSink);
+			return;
+		}
+
 		var sink = new Sink(this);
 		if (antialias && this.BoxFilter)
 		{
@@ -255,7 +261,9 @@ internal sealed partial class Compositor
 		var sink = new Sink(this);
 		SupersampleRasterizer sweep = this.Supersampler();
 		if (!this.BoxFilter || sweep.EventSegments
-			|| !(this.bandRasterizer ??= new BandRasterizer()).Rasterize(bands, bounds, pixelCenter, sweep, ref sink))
+			|| !(this.TryGetSolidSink(out SolidSink solidSink)
+				? (this.bandRasterizer ??= new BandRasterizer()).Rasterize(bands, bounds, pixelCenter, sweep, ref solidSink)
+				: (this.bandRasterizer ??= new BandRasterizer()).Rasterize(bands, bounds, pixelCenter, sweep, ref sink)))
 		{
 			this.FillFigures(bands, FillRule.NonZero, true, pixelCenter);
 		}
@@ -385,6 +393,12 @@ internal sealed partial class Compositor
 
 	private void Rasterize(Polygon polygon, bool antialias, float pixelCenter)
 	{
+		if (this.TryGetSolidSink(out SolidSink solidSink))
+		{
+			this.Rasterize(polygon, antialias, pixelCenter, ref solidSink);
+			return;
+		}
+
 		var sink = new Sink(this);
 		this.Rasterize(polygon, antialias, pixelCenter, ref sink);
 	}
@@ -438,10 +452,7 @@ internal sealed partial class Compositor
 
 		var r = Rectangle.FromLTRB((int)l, (int)t, (int)rr, (int)b);
 
-		for (int y = r.Top; y < r.Bottom; y++)
-		{
-			this.ClipRun(y, r.Left, r.Width, 255);
-		}
+		this.RunRows(r.Top, r.Bottom, r.Left, r.Width, 255);
 	}
 
 	// ---------------------------------------------------------------------------------------------------------------
@@ -1011,6 +1022,11 @@ internal sealed partial class Compositor
 		if (!this.gamma && c == 255 && (this.copy || this.opaque))
 		{
 			this.paint.GetSpan(x, y, d);
+			return;
+		}
+
+		if (c == 255 && !this.gamma && !this.copy && this.paint is IBlendingPaintSource blending && blending.TryBlend(x, y, d))
+		{
 			return;
 		}
 

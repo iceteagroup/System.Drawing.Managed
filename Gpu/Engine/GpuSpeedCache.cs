@@ -89,7 +89,7 @@ internal static class GpuSpeedCache
 
 	/// <summary>
 	/// Returns the versions of the display drivers that Windows has installed, because Direct3D 12 does not report the
-	/// driver; an empty string elsewhere.
+	/// driver; an empty string elsewhere (Metal reports none either, but its driver changes only with macOS).
 	/// </summary>
 	public static string WindowsDrivers()
 	{
