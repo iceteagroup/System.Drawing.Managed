@@ -2,6 +2,7 @@
 
 using System.ComponentModel;
 using System.Drawing;
+using System.Drawing.Comparison;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using ModelContextProtocol.Protocol;
@@ -139,73 +140,59 @@ public sealed class InspectTools : ToolBase
 
 	/// <summary>Compares two documents.</summary>
 	[McpServerTool(Name = "compare", ReadOnly = true)]
-	[Description("Compares two documents pixel by pixel (rendered at the size of the first): the largest and mean channel difference, the pixels that differ by more than 'threshold', and optionally a difference image as a new document.")]
+	[Description("Tells what changed between two documents, for example two screenshots (rendered at the size of the first): the number of pixels that differ, the changed regions with their positions (largest first), the largest and mean channel difference, the structural similarity (1: they look the same), and optionally a difference image as a new document.")]
 	public CallToolResult Compare(
 		[Description("The first document id (the reference).")] string a,
 		[Description("The second document id.")] string b,
 		[Description("A pixel differs when a channel differs by more than this (0-255, default 0).")] int threshold = 0,
-		[Description("Create a document with the difference image (differing pixels in red over a faded copy of the first) (default false).")] bool diff = false) => this.Run(() =>
+		[Description("Create a document with the difference image (differing pixels in red over a faded copy of the first, a blue frame around each region) (default false).")] bool diff = false,
+		[Description("Text and shapes that moved by up to this many pixels (0-4, default 0) are harmless and not counted. For screenshots of different machines use 1 with threshold 24.")] int edgeTolerance = 0,
+		[Description("Areas not to compare, each [x, y, width, height], e.g. a clock.")] int[][]? ignore = null) => this.Run(() =>
 	{
+		const int ListedRegions = 25;
 		Document da = this.Store.Get(a);
 		Document db = this.Store.Get(b);
 		int w = da.Width, h = da.Height;
-		using Bitmap ba = da.Render(w, h);
-		using Bitmap bb = db.Render(w, h);
-		int[] pa = Raster.ReadArgb(ba);
-		int[] pb = Raster.ReadArgb(bb);
-		long sum = 0;
-		int maxDiff = 0, differing = 0;
-		int[]? heat = diff ? new int[pa.Length] : null;
-		for (int i = 0; i < pa.Length; i++)
+		ImageComparerOptions options = new()
 		{
-			int x = pa[i], y = pb[i];
-			int d = 0;
-			for (int s = 0; s < 32; s += 8)
-			{
-				int cd = Math.Abs(((x >> s) & 0xFF) - ((y >> s) & 0xFF));
-				sum += cd;
-				d = Math.Max(d, cd);
-			}
-
-			maxDiff = Math.Max(maxDiff, d);
-			if (d > threshold)
-			{
-				differing++;
-			}
-
-			if (heat is not null)
-			{
-				int gray = (((x >> 16) & 0xFF) + ((x >> 8) & 0xFF) + (x & 0xFF)) / 3;
-				int faded = 192 + (gray / 4);
-				heat[i] = d > threshold
-					? unchecked((int)0xFF000000) | (255 << 16) | ((255 - Math.Min(255, d * 4)) << 8) | (255 - Math.Min(255, d * 4))
-					: unchecked((int)0xFF000000) | (faded << 16) | (faded << 8) | faded;
-			}
+			Tolerance = threshold is >= 0 and <= 255 ? threshold : throw new ToolException("'threshold' is a number from 0 to 255."),
+			EdgeTolerance = edgeTolerance is >= 0 and <= 4 ? edgeTolerance : throw new ToolException("'edgeTolerance' is a number from 0 to 4."),
+		};
+		foreach (int[] area in ignore ?? Array.Empty<int[]>())
+		{
+			options.IgnoredAreas.Add(area is { Length: 4 } ? new Rectangle(area[0], area[1], area[2], area[3]) : throw new ToolException("Each area of 'ignore' is [x, y, width, height]."));
 		}
 
+		using Bitmap ba = da.Render(w, h);
+		using Bitmap bb = db.Render(w, h);
+		ImageComparisonResult comparison = ImageComparer.Compare(ba, bb, options);
 		Dictionary<string, object?> result = new()
 		{
 			["a"] = da.Id,
 			["b"] = db.Id,
 			["size"] = new[] { w, h },
 			["sameSize"] = da.Width == db.Width && da.Height == db.Height,
-			["identical"] = maxDiff == 0,
-			["maxChannelDifference"] = maxDiff,
-			["meanChannelDifference"] = pa.Length == 0 ? 0 : Math.Round((double)sum / (4.0 * pa.Length), 4),
-			["differingPixels"] = differing,
-			["differingPercent"] = pa.Length == 0 ? 0 : Math.Round(100.0 * differing / pa.Length, 4),
-		};
-		if (heat is not null)
-		{
-			Bitmap image = new(w, h, PixelFormat.Format32bppArgb);
-			BitmapData data = image.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
-			for (int y = 0; y < h; y++)
+			["identical"] = comparison.MaxDifference == 0,
+			["maxChannelDifference"] = comparison.MaxDifference,
+			["meanChannelDifference"] = Math.Round(comparison.MeanDifference, 4),
+			["differingPixels"] = comparison.DifferentPixels,
+			["differingPercent"] = Math.Round(100 * comparison.DifferentFraction, 4),
+			["harmlessPixels"] = comparison.HarmlessPixels,
+			["structuralSimilarity"] = Math.Round(ImageComparer.GetStructuralSimilarity(ba, bb), 6),
+			["regionCount"] = comparison.Regions.Count,
+			["regions"] = comparison.Regions.Take(ListedRegions).Select(r => new
 			{
-				System.Runtime.InteropServices.Marshal.Copy(heat, y * w, data.Scan0 + (y * data.Stride), w);
-			}
-
-			image.UnlockBits(data);
-			RasterDocument diffDoc = this.Store.Add(new RasterDocument(new List<RasterFrame> { new(image) }, "png"));
+				x = r.Bounds.X,
+				y = r.Bounds.Y,
+				width = r.Bounds.Width,
+				height = r.Bounds.Height,
+				pixels = r.DifferentPixels,
+				maxDifference = r.MaxDifference,
+			}).ToArray(),
+		};
+		if (diff)
+		{
+			RasterDocument diffDoc = this.Store.Add(new RasterDocument(new List<RasterFrame> { new(comparison.CreateDifferenceImage(ba)) }, "png"));
 			result["diff"] = diffDoc.Id;
 			return Ok(result, Preview(diffDoc));
 		}
