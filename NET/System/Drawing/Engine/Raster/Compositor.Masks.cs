@@ -33,7 +33,13 @@ internal sealed partial class Compositor
 		this.Prepare();
 		PixelLayout layout = this.target.Layout;
 		bool inside = x >= 0 && y >= this.originY && (long)x + width <= this.target.Width && (long)y + height <= this.windowBottom;
-		if (!inside || this.Clip != null || this.paint != null || this.gamma || this.copy
+		if (inside && this.Clip != null)
+		{
+			// A glyph inside a rectangular clip is drawn as without a clip.
+			inside = this.ClipIsBounds && this.Clip.Bounds.Contains(new Rectangle(x, y, width, height));
+		}
+
+		if (!inside || this.paint != null || this.gamma || this.copy
 			|| layout is not (PixelLayout.Format32bppPArgb or PixelLayout.Format32bppArgb))
 		{
 			for (int row = 0; row < height; row++)

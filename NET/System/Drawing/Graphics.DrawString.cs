@@ -190,7 +190,7 @@ public sealed partial class Graphics
 
 	/// <summary>Blends glyph masks placed on the device with a brush, through the clip.</summary>
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
-	private void FillGlyphMasks(Brush brush, IReadOnlyList<GlyphPlacement> placements, in Matrix3x2 worldToDevice)
+	private void FillGlyphMasks(Brush brush, List<GlyphPlacement> placements, in Matrix3x2 worldToDevice)
 	{
 		if (placements.Count == 0)
 		{
@@ -282,7 +282,7 @@ public sealed partial class Graphics
 	/// </summary>
 	private void FillColorGlyphs(Brush brush, TextGeometry geometry, in Matrix3x2 worldToDevice)
 	{
-		IReadOnlyList<GlyphPlacement> placements = geometry.Placements;
+		List<GlyphPlacement> placements = geometry.Placements;
 		IReadOnlyList<ColorGlyph> glyphs = geometry.ColorGlyphs;
 		if (glyphs.Count == 0)
 		{

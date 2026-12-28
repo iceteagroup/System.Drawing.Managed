@@ -347,6 +347,9 @@ internal sealed class ColorTransform
 	private readonly bool alphaOnly;
 	private readonly float alphaScale;
 
+	// Nothing but an opacity matrix, which keeps alpha 0.
+	private readonly bool opacityOnly;
+
 	/// <summary>
 	/// Initializes a new instance of the <see cref="ColorTransform"/> class; null or absent arguments skip their step.
 	/// </summary>
@@ -406,6 +409,7 @@ internal sealed class ColorTransform
 			}
 		}
 
+		this.opacityOnly = this.alphaOnly && this.diagonal![768] == 0 && remap == null && !hasKey && channel == null && threshold == null && this.gammaTable == null;
 		if (threshold is float t)
 		{
 			this.thresholdTable = new byte[256];
@@ -493,10 +497,91 @@ internal sealed class ColorTransform
 	/// </summary>
 	public void ToAdjustedPArgb(PixelLayout layout, ReadOnlySpan<byte> row, int x, ReadOnlySpan<uint> palette, Span<uint> destination)
 	{
+#if NET
+		if (layout == PixelLayout.Format32bppPArgb && this.opacityOnly && SimdMath.UseVector128Basic)
+		{
+			this.ScalePremultiplied(MemoryMarshal.Cast<byte, uint>(row).Slice(x, destination.Length), destination);
+			return;
+		}
+
+#endif
 		PixelConverter.ToArgb(layout, row, x, palette, destination);
 		this.Apply(destination);
 		PixelConverter.PremultiplyInPlace(destination);
 	}
+
+#if NET
+	/// <summary>
+	/// An opacity matrix on premultiplied pixels (a layer drawn with an opacity). Opaque pixels are the same straight and
+	/// premultiplied, so all their channels are scaled by the opacity as the premultiplication scales them, and
+	/// transparent black stays as it is; only stretches with other pixels (antialiased edges) take the three steps of
+	/// <see cref="ApplyPremultiplied"/>.
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private void ScalePremultiplied(ReadOnlySpan<uint> source, Span<uint> destination)
+	{
+		const int Block = 16;
+		uint opacity = this.diagonal![768 + 255];
+		int i = 0;
+		while (i < source.Length)
+		{
+			int kind = Classify(source.Slice(i, Math.Min(Block, source.Length - i)));
+			int end = Math.Min(i + Block, source.Length);
+			while (end < source.Length && Classify(source.Slice(end, Math.Min(Block, source.Length - end))) == kind)
+			{
+				end = Math.Min(end + Block, source.Length);
+			}
+
+			Span<uint> stretch = destination.Slice(i, end - i);
+			if (kind == 0)
+			{
+				stretch.Clear();
+			}
+			else
+			{
+				source.Slice(i, end - i).CopyTo(stretch);
+				if (kind == 1)
+				{
+					Raster.PixelMath.ScaleInPlace(stretch, opacity);
+				}
+				else
+				{
+					this.ApplyPremultiplied(stretch);
+				}
+			}
+
+			i = end;
+		}
+	}
+
+	/// <summary>Returns 0 for pixels that are all transparent black, 1 for pixels that are all opaque, else 2.</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static int Classify(ReadOnlySpan<uint> pixels)
+	{
+		ref uint p = ref MemoryMarshal.GetReference(pixels);
+		uint any = 0, all = uint.MaxValue;
+		if (pixels.Length == 16)
+		{
+			Vector128<uint> a = Vector128.LoadUnsafe(ref p), b = Vector128.LoadUnsafe(ref p, 4), c = Vector128.LoadUnsafe(ref p, 8), d = Vector128.LoadUnsafe(ref p, 12);
+			Vector128<uint> or = a | b | c | d;
+			if (or == Vector128<uint>.Zero)
+			{
+				return 0;
+			}
+
+			Vector128<uint> alpha = Vector128.Create(0xFF000000u);
+			return (a & b & c & d & alpha) == alpha ? 1 : 2;
+		}
+
+		for (int i = 0; i < pixels.Length; i++)
+		{
+			any |= Unsafe.Add(ref p, i);
+			all &= Unsafe.Add(ref p, i);
+		}
+
+		return any == 0 ? 0 : all >= 0xFF000000u ? 1 : 2;
+	}
+#endif
 
 	/// <summary>Applies the transform to one straight ARGB colour.</summary>
 	public uint Apply(uint c)

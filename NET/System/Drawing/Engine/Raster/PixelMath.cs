@@ -863,7 +863,7 @@ internal static class PixelMath
 
 	/// <summary>Source over for four pixels: <c>Scale(d, 255 - a) + Scale(solid, f)</c> per channel.</summary>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private static Vector128<byte> BlendMask4(Vector128<byte> dst, Vector128<byte> factor, Vector128<byte> solidBytes, Vector128<byte> alphas, bool opaque)
+	internal static Vector128<byte> BlendMask4(Vector128<byte> dst, Vector128<byte> factor, Vector128<byte> solidBytes, Vector128<byte> alphas, bool opaque)
 	{
 		Vector128<byte> scaled = Scale8(solidBytes, factor);
 
