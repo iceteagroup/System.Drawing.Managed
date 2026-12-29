@@ -40,10 +40,13 @@ internal sealed class MediaFoundationVideoEncoder : VideoEncoder
 		{
 			// Quality, not a bit rate: eAVEncCommonRateControlMode_Quality.
 			this.transform.SetProperty(RateControlMode, 3);
-			this.transform.SetProperty(Quality, (uint)settings.Quality);
+			// The quantizer is the same one as for OpenH264. It is set alone: Windows accepts it beside a quality and then uses the
+			// quality. Before Windows 8 there is only the quality.
+			if (!this.transform.SetWideProperty(EncodeQuantizer, (ulong)settings.Quantizer))
+			{
+				this.transform.SetProperty(Quality, (uint)settings.Quality);
+			}
 
-			// From Windows 8 the quantizer can be given itself, which overrides the quality: the same one as for OpenH264.
-			this.transform.SetWideProperty(EncodeQuantizer, (ulong)settings.Quantizer);
 			this.transform.SetProperty(BetweenPictures, 0);
 			this.transform.SetProperty(KeyInterval, (uint)settings.KeyInterval);
 
