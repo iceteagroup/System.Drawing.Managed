@@ -89,6 +89,34 @@ System.Drawing.Text.CssTextMetrics.LinesFilled.get -> int
 System.Drawing.Text.TextMeasurer
 System.Drawing.TextureBrush.InterpolationMode.get -> System.Drawing.Drawing2D.InterpolationMode
 System.Drawing.TextureBrush.InterpolationMode.set -> void
+System.Drawing.Video.VideoWriter
+System.Drawing.Video.VideoWriter.AddAudio(short[]! samples) -> void
+System.Drawing.Video.VideoWriter.AddAudio(short[]! samples, int offset, int count) -> void
+System.Drawing.Video.VideoWriter.AddFrame(System.Action<System.Drawing.Graphics!>! draw) -> void
+System.Drawing.Video.VideoWriter.AddFrame(System.Action<System.Drawing.Graphics!>! draw, int count) -> void
+System.Drawing.Video.VideoWriter.AddFrame(System.Drawing.Image! image) -> void
+System.Drawing.Video.VideoWriter.AddFrame(System.Drawing.Image! image, int count) -> void
+System.Drawing.Video.VideoWriter.AudioChannels.get -> int
+System.Drawing.Video.VideoWriter.AudioSampleRate.get -> int
+System.Drawing.Video.VideoWriter.Close() -> void
+System.Drawing.Video.VideoWriter.Dispose() -> void
+System.Drawing.Video.VideoWriter.Duration.get -> System.TimeSpan
+System.Drawing.Video.VideoWriter.FrameCount.get -> int
+System.Drawing.Video.VideoWriter.FramesPerSecond.get -> double
+System.Drawing.Video.VideoWriter.Height.get -> int
+System.Drawing.Video.VideoWriter.VideoWriter(System.IO.Stream! stream, int width, int height, double framesPerSecond, System.Drawing.Video.VideoWriterOptions? options = null, bool leaveOpen = false) -> void
+System.Drawing.Video.VideoWriter.VideoWriter(string! path, int width, int height, double framesPerSecond, System.Drawing.Video.VideoWriterOptions? options = null) -> void
+System.Drawing.Video.VideoWriter.Width.get -> int
+System.Drawing.Video.VideoWriterOptions
+System.Drawing.Video.VideoWriterOptions.AudioChannels.get -> int
+System.Drawing.Video.VideoWriterOptions.AudioChannels.set -> void
+System.Drawing.Video.VideoWriterOptions.AudioSampleRate.get -> int
+System.Drawing.Video.VideoWriterOptions.AudioSampleRate.set -> void
+System.Drawing.Video.VideoWriterOptions.BackColor.get -> System.Drawing.Color
+System.Drawing.Video.VideoWriterOptions.BackColor.set -> void
+System.Drawing.Video.VideoWriterOptions.Quality.get -> int
+System.Drawing.Video.VideoWriterOptions.Quality.set -> void
+System.Drawing.Video.VideoWriterOptions.VideoWriterOptions() -> void
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Rectangle rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.RectangleF rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, float x, float y, float width, float height, float startAngle, float sweepAngle) -> System.Drawing.Graphics!

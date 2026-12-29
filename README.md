@@ -184,6 +184,39 @@ that the grid assigns to the property: the WinForms designer marks the form as c
 The resx stores the image as the converter's byte array, which carries the instruction, so the tint comes back
 when the form loads; a `TintColor` assigned in code after `InitializeComponent` wins.
 
+## Video
+
+`System.Drawing.Video.VideoWriter` writes a video file from pictures, which GDI+ cannot do: each frame is an `Image`, or
+is drawn with a `Graphics`. It is managed code on every platform, with no codec to install.
+
+```csharp
+using System.Drawing.Video;
+
+using var video = new VideoWriter("chart.avi", 1280, 720, framesPerSecond: 30);
+video.AddFrame(title, count: 60);                       // an Image, held for two seconds
+for (int i = 0; i < 300; i++)
+{
+    video.AddFrame(g => DrawChart(g, progress: i / 299f));  // or draw the frame
+}
+```
+
+- **Format.** An AVI file with Motion JPEG pictures: every frame is a JPEG picture, so a video can be cut at any frame.
+  It is the long-established format of video editors and desktop players; browsers do not play it. The tests check
+  the files with ffmpeg, which reads every frame and every sound sample back, also from a file over 3 GiB.
+  `VideoWriterOptions.Quality` (1 to 100, default 85) sets the size and the quality of the pictures.
+- **Frames.** A picture of another size is scaled to fit the video and centered, keeping its shape; what it leaves free,
+  and what is behind transparent pixels, has `VideoWriterOptions.BackColor` (black). `AddFrame(image, count)` holds a
+  picture: it is stored at the start and at the end of its time, and the frames between take 24 bytes each.
+- **Sound.** With `VideoWriterOptions.AudioSampleRate` set (and `AudioChannels`, 1 or 2), `AddAudio` takes 16-bit PCM
+  samples. The writer stores them beside the frames of their time, whenever they are added.
+- **Speed.** The frames are compressed on the thread pool, as many at a time as the machine has cores, and written in
+  the order they were added. Memory stays at that many frames.
+- **Long videos.** A file over 1 GiB is written with the OpenDML extensions of the AVI format, up to 256 GiB. Its first
+  gigabyte is also a complete file of the older kind, for a player that does not know the extensions.
+- **Limits.** The frame rate goes up to 1000 and is stored as a fraction (29.97 as 30000/1001). A writer is used from
+  one thread at a time, and writes to a file or to a stream that can seek. When the disk is full `AddFrame` throws an
+  `IOException`; closing the writer then completes the file with the frames before it.
+
 ## Icons
 
 `System.Drawing.Icon` has the System.Drawing.Common API on every target:
