@@ -659,8 +659,8 @@ public sealed class ServerTests
 	[Fact]
 	public async Task ADocumentIsSavedAsMp4WhereThereIsAnEncoder()
 	{
-		// 21 x 20 pixels: the video is one pixel wider, as H.264 takes even sizes.
-		string doc = await this.NewBitmap(21, 20, "red");
+		// 65 x 48 pixels: the video is one pixel wider, as H.264 takes even sizes. Windows takes no smaller one.
+		string doc = await this.NewBitmap(65, 48, "red");
 		await this.server.OkAsync("add_frame", new { doc, background = "blue", delayMs = 300 });
 		if (!System.Drawing.Video.VideoWriter.IsSupported(System.Drawing.Video.VideoFormat.Mp4))
 		{
@@ -677,8 +677,8 @@ public sealed class ServerTests
 		Assert.Equal("mp4", r.Str("format"));
 		JsonElement saved = r.Json.GetProperty("saved");
 		Assert.Equal("video", saved.GetProperty("kind").GetString());
-		Assert.Equal(22, saved.GetProperty("width").GetInt32());
-		Assert.Equal(20, saved.GetProperty("height").GetInt32());
+		Assert.Equal(66, saved.GetProperty("width").GetInt32());
+		Assert.Equal(48, saved.GetProperty("height").GetInt32());
 		Assert.Equal(first + 300, saved.GetProperty("durationMs").GetInt64());
 		byte[] file = File.ReadAllBytes(Path.Combine(this.server.Root, "small.mp4"));
 		Assert.Equal("ftyp"u8.ToArray(), file.AsSpan(4, 4).ToArray());

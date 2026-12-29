@@ -188,7 +188,7 @@ when the form loads; a `TintColor` assigned in code after `InitializeComponent` 
 
 `System.Drawing.Video.VideoWriter` writes a video file from pictures, which GDI+ cannot do: each frame is an `Image`, or
 is drawn with a `Graphics`. AVI files are written in managed code on every platform, with no codec to install; MP4 files
-use the H.264 encoder of the computer.
+use the H.264 encoder of the computer (tested on Linux and Windows 11; the macOS encoder has not run yet).
 
 ```csharp
 using System.Drawing.Video;
@@ -206,7 +206,7 @@ for (int i = 0; i < 300; i++)
   Foundation on Windows (an N edition needs the Media Feature Pack), VideoToolbox on macOS, and on Linux OpenH264 2.x, if
   you install it (`libopenh264`). `VideoWriter.IsSupported(VideoFormat.Mp4)` tells whether there is one; without one the
   constructor throws a `PlatformNotSupportedException` and leaves an existing file as it was. The width and the height are
-  even numbers, and the largest size is the encoder's.
+  even numbers, and the encoder sets the smallest and the largest size (Windows 11 refused 32 x 32 and took 48 x 48).
 - **AVI.** An AVI file with Motion JPEG pictures: every frame is a JPEG picture, so a video can be cut at any frame.
   It is the long-established format of video editors and desktop players; browsers do not play it. The tests check
   the files with ffmpeg, which reads every frame and every sound sample back, also from a file over 3 GiB.
