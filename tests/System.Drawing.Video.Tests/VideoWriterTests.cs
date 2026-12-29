@@ -179,7 +179,8 @@ public class VideoWriterTests
 		Assert.Equal(33u, avi.MainHeader[4]);
 		Assert.Equal(33u, avi.Streams[0].Fields[6]);
 		Assert.Equal(33, avi.Chunks.Count);
-		Assert.Equal(new[] { 0, 29, 30, 31, 32 }, Enumerable.Range(0, 33).Where(i => avi.Chunks[i].Size > 0));
+		Assert.Equal(new[] { 0, 28, 29, 30, 31, 32 }, Enumerable.Range(0, 33).Where(i => avi.Chunks[i].Size > 0));
+		Assert.Equal(avi.Frames.ElementAt(0), avi.Frames.ElementAt(28));
 		Assert.Equal(avi.Frames.ElementAt(0), avi.Frames.ElementAt(29));
 	}
 
