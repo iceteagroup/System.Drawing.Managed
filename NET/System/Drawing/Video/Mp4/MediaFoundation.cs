@@ -118,7 +118,15 @@ internal sealed unsafe class MediaFoundation : IDisposable
 	/// <param name="property">The property.</param>
 	/// <param name="value">The value.</param>
 	/// <returns>Whether the encoder took it.</returns>
-	public bool SetProperty(Guid property, uint value)
+	public bool SetProperty(Guid property, uint value) => this.SetProperty(property, 19 /* VT_UI4 */, value);
+
+	/// <summary>Sets a property of the encoder that is a 64-bit number.</summary>
+	/// <param name="property">The property.</param>
+	/// <param name="value">The value.</param>
+	/// <returns>Whether the encoder took it.</returns>
+	public bool SetWideProperty(Guid property, ulong value) => this.SetProperty(property, 21 /* VT_UI8 */, value);
+
+	private bool SetProperty(Guid property, int type, ulong value)
 	{
 		IntPtr codec = IntPtr.Zero;
 		Guid iid = IidCodecApi;
@@ -127,10 +135,10 @@ internal sealed unsafe class MediaFoundation : IDisposable
 			return false;
 		}
 
-		// A VARIANT of type VT_UI4.
+		// A VARIANT: its type and its value.
 		long* variant = stackalloc long[3];
-		variant[0] = 19;
-		variant[1] = value;
+		variant[0] = type;
+		variant[1] = (long)value;
 		variant[2] = 0;
 		int hr = ((delegate* unmanaged[Stdcall]<IntPtr, Guid*, void*, int>)Method(codec, 9))(codec, &property, variant);
 		Release(codec);

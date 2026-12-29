@@ -43,7 +43,7 @@ internal sealed class Mp4Writer
 	/// <summary>Gets the number of frames added.</summary>
 	public int FramesWritten { get; private set; }
 
-	/// <summary>Adds a picture as the next frames. It is stored once for each second, and for the last frame again.</summary>
+	/// <summary>Adds a picture as the next frames. It is stored once for each second, and again for the last two frames.</summary>
 	/// <param name="pixels">The pixels, released here.</param>
 	/// <param name="count">The number of frames.</param>
 	/// <param name="stored">Called after each time the picture is stored, to add the sound up to there.</param>
@@ -105,11 +105,12 @@ internal sealed class Mp4Writer
 
 	private void AddPicture(Task<byte[]> picture, int count, Action stored)
 	{
-		// The picture is stored each second and for the last frame, so that every player shows it to its end.
+		// The picture is stored each second and for the last two frames: some players show the last picture of a video
+		// for as long as the one before it.
 		int left = count;
 		while (left > 0)
 		{
-			int run = left == 1 ? 1 : Math.Min(left - 1, this.longestRun);
+			int run = left <= 2 ? 1 : Math.Min(left - 2, this.longestRun);
 			left -= run;
 			this.work.Add(new Item(picture, run, left == 0, this.empty));
 			this.FramesWritten += run;

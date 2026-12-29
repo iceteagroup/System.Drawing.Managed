@@ -37,6 +37,9 @@ internal sealed class VideoSettings
 	/// <summary>Gets the quality, from 1 to 100.</summary>
 	public int Quality { get; }
 
+	/// <summary>Gets the H.264 quantizer for the quality: 20 for 85, 51 for the lowest and 16 for the best.</summary>
+	public int Quantizer => Math.Max(16, (int)Math.Round(51 - (this.Quality * 0.36)));
+
 	/// <summary>Gets the pictures from one that decoding can start at to the next: two seconds.</summary>
 	public int KeyInterval => Math.Max(1, (int)Math.Round(this.FramesPerSecond * 2));
 

@@ -22,6 +22,7 @@ internal sealed class MediaFoundationVideoEncoder : VideoEncoder
 	private static readonly Guid NominalRange = new("c21b8ee5-b956-4071-8daf-325edf5cab11");
 	private static readonly Guid RateControlMode = new("1c0608e9-370c-4710-8a58-cb6181c42423");
 	private static readonly Guid Quality = new("fcbf57a3-7ea5-4b0c-9644-69b40c39c391");
+	private static readonly Guid EncodeQuantizer = new("2cb5696b-23fb-4ce1-a0f9-ef5b90fd55ca");
 	private static readonly Guid KeyInterval = new("95f31b26-95a4-41aa-9303-246a7fc6eef1");
 	private static readonly Guid BetweenPictures = new("8d390aac-dc5c-4200-b57f-814d04babab2");
 
@@ -40,6 +41,9 @@ internal sealed class MediaFoundationVideoEncoder : VideoEncoder
 			// Quality, not a bit rate: eAVEncCommonRateControlMode_Quality.
 			this.transform.SetProperty(RateControlMode, 3);
 			this.transform.SetProperty(Quality, (uint)settings.Quality);
+
+			// From Windows 8 the quantizer can be given itself, which overrides the quality: the same one as for OpenH264.
+			this.transform.SetWideProperty(EncodeQuantizer, (ulong)settings.Quantizer);
 			this.transform.SetProperty(BetweenPictures, 0);
 			this.transform.SetProperty(KeyInterval, (uint)settings.KeyInterval);
 

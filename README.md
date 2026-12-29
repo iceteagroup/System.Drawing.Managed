@@ -214,7 +214,7 @@ for (int i = 0; i < 300; i++)
 - **Frames.** A picture of another size is scaled to fit the video and centered, keeping its shape; what it leaves free,
   and what is behind transparent pixels, has `VideoWriterOptions.BackColor` (black). `AddFrame(image, count)` holds a
   picture: it is stored at the start and at the end of its time, and the frames between take 24 bytes each (in an MP4 file
-  it is stored once a second and at its end).
+  it is stored once a second and twice at its end).
 - **Sound.** With `VideoWriterOptions.AudioSampleRate` set (and `AudioChannels`, 1 or 2), `AddAudio` takes 16-bit PCM
   samples. The writer stores them beside the frames of their time, whenever they are added. An MP4 file has AAC sound
   where the system can write it for the sample rate (Windows: 44100 and 48000; macOS: up to 48000), and otherwise

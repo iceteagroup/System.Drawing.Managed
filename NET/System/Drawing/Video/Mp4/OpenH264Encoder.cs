@@ -172,7 +172,7 @@ internal sealed unsafe class OpenH264Encoder : VideoEncoder
 			*(float*)(layer + 8) = (float)Math.Min(this.settings.FramesPerSecond, 60);
 			*(int*)(layer + 12) = this.settings.BitRate;
 			*(int*)(layer + 20) = ProfileHigh;
-			*(int*)(layer + 28) = Quantizer(this.settings.Quality);
+			*(int*)(layer + 28) = this.settings.Quantizer;
 
 			// The colors: a video signal type (5: not a television standard) with BT.709 primaries, transfer and matrix.
 			new ReadOnlySpan<byte>(new byte[] { 1, 5, 0, 1, 1, 1, 1 }).CopyTo(new Span<byte>(layer + 184, 7));
@@ -187,9 +187,6 @@ internal sealed unsafe class OpenH264Encoder : VideoEncoder
 		int format = FormatI420;
 		((delegate* unmanaged<IntPtr, int, void*, int>)this.Method(7))(this.encoder, OptionDataFormat, &format);
 	}
-
-	/// <summary>The quantizer for a quality: 15 for 100, 20 for 85 and 51 for the lowest.</summary>
-	private static int Quantizer(int quality) => (int)Math.Round(51 - (quality * 0.36));
 
 	/// <summary>
 	/// Reads SFrameBSInfo: the number of layers, 128 records of a layer, the type of the picture and its length in bytes.

@@ -22,9 +22,6 @@ internal sealed class MediaFoundationAacEncoder : AacEncoder
 	private MediaFoundationAacEncoder(MediaFoundation transform, int sampleRate, int channels)
 		: base(sampleRate, channels) => this.transform = transform;
 
-	/// <inheritdoc/>
-	public override int Priming => PacketLength;
-
 	/// <summary>Creates the encoder.</summary>
 	/// <param name="sampleRate">The samples per second.</param>
 	/// <param name="channels">The number of channels.</param>

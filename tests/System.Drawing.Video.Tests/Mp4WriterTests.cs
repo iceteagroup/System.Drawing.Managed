@@ -204,7 +204,7 @@ public class Mp4WriterTests
 			video.AddFrame(g => g.Clear(Color.Blue));
 			Assert.Equal(26, video.FrameCount);
 		}));
-		Assert.Equal([10u, 10u, 4u, 1u, 1u], mp4.Video.Durations);
+		Assert.Equal([10u, 10u, 3u, 1u, 1u, 1u], mp4.Video.Durations);
 		Assert.Equal(2.6, mp4.Video.Seconds, 6);
 	}
 
@@ -482,13 +482,21 @@ public class Mp4WriterTests
 
 			Assert.Equal(string.Empty, Run("ffmpeg", $"-v error -i \"{path}\" -vf \"select=eq(n\\,99)\" -frames:v 1 \"{last}\""));
 			using Bitmap picture = new(last);
+
+			// The shape is at 396 to 516. The 16 pixels beside it are left out: its edge is in the same blocks.
+			int worst = 0;
+			Point at = default;
 			for (int y = 90; y < 230; y++)
 			{
-				for (int x = 0; x < 390; x++)
+				for (int x = 0; x < 380; x++)
 				{
-					AssertNear(Color.CornflowerBlue, picture.GetPixel(x, y), 24);
+					Color c = picture.GetPixel(x, y), b = Color.CornflowerBlue;
+					int difference = Math.Max(Math.Abs(c.R - b.R), Math.Max(Math.Abs(c.G - b.G), Math.Abs(c.B - b.B)));
+					(worst, at) = difference > worst ? (difference, new Point(x, y)) : (worst, at);
 				}
 			}
+
+			Assert.True(worst <= 24, $"The background differs by {worst} at {at}: {picture.GetPixel(at.X, at.Y)}.");
 		});
 	}
 
