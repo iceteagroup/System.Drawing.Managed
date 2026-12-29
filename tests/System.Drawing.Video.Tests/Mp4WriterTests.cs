@@ -139,7 +139,7 @@ public class Mp4WriterTests
 			{
 				string path = Path.Combine(directory, "large.mp4");
 				Assert.Throws<NotSupportedException>(() => new VideoWriter(path, 60000, 60000, 30));
-				Assert.Throws<NotSupportedException>(() => new VideoWriter(path, 16000, 2000, 30));
+				Assert.Throws<NotSupportedException>(() => new VideoWriter(path, 17000, 2000, 30));
 				Assert.False(File.Exists(path));
 			});
 		}
@@ -349,6 +349,10 @@ public class Mp4WriterTests
 		Assert.Contains(mp4.Sound.Entry, new[] { "mp4a", "fLaC" });
 		Assert.Equal((uint)rate, mp4.Sound.Scale);
 		Assert.InRange(mp4.Sound.Seconds, 3, 3.2);
+
+		// AAC packets depend on the one before: players need to know it to end the sound at the right sample.
+		Assert.Equal(mp4.Sound.Entry == "mp4a", mp4.Sound.Box.Find("sgpd") != null);
+		Assert.Equal(mp4.Sound.Entry == "mp4a", mp4.Sound.Box.Find("sbgp") != null);
 
 		// The sound does not all lie behind the pictures.
 		Assert.True(mp4.Sound.Samples[0].Offset < mp4.Video.Samples[^1].Offset);

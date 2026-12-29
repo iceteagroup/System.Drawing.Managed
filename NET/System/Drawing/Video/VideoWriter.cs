@@ -39,6 +39,9 @@ public sealed class VideoWriter : IDisposable
 	/// <summary>The largest H.264 picture, at level 6.2: 139264 macroblocks of 16 x 16 pixels (ITU-T H.264, table A-1).</summary>
 	private const int MaxH264Pixels = 139264 * 256;
 
+	/// <summary>The longest side of an H.264 picture: the root of 8 times the macroblocks of level 6.2 (ITU-T H.264, A.3.1).</summary>
+	private const int MaxH264Side = 1055 * 16;
+
 	private readonly AviFile? file;
 	private readonly Mp4Writer? mp4;
 	private readonly JpegEncoderOptions encoder;
@@ -122,6 +125,11 @@ public sealed class VideoWriter : IDisposable
 		if (format == VideoFormat.Mp4 && (long)width * height > MaxH264Pixels)
 		{
 			throw new NotSupportedException($"An H.264 picture has at most {MaxH264Pixels} pixels, and the size is {width} x {height}.");
+		}
+
+		if (format == VideoFormat.Mp4 && Math.Max(width, height) > MaxH264Side)
+		{
+			throw new NotSupportedException($"A side of an H.264 picture has at most {MaxH264Side} pixels, and the size is {width} x {height}.");
 		}
 
 		options ??= new VideoWriterOptions();

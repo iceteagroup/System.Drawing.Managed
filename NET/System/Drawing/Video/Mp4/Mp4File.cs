@@ -275,6 +275,24 @@ internal sealed class Mp4File
 
 		box.End();
 		track.WriteTables(box);
+		if (!isVideo && this.sound!.EntryType == "mp4a")
+		{
+			// An AAC packet needs the one before it (ISO/IEC 14496-12, 10.1: a roll distance of -1 for all samples). Without this the
+			// decoder of macOS plays the silence that fills the last packet.
+			box.Begin("sgpd", 1, 0);
+			box.Text("roll");
+			box.UInt32(2);
+			box.UInt32(1);
+			box.UInt16(0xFFFF);
+			box.End();
+			box.Begin("sbgp", 0, 0);
+			box.Text("roll");
+			box.UInt32(1);
+			box.UInt32((uint)track.Sizes.Count);
+			box.UInt32(1);
+			box.End();
+		}
+
 		box.End();
 		box.End();
 		box.End();

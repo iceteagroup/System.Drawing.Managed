@@ -188,7 +188,7 @@ when the form loads; a `TintColor` assigned in code after `InitializeComponent` 
 
 `System.Drawing.Video.VideoWriter` writes a video file from pictures, which GDI+ cannot do: each frame is an `Image`, or
 is drawn with a `Graphics`. AVI files are written in managed code on every platform, with no codec to install; MP4 files
-use the H.264 encoder of the computer (tested on Linux and Windows 11; the macOS encoder has not run yet).
+use the H.264 encoder of the computer (tested on Ubuntu 24.04, Windows 11 and macOS 27).
 
 ```csharp
 using System.Drawing.Video;
