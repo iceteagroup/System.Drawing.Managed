@@ -213,8 +213,8 @@ public sealed class VideoWriter : IDisposable
 	public void AddFrame(Image image) => this.AddFrame(image, 1);
 
 	/// <summary>
-	/// Adds a picture as the next <paramref name="count"/> frames. The picture is stored at the start and at the end of
-	/// its time, and the frames between them take a few bytes each.
+	/// Adds a picture as the next <paramref name="count"/> frames. The picture is stored at the start and twice at the end
+	/// of its time, and the frames between them take a few bytes each.
 	/// </summary>
 	/// <param name="image">The picture. One of another size is scaled to fit the video and centered, keeping its
 	/// shape. The picture can be changed or disposed after the call.</param>
@@ -277,7 +277,7 @@ public sealed class VideoWriter : IDisposable
 
 	/// <summary>
 	/// Draws a picture that is shown for the next <paramref name="count"/> frames. The picture is stored at the start
-	/// and at the end of its time, and the frames between them take a few bytes each.
+	/// and twice at the end of its time, and the frames between them take a few bytes each.
 	/// </summary>
 	/// <param name="draw">Draws the frame.</param>
 	/// <param name="count">The number of frames that show the picture, at least 1.</param>
@@ -539,9 +539,10 @@ public sealed class VideoWriter : IDisposable
 		this.WriteAudio(all: false);
 		for (int i = 1; i < frame.Count; i++)
 		{
-			// A held picture ends with a copy of itself: players take the time of a frame without data from the frame
-			// after it, so one at the very end of a video would be cut off.
-			if (i == frame.Count - 1)
+			// A held picture ends with two copies of itself: players take the time of a frame without data from the frame
+			// after it, so one at the very end of a video would be cut off, and some (ffmpeg 9.1) show the last picture for
+			// as long as the one before it.
+			if (i >= frame.Count - 2)
 			{
 				this.file!.WriteFrame(picture);
 			}
