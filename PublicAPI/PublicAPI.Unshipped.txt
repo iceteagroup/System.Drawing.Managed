@@ -1,4 +1,66 @@
 #nullable enable
+System.Drawing.Barcodes.Barcode
+System.Drawing.Barcodes.Barcode.Columns.get -> int
+System.Drawing.Barcodes.Barcode.Draw(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, System.Drawing.Barcodes.BarcodeStyle? style = null) -> void
+System.Drawing.Barcodes.Barcode.ErrorCorrection.get -> System.Drawing.Barcodes.BarcodeErrorCorrection?
+System.Drawing.Barcodes.Barcode.Format.get -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.Barcode.IsLinear.get -> bool
+System.Drawing.Barcodes.Barcode.Rows.get -> int
+System.Drawing.Barcodes.Barcode.Text.get -> string!
+System.Drawing.Barcodes.Barcode.ToBitmap(int moduleSize = 4, System.Drawing.Barcodes.BarcodeStyle? style = null) -> System.Drawing.Bitmap!
+System.Drawing.Barcodes.Barcode.this[int column, int row].get -> bool
+System.Drawing.Barcodes.BarcodeErrorCorrection
+System.Drawing.Barcodes.BarcodeErrorCorrection.High = 3 -> System.Drawing.Barcodes.BarcodeErrorCorrection
+System.Drawing.Barcodes.BarcodeErrorCorrection.Low = 0 -> System.Drawing.Barcodes.BarcodeErrorCorrection
+System.Drawing.Barcodes.BarcodeErrorCorrection.Medium = 1 -> System.Drawing.Barcodes.BarcodeErrorCorrection
+System.Drawing.Barcodes.BarcodeErrorCorrection.Quartile = 2 -> System.Drawing.Barcodes.BarcodeErrorCorrection
+System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.Codabar = 13 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.Code128 = 4 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.Code39 = 6 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.DataMatrix = 2 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.Ean13 = 7 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.Ean8 = 8 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.Gs1Code128 = 5 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.Gs1DataMatrix = 3 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.Gs1QrCode = 1 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.Interleaved2of5 = 11 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.Itf14 = 12 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.QrCode = 0 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.UpcA = 9 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeFormat.UpcE = 10 -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeModuleShape
+System.Drawing.Barcodes.BarcodeModuleShape.Dot = 2 -> System.Drawing.Barcodes.BarcodeModuleShape
+System.Drawing.Barcodes.BarcodeModuleShape.Rounded = 1 -> System.Drawing.Barcodes.BarcodeModuleShape
+System.Drawing.Barcodes.BarcodeModuleShape.Square = 0 -> System.Drawing.Barcodes.BarcodeModuleShape
+System.Drawing.Barcodes.BarcodeOptions
+System.Drawing.Barcodes.BarcodeOptions.AddCheckCharacter.get -> bool
+System.Drawing.Barcodes.BarcodeOptions.AddCheckCharacter.set -> void
+System.Drawing.Barcodes.BarcodeOptions.BarcodeOptions() -> void
+System.Drawing.Barcodes.BarcodeOptions.ErrorCorrection.get -> System.Drawing.Barcodes.BarcodeErrorCorrection
+System.Drawing.Barcodes.BarcodeOptions.ErrorCorrection.set -> void
+System.Drawing.Barcodes.BarcodeOptions.PreferRectangle.get -> bool
+System.Drawing.Barcodes.BarcodeOptions.PreferRectangle.set -> void
+System.Drawing.Barcodes.BarcodeStyle
+System.Drawing.Barcodes.BarcodeStyle.BackColor.get -> System.Drawing.Color
+System.Drawing.Barcodes.BarcodeStyle.BackColor.set -> void
+System.Drawing.Barcodes.BarcodeStyle.BarHeight.get -> int?
+System.Drawing.Barcodes.BarcodeStyle.BarHeight.set -> void
+System.Drawing.Barcodes.BarcodeStyle.BarcodeStyle() -> void
+System.Drawing.Barcodes.BarcodeStyle.FontFamily.get -> System.Drawing.FontFamily?
+System.Drawing.Barcodes.BarcodeStyle.FontFamily.set -> void
+System.Drawing.Barcodes.BarcodeStyle.ForeColor.get -> System.Drawing.Color
+System.Drawing.Barcodes.BarcodeStyle.ForeColor.set -> void
+System.Drawing.Barcodes.BarcodeStyle.Logo.get -> System.Drawing.Image?
+System.Drawing.Barcodes.BarcodeStyle.Logo.set -> void
+System.Drawing.Barcodes.BarcodeStyle.LogoSize.get -> float?
+System.Drawing.Barcodes.BarcodeStyle.LogoSize.set -> void
+System.Drawing.Barcodes.BarcodeStyle.ModuleShape.get -> System.Drawing.Barcodes.BarcodeModuleShape
+System.Drawing.Barcodes.BarcodeStyle.ModuleShape.set -> void
+System.Drawing.Barcodes.BarcodeStyle.QuietZone.get -> int?
+System.Drawing.Barcodes.BarcodeStyle.QuietZone.set -> void
+System.Drawing.Barcodes.BarcodeStyle.ShowText.get -> bool
+System.Drawing.Barcodes.BarcodeStyle.ShowText.set -> void
 System.Drawing.Comparison.ImageComparer
 System.Drawing.Comparison.ImageComparerOptions
 System.Drawing.Comparison.ImageComparerOptions.EdgeTolerance.get -> int
@@ -159,9 +221,12 @@ System.Drawing.Video.VideoWriterOptions.Format.set -> void
 System.Drawing.Video.VideoWriterOptions.Quality.get -> int
 System.Drawing.Video.VideoWriterOptions.Quality.set -> void
 System.Drawing.Video.VideoWriterOptions.VideoWriterOptions() -> void
+override System.Drawing.Barcodes.Barcode.ToString() -> string!
 override System.Drawing.Comparison.ImageComparisonResult.ToString() -> string!
 override System.Drawing.Comparison.ImageDifferenceRegion.ToString() -> string!
 override System.Drawing.Comparison.ImageMatch.ToString() -> string!
+static System.Drawing.Barcodes.Barcode.Create(byte[]! data, System.Drawing.Barcodes.BarcodeFormat format = System.Drawing.Barcodes.BarcodeFormat.QrCode, System.Drawing.Barcodes.BarcodeOptions? options = null) -> System.Drawing.Barcodes.Barcode!
+static System.Drawing.Barcodes.Barcode.Create(string! text, System.Drawing.Barcodes.BarcodeFormat format = System.Drawing.Barcodes.BarcodeFormat.QrCode, System.Drawing.Barcodes.BarcodeOptions? options = null) -> System.Drawing.Barcodes.Barcode!
 static System.Drawing.Comparison.ImageComparer.Compare(System.Drawing.Image! expected, System.Drawing.Image! actual, System.Drawing.Comparison.ImageComparerOptions? options = null) -> System.Drawing.Comparison.ImageComparisonResult!
 static System.Drawing.Comparison.ImageComparer.Find(System.Drawing.Image! image, System.Drawing.Image! picture, System.Drawing.Comparison.ImageSearchOptions? options = null) -> System.Collections.Generic.IReadOnlyList<System.Drawing.Comparison.ImageMatch!>!
 static System.Drawing.Comparison.ImageComparer.GetStructuralSimilarity(System.Drawing.Image! expected, System.Drawing.Image! actual) -> double

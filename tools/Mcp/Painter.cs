@@ -1,6 +1,7 @@
 // Copyright (c) Ice Tea Group LLC.
 
 using System.Drawing;
+using System.Drawing.Barcodes;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Svg;
@@ -46,7 +47,7 @@ internal sealed class Painter
 	/// <returns>The document, frame and whether a bitmap is required, of each image.</returns>
 	public static IEnumerable<(string Id, int? Frame, bool Raster)> Requirements(DrawOp op)
 	{
-		if (op.Op == "image" && op.Source is not null)
+		if (op.Op is "image" or "barcode" && op.Source is not null)
 		{
 			yield return (op.Source, op.Frame, false);
 		}
@@ -220,6 +221,9 @@ internal sealed class Painter
 			case "image":
 				this.DrawImage(op);
 				break;
+			case "barcode":
+				this.DrawBarcode(op);
+				break;
 			case "clear":
 				this.g.Clear(op.Color is null ? Color.Transparent : Parse.Color(op.Color));
 				break;
@@ -254,7 +258,7 @@ internal sealed class Painter
 				this.g.Restore(this.states.Pop());
 				break;
 			default:
-				throw new ToolException("Unknown op: use line, rectangle, ellipse, arc, pie, polygon, bezier, curve, path, text, image, clear, transform, reset_transform, clip, reset_clip, settings, save, restore.");
+				throw new ToolException("Unknown op: use line, rectangle, ellipse, arc, pie, polygon, bezier, curve, path, text, image, barcode, clear, transform, reset_transform, clip, reset_clip, settings, save, restore.");
 		}
 	}
 
@@ -701,6 +705,28 @@ internal sealed class Painter
 
 	private static StringAlignment Align(string? value, string field, params (string, StringAlignment)[] aliases)
 		=> value is null ? StringAlignment.Near : Parse.Enum(value, field, aliases);
+
+	private void DrawBarcode(DrawOp op)
+	{
+		Image? logo = op.Source is null ? null : this.Image(op.Source, op.Frame, raster: false);
+		BarcodeOptions options = new()
+		{
+			ErrorCorrection = op.ErrorCorrection is null
+				? logo is null ? BarcodeErrorCorrection.Medium : BarcodeErrorCorrection.High
+				: Parse.Enum<BarcodeErrorCorrection>(op.ErrorCorrection, "errorCorrection"),
+		};
+		BarcodeStyle style = new()
+		{
+			ForeColor = op.Fill is null ? Color.Black : Parse.Color(op.Fill),
+			BackColor = op.Background is null ? Color.White : Parse.Color(op.Background),
+			ModuleShape = op.ModuleShape is null ? BarcodeModuleShape.Square : Parse.Enum<BarcodeModuleShape>(op.ModuleShape, "moduleShape"),
+			ShowText = op.ShowText ?? true,
+			Logo = logo,
+			LogoSize = op.LogoSize,
+		};
+		BarcodeFormat format = op.Format is null ? BarcodeFormat.QrCode : Parse.Enum<BarcodeFormat>(op.Format, "format", ("qr", BarcodeFormat.QrCode));
+		Barcode.Create(op.Text ?? throw new ToolException("'barcode' needs 'text'."), format, options).Draw(this.g, Parse.Rect(op.Rect), style);
+	}
 
 	private void DrawImage(DrawOp op)
 	{

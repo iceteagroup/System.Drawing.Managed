@@ -91,6 +91,33 @@ public sealed class ServerTests
 	}
 
 	[Fact]
+	public async Task DrawsBarcodes()
+	{
+		string logo = await this.NewBitmap(8, 8, "red");
+		string doc = await this.NewBitmap(300, 400);
+		await this.server.OkAsync("draw", new
+		{
+			doc,
+			ops = new object[]
+			{
+				new { op = "barcode", text = "https://systemdrawing-nt.org", rect = new[] { 0, 0, 300, 300 }, source = logo, fill = "navy", background = "ivory" },
+				new { op = "barcode", format = "ean13", text = "950110153000", rect = new[] { 0, 300, 300, 100 } },
+			},
+		});
+		Assert.Equal("#ff0000ff", await this.Pixel(doc, 150, 150));
+		Assert.Equal("#fffff0ff", await this.Pixel(doc, 14, 14));
+
+		// Two pixels for each of the 113 modules, in the middle: the first guard bar is 11 modules from the left.
+		Assert.Equal("#000000ff", await this.Pixel(doc, 37 + 22, 310));
+
+		ToolResult wrong = await this.server.CallAsync("draw", new { doc, ops = new object[] { new { op = "barcode", format = "Ean13", text = "9501101530004", rect = new[] { 0, 0, 300, 100 } } } });
+		Assert.True(wrong.IsError);
+		Assert.Contains("must be 3", wrong.Text);
+		await this.server.OkAsync("close", new { doc });
+		await this.server.OkAsync("close", new { doc = logo });
+	}
+
+	[Fact]
 	public async Task KeepsTheDrawStateBetweenCalls()
 	{
 		string doc = await this.NewBitmap();
