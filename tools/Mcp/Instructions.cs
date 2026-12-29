@@ -27,7 +27,7 @@ internal static class Instructions
 		  saved file (a frame sheet for animations): no separate load/preview is needed to check it. GIFs get one adaptive
 		  palette shared by all frames, so gradients and glows stay smooth.
 		- compare tells what changed between two images (e.g. screenshots before and after a change): the regions with their
-		  positions, and with diff=true a picture of them.
+		  positions, and with diff=true a picture of them. find_image tells where a screenshot shows an icon or a button.
 		- Coordinates are pixels, origin top-left, y down. Angles are degrees, clockwise.
 		- Prefer create_svg for illustrations, logos and icons (you write SVG well); use draw for annotating or compositing images.
 		- measure_text before placing text in boxes; list_fonts for the available families.

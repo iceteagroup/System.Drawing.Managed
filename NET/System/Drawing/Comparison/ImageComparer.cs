@@ -79,6 +79,35 @@ public static class ImageComparer
 	}
 
 	/// <summary>
+	/// Finds a small picture in a larger one, such as an icon or a button in a screenshot.
+	/// </summary>
+	/// <param name="image">The image to search.</param>
+	/// <param name="picture">
+	/// The picture to find, at the size that it has in the image. Pixels that are not opaque match anything, so an icon is
+	/// found on every background.
+	/// </param>
+	/// <param name="options">How similar a match must be, or <see langword="null"/> for the defaults.</param>
+	/// <returns>The places that show the picture, the most similar first. They do not overlap. Empty when there is none.</returns>
+	/// <remarks>
+	/// The similarity is the SSIM index (see <see cref="GetStructuralSimilarity"/>) with the whole picture as its only
+	/// window, of the red, the green or the blue channel, whichever is lowest: another brightness, contrast or color
+	/// costs as well as another shape. Transparent pixels of <paramref name="image"/> count as white. A picture that is
+	/// scaled or turned in the image is not found.
+	/// </remarks>
+	/// <exception cref="ArgumentNullException">An image is <see langword="null"/>.</exception>
+	/// <exception cref="ArgumentException">The picture has no opaque pixel.</exception>
+	/// <exception cref="InvalidOperationException">An image is locked by <see cref="Bitmap.LockBits(Rectangle, Imaging.ImageLockMode, Imaging.PixelFormat)"/>.</exception>
+	public static IReadOnlyList<ImageMatch> Find(Image image, Image picture, ImageSearchOptions? options = null)
+	{
+		Arguments.ThrowIfNull(image);
+		Arguments.ThrowIfNull(picture);
+		ImageMatch[] matches = ImageSearch.Find(image.Raster, picture.Raster, options ?? new ImageSearchOptions());
+		GC.KeepAlive(image);
+		GC.KeepAlive(picture);
+		return matches;
+	}
+
+	/// <summary>
 	/// Returns whether two buffers store pixels in the same way, so that rows with the same bytes have the same pixels.
 	/// </summary>
 	/// <param name="a">A buffer.</param>

@@ -423,6 +423,35 @@ public sealed class ServerTests
 		Assert.Equal(0, cmp.Int("differingPixels"));
 		Assert.True((await this.server.CallAsync("compare", new { a, b, ignore = new[] { new[] { 1, 2 } } })).IsError);
 		Assert.True((await this.server.CallAsync("compare", new { a, b, edgeTolerance = 9 })).IsError);
+
+		// The tests share a server, which allows a number of open documents.
+		foreach (string id in new[] { a, b })
+		{
+			await this.server.OkAsync("close", new { doc = id });
+		}
+	}
+
+	[Fact]
+	public async Task FindImageTellsWhereAPictureIs()
+	{
+		string doc = await this.NewBitmap(200, 100, "white");
+		object[] ops = { new { op = "ellipse", rect = new[] { 2, 2, 12, 12 }, fill = "navy" } };
+		string icon = await this.NewBitmap(16, 16, "white");
+		await this.server.OkAsync("draw", new { doc = icon, ops });
+		await this.server.OkAsync("draw", new { doc, ops = new object[] { new { op = "ellipse", rect = new[] { 52, 32, 12, 12 }, fill = "navy" }, new { op = "ellipse", rect = new[] { 152, 72, 12, 12 }, fill = "navy" } } });
+
+		ToolResult found = await this.server.OkAsync("find_image", new { doc, picture = icon });
+		Assert.Equal(2, found.Int("count"));
+		Assert.Equal(new[] { 50, 150 }, found.Json.GetProperty("matches").EnumerateArray().Select(m => m.GetProperty("x").GetInt32()));
+		Assert.Equal(1, (await this.server.OkAsync("find_image", new { doc, picture = icon, max = 1 })).Int("count"));
+		Assert.Equal(0, (await this.server.OkAsync("find_image", new { doc = icon, picture = doc })).Int("count"));
+		Assert.True((await this.server.CallAsync("find_image", new { doc, picture = icon, minSimilarity = 2 })).IsError);
+
+		// The tests share a server, which allows a number of open documents.
+		foreach (string id in new[] { doc, icon })
+		{
+			await this.server.OkAsync("close", new { doc = id });
+		}
 	}
 
 	[Fact]
