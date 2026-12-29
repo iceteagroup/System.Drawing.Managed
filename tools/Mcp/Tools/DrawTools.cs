@@ -34,6 +34,7 @@ public sealed partial class DrawTools : ToolBase
 		{"op":"path","d":"M10 80 C40 10 65 10 95 80 S150 150 180 80","stroke":"green","strokeWidth":4}
 		{"op":"text","text":"Hello","rect":[0,0,300,60],"font":"Arial","fontSize":32,"bold":true,"align":"center","vAlign":"middle","fill":"white"}
 		{"op":"image","source":"d2","rect":[0,0,64,64],"opacity":0.8}
+		{"op":"barcode","text":"https://example.com","rect":[10,10,200,200]}  {"op":"barcode","format":"Ean13","text":"9501101530003","rect":[0,0,240,140]}
 		{"op":"transform","rotate":30,"origin":[100,100]}  {"op":"clip","d":"M0 0 H100 V100 Z"}  {"op":"settings","antialias":false}
 		SVG documents cannot be drawn on: change their source (set_svg_source), or draw them into a bitmap or metafile with an 'image' op.
 		""")]
