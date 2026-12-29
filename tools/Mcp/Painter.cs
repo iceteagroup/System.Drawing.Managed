@@ -708,7 +708,7 @@ internal sealed class Painter
 
 	private void DrawBarcode(DrawOp op)
 	{
-		Image? logo = op.Source is null ? null : this.Image(op.Source, null, raster: false);
+		Image? logo = op.Source is null ? null : this.Image(op.Source, op.Frame, raster: false);
 		BarcodeOptions options = new()
 		{
 			ErrorCorrection = op.ErrorCorrection is null

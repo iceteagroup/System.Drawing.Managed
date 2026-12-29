@@ -271,6 +271,45 @@ foreach (ImageMatch match in ImageComparer.Find(screenshot, button, new() { MinS
 
 AI agents use both through the `compare` and `find_image` tools of the [MCP server](tools/Mcp/README.md).
 
+## QR codes and barcodes
+
+`System.Drawing.Barcodes.Barcode` draws QR Codes, Data Matrix and linear barcodes on every platform, on a bitmap, a window, a
+printer or a PDF page:
+
+```csharp
+using System.Drawing.Barcodes;
+
+using Bitmap picture = Barcode.Create("https://systemdrawing-nt.org").ToBitmap(moduleSize: 8);
+
+Barcode ean = Barcode.Create("950110153000", BarcodeFormat.Ean13);
+Console.WriteLine(ean.Text);   // 9501101530003, with its check digit
+ean.Draw(graphics, new RectangleF(20, 20, 240, 120));
+```
+
+| `BarcodeFormat` | Holds |
+|---|---|
+| `QrCode` | any text (up to 7,089 digits, 4,296 capital letters or 2,953 bytes) or bytes |
+| `DataMatrix` | any text (up to 3,116 digits or 1,555 bytes) or bytes; a rectangle with `BarcodeOptions.PreferRectangle` |
+| `Code128`, `Code39`, `Codabar`, `Interleaved2of5` | ASCII; capital letters and digits; digits and a few signs; digits |
+| `Ean13`, `Ean8`, `UpcA`, `UpcE`, `Itf14` | article numbers. A missing check digit is added, a wrong one is refused |
+| `Gs1QrCode`, `Gs1DataMatrix`, `Gs1Code128` | GS1 element strings, `(01)09501101530003(17)280101(10)AB-123`. Lengths, check digits and dates are checked |
+
+- **Sharp.** On pixels, every module gets the same whole number of them, at any scale of the screen: no bar is blurred or
+  wider than another. Metafiles and PDF pages get vectors.
+- **Small.** The data are divided among the encodings of a format for the fewest bits, and a QR Code gets a higher error
+  correction when that is free (`Barcode.ErrorCorrection`).
+- **Style.** `BarcodeStyle` has the colors, the quiet zone, the text under the bars and its font, and round modules or dots
+  for QR Code and Data Matrix.
+- **Logo.** `BarcodeStyle.Logo` is drawn in the middle of a QR Code. SDM counts the codewords that it hides in each block,
+  makes it as large as leaves a third of the error correction free, and refuses a `LogoSize` that is over that. Use
+  `BarcodeErrorCorrection.High` with it.
+- **Checked.** The modules of all 160 versions and levels of the QR Code and of all 24 square sizes of Data Matrix equal those
+  of another encoder, and more than 1,600 random codes of all formats were read back with another reader.
+- **Not there yet:** reading codes from pictures, PDF417, Aztec, Micro QR Code, Kanji mode (such text is stored as UTF-8) and
+  the two- and five-digit supplements of EAN.
+
+AI agents draw them with the `barcode` operation of the [MCP server](tools/Mcp/README.md).
+
 ## Icons
 
 `System.Drawing.Icon` has the System.Drawing.Common API on every target:

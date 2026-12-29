@@ -75,7 +75,7 @@ internal static class DataMatrixEncoder
 	/// <param name="data">The bytes: Latin-1, UTF-8 or binary; for GS1 data with <see cref="Gs1Data.Separator"/> for FNC1.</param>
 	/// <param name="utf8">Whether the bytes are text in UTF-8 that needs an ECI.</param>
 	/// <param name="gs1">Whether the data are GS1 element strings.</param>
-	/// <param name="rectangle">Whether the symbol may be a rectangle.</param>
+	/// <param name="rectangle">Whether the symbol is a rectangle when the data fit the largest one.</param>
 	/// <returns>The symbol.</returns>
 	public static BarcodeSymbol Encode(byte[] data, bool utf8, bool gs1, bool rectangle)
 	{
@@ -94,28 +94,33 @@ internal static class DataMatrixEncoder
 			}
 
 			int unlatch = Encode(data, gs1, codewords);
-			foreach (short[] size in Sizes)
+			short[]? size = Find(codewords.Count, unlatch, rectangle) ?? Find(codewords.Count, unlatch, false);
+			if (size is not null)
 			{
-				if (size[0] != size[1] && !rectangle)
-				{
-					continue;
-				}
-
 				// Data that fill the symbol need no return to ASCII at the end.
-				int capacity = size[4];
-				if (codewords.Count - unlatch == capacity)
+				if (codewords.Count > size[4])
 				{
-					codewords.RemoveRange(capacity, unlatch);
+					codewords.RemoveAt(codewords.Count - 1);
 				}
 
-				if (codewords.Count <= capacity)
-				{
-					return Build(codewords, size);
-				}
+				return Build(codewords, size);
 			}
 		}
 
 		throw new ArgumentException("The data are too long for a Data Matrix.", "text");
+	}
+
+	private static short[]? Find(int codewords, int unlatch, bool rectangle)
+	{
+		foreach (short[] size in Sizes)
+		{
+			if (size[0] != size[1] == rectangle && (codewords <= size[4] || codewords - unlatch == size[4]))
+			{
+				return size;
+			}
+		}
+
+		return null;
 	}
 
 	/// <summary>Encodes data into codewords.</summary>
@@ -365,11 +370,11 @@ internal static class DataMatrixEncoder
 
 			byte[] remainder = Correction.Encode(data, correction);
 
-			// In the largest symbol the last two blocks are shorter, and the error correction goes on from there.
-			int offset = (block - (capacity % blocks) + blocks) % blocks;
+			// The last two blocks of the largest symbol are shorter. The standard goes on with the next block after the data, but
+			// the encoders in use start again with the first one, and readers expect that.
 			for (int i = 0; i < correction; i++)
 			{
-				all[capacity + offset + (i * blocks)] = remainder[i];
+				all[capacity + block + (i * blocks)] = remainder[i];
 			}
 		}
 

@@ -105,6 +105,12 @@ internal static class BarcodeRenderer
 			graphics.PixelOffsetMode = PixelOffsetMode.Half;
 			graphics.SmoothingMode = aligned && (code.IsLinear || style.ModuleShape == BarcodeModuleShape.Square) ? SmoothingMode.None : SmoothingMode.AntiAlias;
 			float rows = height / module;
+			int text = GetTextHeight(code, style, pixels);
+			if (code.IsLinear && rows <= text + (code.Format == BarcodeFormat.Itf14 ? 2 * BearerHeight : 0))
+			{
+				throw new ArgumentException("The rectangle is not high enough for the bars and the text of the barcode.", nameof(bounds));
+			}
+
 			if (style.BackColor.A > 0)
 			{
 				using SolidBrush background = new(style.BackColor);
@@ -115,18 +121,12 @@ internal static class BarcodeRenderer
 			using GraphicsPath path = new(FillMode.Winding);
 			if (code.IsLinear)
 			{
-				int text = GetTextHeight(code, style, pixels);
 				float bottom = rows - vertical - text;
 				float top = vertical;
 				if (code.Format == BarcodeFormat.Itf14)
 				{
 					path.AddRectangle(new RectangleF(left, top, code.Columns, BearerHeight));
 					path.AddRectangle(new RectangleF(left, bottom - BearerHeight, code.Columns, BearerHeight));
-				}
-
-				if (!(bottom > top))
-				{
-					throw new ArgumentException("The rectangle is not high enough for the bars and the text of the barcode.", nameof(bounds));
 				}
 
 				AddBars(path, code, left, top, bottom, text > 0);

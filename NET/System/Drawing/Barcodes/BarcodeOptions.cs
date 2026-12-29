@@ -15,10 +15,11 @@ public sealed class BarcodeOptions
 	public BarcodeErrorCorrection ErrorCorrection { get; set; } = BarcodeErrorCorrection.Medium;
 
 	/// <summary>
-	/// Gets or sets a value indicating whether a Data Matrix may be a rectangle (8 to 16 modules high), when one with the
-	/// fewest modules is. The default is <see langword="false"/>: always a square.
+	/// Gets or sets a value indicating whether a Data Matrix is a rectangle, 8 to 16 modules high, for narrow labels. The
+	/// default is <see langword="false"/>: a square. What needs more than the largest rectangle, 49 codewords or 98 digits,
+	/// still gets a square.
 	/// </summary>
-	public bool AllowRectangle { get; set; }
+	public bool PreferRectangle { get; set; }
 
 	/// <summary>
 	/// Gets or sets a value indicating whether Code 39 and Interleaved 2 of 5, whose check character is optional, get one

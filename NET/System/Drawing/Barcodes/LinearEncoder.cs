@@ -121,7 +121,7 @@ internal static class LinearEncoder
 		{
 			int value = CodabarCharacters.IndexOf(text[i]);
 			bool end = i == 0 || i == text.Length - 1;
-			if (value < 0 || value >= 16 != end)
+			if (value < 0 || value >= 16 != end || text.Length < 3)
 			{
 				throw new ArgumentException($"Codabar has digits and -$:/.+ between a start and a stop character from A to D, not '{text}'.", nameof(text));
 			}

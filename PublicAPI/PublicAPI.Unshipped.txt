@@ -36,11 +36,11 @@ System.Drawing.Barcodes.BarcodeModuleShape.Square = 0 -> System.Drawing.Barcodes
 System.Drawing.Barcodes.BarcodeOptions
 System.Drawing.Barcodes.BarcodeOptions.AddCheckCharacter.get -> bool
 System.Drawing.Barcodes.BarcodeOptions.AddCheckCharacter.set -> void
-System.Drawing.Barcodes.BarcodeOptions.AllowRectangle.get -> bool
-System.Drawing.Barcodes.BarcodeOptions.AllowRectangle.set -> void
 System.Drawing.Barcodes.BarcodeOptions.BarcodeOptions() -> void
 System.Drawing.Barcodes.BarcodeOptions.ErrorCorrection.get -> System.Drawing.Barcodes.BarcodeErrorCorrection
 System.Drawing.Barcodes.BarcodeOptions.ErrorCorrection.set -> void
+System.Drawing.Barcodes.BarcodeOptions.PreferRectangle.get -> bool
+System.Drawing.Barcodes.BarcodeOptions.PreferRectangle.set -> void
 System.Drawing.Barcodes.BarcodeStyle
 System.Drawing.Barcodes.BarcodeStyle.BackColor.get -> System.Drawing.Color
 System.Drawing.Barcodes.BarcodeStyle.BackColor.set -> void

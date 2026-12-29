@@ -105,10 +105,10 @@ public sealed class Barcode
 
 			case BarcodeFormat.DataMatrix:
 				data = GetBytes(text, 255, out utf8);
-				return new Barcode(format, text, DataMatrixEncoder.Encode(data, utf8, false, options.AllowRectangle));
+				return new Barcode(format, text, DataMatrixEncoder.Encode(data, utf8, false, options.PreferRectangle));
 
 			case BarcodeFormat.Gs1DataMatrix:
-				return new Barcode(format, text, DataMatrixEncoder.Encode(Encoding.ASCII.GetBytes(Gs1Data.Parse(text)), false, true, options.AllowRectangle));
+				return new Barcode(format, text, DataMatrixEncoder.Encode(Encoding.ASCII.GetBytes(Gs1Data.Parse(text)), false, true, options.PreferRectangle));
 
 			case BarcodeFormat.Code128:
 				foreach (char c in text)
@@ -217,7 +217,7 @@ public sealed class Barcode
 		BarcodeSymbol symbol = format switch
 		{
 			BarcodeFormat.QrCode => QrEncoder.Encode(data, false, false, GetLevel(options)),
-			BarcodeFormat.DataMatrix => DataMatrixEncoder.Encode(data, false, false, options.AllowRectangle),
+			BarcodeFormat.DataMatrix => DataMatrixEncoder.Encode(data, false, false, options.PreferRectangle),
 			_ => throw new ArgumentException("Only a QR Code and a Data Matrix can hold bytes.", nameof(format)),
 		};
 		return new Barcode(format, string.Empty, symbol);
@@ -340,24 +340,7 @@ public sealed class Barcode
 	{
 		if (Gs1Data.IsDigits(text) && text.Length == 12)
 		{
-			// The short form is the one that stands for this number.
-			string full = CompleteDigits(text, 12, "A UPC-A");
-			foreach (string body in new[]
-			{
-				full.Substring(1, 2) + full.Substring(8, 3) + full[3],
-				full.Substring(1, 3) + full.Substring(9, 2) + '3',
-				full.Substring(1, 4) + full[10] + '4',
-				full.Substring(1, 5) + full[10],
-			})
-			{
-				string digits = full[0] + body;
-				if (full[0] <= '1' && LinearEncoder.ExpandUpcE(digits) == full.Substring(0, 11))
-				{
-					return digits + full[11];
-				}
-			}
-
-			throw new ArgumentException($"The UPC-A number {text} has no short form.", nameof(text));
+			return ShortenUpcA(CompleteDigits(text, 12, "A UPC-A")) ?? throw new ArgumentException($"The UPC-A number {text} has no short form.", nameof(text));
 		}
 
 		string number = text.Length == 6 ? "0" + text : text;
@@ -366,12 +349,41 @@ public sealed class Barcode
 			throw new ArgumentException($"A UPC-E number has 6 digits, 7 with a 0 or 1 in front, or 8 with the check digit too, not '{text}'.", nameof(text));
 		}
 
-		char check = Gs1Data.CheckDigit(LinearEncoder.ExpandUpcE(number.Substring(0, 7)));
-		if (number.Length == 8 && number[7] != check)
+		string full = LinearEncoder.ExpandUpcE(number.Substring(0, 7));
+		full += Gs1Data.CheckDigit(full);
+		if (number.Length == 8 && number[7] != full[11])
 		{
-			throw new ArgumentException($"The check digit of {text} must be {check}.", nameof(text));
+			throw new ArgumentException($"The check digit of {text} must be {full[11]}.", nameof(text));
 		}
 
-		return number.Substring(0, 7) + check;
+		// Some digits would stand for a number that has another, regular short form.
+		string regular = ShortenUpcA(full)!;
+		if (!regular.StartsWith(number, StringComparison.Ordinal))
+		{
+			throw new ArgumentException($"{text} is not a regular UPC-E number. The one for the UPC-A number {full} is {regular}.", nameof(text));
+		}
+
+		return regular;
+	}
+
+	/// <summary>Returns the UPC-E number of a UPC-A number, or <see langword="null"/> when it has none.</summary>
+	private static string? ShortenUpcA(string full)
+	{
+		foreach (string body in new[]
+		{
+			full.Substring(1, 2) + full.Substring(8, 3) + full[3],
+			full.Substring(1, 3) + full.Substring(9, 2) + '3',
+			full.Substring(1, 4) + full[10] + '4',
+			full.Substring(1, 5) + full[10],
+		})
+		{
+			string digits = full[0] + body;
+			if (full[0] <= '1' && LinearEncoder.ExpandUpcE(digits) == full.Substring(0, 11))
+			{
+				return digits + full[11];
+			}
+		}
+
+		return null;
 	}
 }
