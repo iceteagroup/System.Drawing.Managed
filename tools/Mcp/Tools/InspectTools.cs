@@ -138,6 +138,41 @@ public sealed class InspectTools : ToolBase
 		});
 	});
 
+	/// <summary>Finds a picture in a document.</summary>
+	[McpServerTool(Name = "find_image", ReadOnly = true)]
+	[Description("Finds where a document shows a small picture, for example an icon or a button in a screenshot: the places, the most similar first. The picture must have the size that it has in the document; its transparent pixels match any background.")]
+	public CallToolResult FindImage(
+		[Description("The document id to search.")] string doc,
+		[Description("The document id of the picture to find (e.g. a duplicate of a screenshot, cropped).")] string picture,
+		[Description("How similar a place must be: over 0, up to 1 for exact copies (default 0.9; about 0.8 for text at another part of a pixel).")] double minSimilarity = 0.9,
+		[Description("The most places to return (default 25).")] int max = 25) => this.Run(() =>
+	{
+		Document image = this.Store.Get(doc);
+		Document small = this.Store.Get(picture);
+		ImageSearchOptions options = new()
+		{
+			MinSimilarity = minSimilarity is > 0 and <= 1 ? minSimilarity : throw new ToolException("'minSimilarity' is a number over 0 and up to 1."),
+			MaxMatches = max >= 1 ? max : throw new ToolException("'max' is at least 1."),
+		};
+		using Bitmap a = image.Render(image.Width, image.Height);
+		using Bitmap b = small.Render(small.Width, small.Height);
+		IReadOnlyList<ImageMatch> matches = ImageComparer.Find(a, b, options);
+		return Ok(new
+		{
+			doc = image.Id,
+			picture = small.Id,
+			count = matches.Count,
+			matches = matches.Select(m => new
+			{
+				x = m.Bounds.X,
+				y = m.Bounds.Y,
+				width = m.Bounds.Width,
+				height = m.Bounds.Height,
+				similarity = Math.Round(m.Similarity, 4),
+			}).ToArray(),
+		});
+	});
+
 	/// <summary>Compares two documents.</summary>
 	[McpServerTool(Name = "compare", ReadOnly = true)]
 	[Description("Tells what changed between two documents, for example two screenshots (rendered at the size of the first): the number of pixels that differ, the changed regions with their positions (largest first), the largest and mean channel difference, the structural similarity (1: they look the same), and optionally a difference image as a new document.")]

@@ -26,6 +26,15 @@ System.Drawing.Comparison.ImageDifferenceRegion
 System.Drawing.Comparison.ImageDifferenceRegion.Bounds.get -> System.Drawing.Rectangle
 System.Drawing.Comparison.ImageDifferenceRegion.DifferentPixels.get -> long
 System.Drawing.Comparison.ImageDifferenceRegion.MaxDifference.get -> int
+System.Drawing.Comparison.ImageMatch
+System.Drawing.Comparison.ImageMatch.Bounds.get -> System.Drawing.Rectangle
+System.Drawing.Comparison.ImageMatch.Similarity.get -> double
+System.Drawing.Comparison.ImageSearchOptions
+System.Drawing.Comparison.ImageSearchOptions.ImageSearchOptions() -> void
+System.Drawing.Comparison.ImageSearchOptions.MaxMatches.get -> int
+System.Drawing.Comparison.ImageSearchOptions.MaxMatches.set -> void
+System.Drawing.Comparison.ImageSearchOptions.MinSimilarity.get -> double
+System.Drawing.Comparison.ImageSearchOptions.MinSimilarity.set -> void
 System.Drawing.Fluent.GraphicsFluentExtensions
 System.Drawing.Fluent.GraphicsPathFluentExtensions
 System.Drawing.Font.Font(string! familyName, float emSize, System.Drawing.FontStyle style, System.Drawing.GraphicsUnit unit, byte gdiCharSet, bool gdiVerticalFont, int weight, float letterSpacing, float lineHeight) -> void
@@ -118,7 +127,9 @@ System.Drawing.TextureBrush.InterpolationMode.get -> System.Drawing.Drawing2D.In
 System.Drawing.TextureBrush.InterpolationMode.set -> void
 override System.Drawing.Comparison.ImageComparisonResult.ToString() -> string!
 override System.Drawing.Comparison.ImageDifferenceRegion.ToString() -> string!
+override System.Drawing.Comparison.ImageMatch.ToString() -> string!
 static System.Drawing.Comparison.ImageComparer.Compare(System.Drawing.Image! expected, System.Drawing.Image! actual, System.Drawing.Comparison.ImageComparerOptions? options = null) -> System.Drawing.Comparison.ImageComparisonResult!
+static System.Drawing.Comparison.ImageComparer.Find(System.Drawing.Image! image, System.Drawing.Image! picture, System.Drawing.Comparison.ImageSearchOptions? options = null) -> System.Collections.Generic.IReadOnlyList<System.Drawing.Comparison.ImageMatch!>!
 static System.Drawing.Comparison.ImageComparer.GetStructuralSimilarity(System.Drawing.Image! expected, System.Drawing.Image! actual) -> double
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Rectangle rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.RectangleF rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!

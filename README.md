@@ -219,7 +219,24 @@ if (!result.IsMatch)
 - **Speed.** The work is spread over the cores, and equal rows are skipped. Two screens of 3840 x 2160 on 4 cores: 2 ms when
   they are equal, 23 ms when all text moved (260 ms with `EdgeTolerance` 1), and 41 ms for the structural similarity.
 
-AI agents use it through the `compare` tool of the [MCP server](tools/Mcp/README.md).
+`ImageComparer.Find` finds a small picture in a larger one, such as a button in a screenshot:
+
+```csharp
+foreach (ImageMatch match in ImageComparer.Find(screenshot, button, new() { MinSimilarity = 0.9 }))
+{
+    Console.WriteLine(match);   // 160 x 55 at (505, 70): 1
+}
+```
+
+- **Matches** come with the most similar first and do not overlap. `Similarity` is the SSIM index over the whole picture, of
+  its worst color channel: 1 for an exact copy. Another color or contrast lowers it, as another shape does.
+- **Any background.** Pixels of the picture that are not opaque match anything, so an icon is found wherever it is drawn.
+- **Same size.** A picture that is scaled or turned is not found. Text drawn at another part of a pixel is less similar:
+  use a `MinSimilarity` of about 0.8 for it.
+- **Speed.** Every position is judged, without a reduced image that could miss small details. On 4 cores a picture of
+  100 x 30 is found in 0.2 seconds on a 3840 x 2160 screen full of text, one of 400 x 300 in about 2 seconds.
+
+AI agents use both through the `compare` and `find_image` tools of the [MCP server](tools/Mcp/README.md).
 
 ## Icons
 
