@@ -423,6 +423,12 @@ public sealed class ServerTests
 		Assert.Equal(0, cmp.Int("differingPixels"));
 		Assert.True((await this.server.CallAsync("compare", new { a, b, ignore = new[] { new[] { 1, 2 } } })).IsError);
 		Assert.True((await this.server.CallAsync("compare", new { a, b, edgeTolerance = 9 })).IsError);
+
+		// The tests share a server, which allows a number of open documents.
+		foreach (string id in new[] { a, b })
+		{
+			await this.server.OkAsync("close", new { doc = id });
+		}
 	}
 
 	[Fact]
@@ -440,6 +446,12 @@ public sealed class ServerTests
 		Assert.Equal(1, (await this.server.OkAsync("find_image", new { doc, picture = icon, max = 1 })).Int("count"));
 		Assert.Equal(0, (await this.server.OkAsync("find_image", new { doc = icon, picture = doc })).Int("count"));
 		Assert.True((await this.server.CallAsync("find_image", new { doc, picture = icon, minSimilarity = 2 })).IsError);
+
+		// The tests share a server, which allows a number of open documents.
+		foreach (string id in new[] { doc, icon })
+		{
+			await this.server.OkAsync("close", new { doc = id });
+		}
 	}
 
 	[Fact]
