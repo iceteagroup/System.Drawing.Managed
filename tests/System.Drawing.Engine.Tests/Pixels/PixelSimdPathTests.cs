@@ -502,6 +502,68 @@ public class PixelSimdPathTests
 		}
 	}
 
+	[Fact]
+	public void OpacityOfPremultipliedRowsIsTheSameAsStepByStep()
+	{
+		// A layer drawn with an opacity: opaque, transparent and other pixels in stretches of any length.
+		var random = new Random(38);
+		foreach (float opacity in new[] { 0f, 0.003f, 0.25f, 0.6f, 0.85f, 1f, 1.5f })
+		{
+			float[] matrix = { 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, opacity, 0, 0, 0, 0, 0, 1 };
+			var state = new ImageAttributesState();
+			state.SetColorMatrix(matrix, ColorMatrixFlagKind.Default, ColorAdjustKind.Bitmap);
+			if (state.CreateTransform(ColorAdjustKind.Bitmap) is not { } transform)
+			{
+				continue;
+			}
+
+			var buffer = new PixelBuffer(1003, 1, PixelLayout.Format32bppPArgb);
+			Span<uint> px = MemoryMarshal.Cast<byte, uint>(buffer.Row(0));
+			for (int i = 0; i < px.Length;)
+			{
+				int kind = random.Next(3);
+				for (int n = random.Next(1, 90); n > 0 && i < px.Length; n--, i++)
+				{
+					uint c = (uint)random.NextInt64(0, 1L << 32);
+					px[i] = kind == 0 ? 0 : kind == 1 ? c | 0xFF000000u : ColorMath.Premultiply(c);
+				}
+			}
+
+			uint[] expected = px.Slice(3).ToArray().Select(c => ColorMath.Premultiply(FloatMatrix(ColorMath.Unpremultiply(c), matrix))).ToArray();
+			SimdPaths.AssertSame(
+				() =>
+				{
+					uint[] d = new uint[expected.Length];
+					transform.ToAdjustedPArgb(PixelLayout.Format32bppPArgb, buffer.Row(0), 3, default, d);
+					Assert.Equal(expected, d);
+					return d;
+				},
+				$"opacity {opacity}");
+
+			// Blended in one pass: the same as scaling and then blending.
+			uint[] background = expected.Select(_ => ColorMath.Premultiply((uint)random.NextInt64(0, 1L << 32))).ToArray();
+			uint[] over = (uint[])background.Clone();
+			for (int i = 0; i < over.Length; i++)
+			{
+				over[i] = System.Drawing.Engine.Raster.PixelMath.Over(over[i], expected[i]);
+			}
+
+			SimdPaths.AssertSame(
+				() =>
+				{
+					uint[] d = (uint[])background.Clone();
+					if (!transform.TryBlendPremultiplied(MemoryMarshal.Cast<byte, uint>(buffer.Row(0)).Slice(3), d))
+					{
+						System.Drawing.Engine.Raster.PixelMath.Over(d, expected);
+					}
+
+					Assert.Equal(over, d);
+					return d;
+				},
+				$"blended with opacity {opacity}");
+		}
+	}
+
 	/// <summary>The colour matrix on one straight colour in single precision, term by term (the reference).</summary>
 	private static uint FloatMatrix(uint c, float[] m)
 	{

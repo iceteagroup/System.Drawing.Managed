@@ -48,6 +48,7 @@ Windows 11 with .NET Framework 4.8 in a 32-bit process:
 
 On .NET 10 the CPU is much faster: the same rotation takes 27 ms and the same blur 15 ms. There this small card brings no
 gain, and the package leaves the work on the CPU. A faster card needs less time, and the package measures that for you.
+On an Apple M1 the GPU takes over large bicubic rotations (22 ms instead of 31 ms at 3840 x 2160).
 
 ## Fine control
 
@@ -84,7 +85,8 @@ GpuAcceleration.Mode = GpuMode.Off rules out the GPU for the whole process, what
 - .NET 8 or later, or .NET Framework 4.8
 - Windows x64, x86 or Arm64 with a Direct3D 12 GPU
 - Linux x64 or Arm64 (glibc) with a Vulkan GPU
-- Elsewhere (macOS, mobile, browser) the package installs, and the CPU does the work
+- macOS on Apple silicon or Intel, with Metal
+- Elsewhere (mobile, browser) the package installs, and the CPU does the work
 
 Use the same version as IceTeaGroup.SystemDrawing-NT: the two are built and released together.
 

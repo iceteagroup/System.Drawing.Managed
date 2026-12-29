@@ -240,13 +240,15 @@ internal sealed partial class Compositor
 	}
 
 	/// <summary>
-	/// Blends the same run into rows <paramref name="y0"/> to <paramref name="y1"/> (exclusive): an opaque solid fill
-	/// without a clip writes the rows directly, anything else goes through <see cref="ClipRun"/> row by row.
+	/// Blends the same run into rows <paramref name="y0"/> to <paramref name="y1"/> (exclusive), which lie inside
+	/// <see cref="DrawBounds"/>: without a clip or with a rectangular one, an opaque solid fill writes the rows directly
+	/// and other sources skip the clip; anything else goes through <see cref="ClipRun"/> row by row.
 	/// </summary>
 	private void RunRows(int y0, int y1, int x, int length, byte coverage)
 	{
 		PixelLayout layout = this.target.Layout;
-		if (this.Clip == null && coverage == 255 && this.paint == null && !this.gamma && (this.opaque || this.copy)
+		bool whole = this.ClipIsBounds;
+		if (whole && coverage == 255 && this.paint == null && !this.gamma && (this.opaque || this.copy)
 			&& layout is PixelLayout.Format32bppPArgb or PixelLayout.Format32bppArgb or PixelLayout.Format32bppRgb
 			&& x >= 0 && length > 0 && x + length <= this.target.Width && y0 >= this.originY && y1 <= this.windowBottom)
 		{
@@ -261,9 +263,30 @@ internal sealed partial class Compositor
 			int stride = this.target.Stride;
 			_ = data.Slice(((y0 - this.originY) * stride) + (x * 4), ((y1 - y0 - 1) * stride) + (length * 4));
 			ref byte first = ref Unsafe.Add(ref MemoryMarshal.GetReference(data), ((y0 - this.originY) * stride) + (x * 4));
+			if (stride == length * 4 && y1 - y0 > 1)
+			{
+				// Whole rows of a buffer without padding: one stretch of memory.
+				long pixels = (long)length * (y1 - y0);
+				if (pixels <= int.MaxValue)
+				{
+					MemoryMarshal.Cast<byte, uint>(data.Slice((y0 - this.originY) * stride, (int)pixels * 4)).Fill(value);
+					return;
+				}
+			}
+
 			for (int y = y0; y < y1; y++, first = ref Unsafe.Add(ref first, stride))
 			{
 				FillPixels(ref Unsafe.As<byte, uint>(ref first), length, value);
+			}
+
+			return;
+		}
+
+		if (whole)
+		{
+			for (int y = y0; y < y1; y++)
+			{
+				this.RunCore(y, x, length, coverage);
 			}
 
 			return;

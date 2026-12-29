@@ -28,7 +28,7 @@ namespace System.Drawing.Engine.Raster;
 /// a row is emitted from the prefix sum, stretches without a change as runs. An instance keeps its buffers; it is not
 /// thread-safe.</para>
 /// </remarks>
-internal sealed class SupersampleRasterizer
+internal sealed partial class SupersampleRasterizer
 {
 	/// <summary>The horizontal samples per pixel.</summary>
 	public const int SubColumns = 8;
@@ -59,7 +59,7 @@ internal sealed class SupersampleRasterizer
 	private byte[] marks = Array.Empty<byte>();
 
 	/// <summary>Gets the number of elements of the scratch buffers this instance keeps (for pooling decisions).</summary>
-	public int ScratchLength => this.edges.Length + this.bucketStart.Length + this.accumulator.Length + this.line.Length + this.marks.Length;
+	public int ScratchLength => this.edges.Length + this.bucketStart.Length + this.accumulator.Length + this.line.Length + this.marks.Length + this.crossings.Length + (this.contourBoxes.Length * 8);
 
 	private int left;
 	private int right;
@@ -207,6 +207,11 @@ internal sealed class SupersampleRasterizer
 		if (this.EventSegments && this.marks.Length < width + 2)
 		{
 			this.marks = new byte[width + 2];
+		}
+
+		if (!this.EventSegments && this.TrySweepColumns(firstRow, lastRow, ref sink))
+		{
+			return;
 		}
 
 		int activations = this.OrderByActivation(firstRow, lastRow, pixelCenter);
@@ -553,6 +558,16 @@ internal sealed class SupersampleRasterizer
 	private void EmitRow<TSink>(int y, int minPixel, int maxEnd, ref TSink sink)
 		where TSink : ICoverageSink
 	{
+#if NET
+		if (typeof(TSink) == typeof(Compositor.SolidSink))
+		{
+			// A solid colour over premultiplied pixels: blended from the accumulator, without spans.
+			ref Compositor.SolidSink solid = ref Unsafe.As<TSink, Compositor.SolidSink>(ref sink);
+			SolidRow.BlendDifferences(solid.Pixels(y, this.left, this.right - this.left), this.accumulator, minPixel, maxEnd, solid.Color);
+			return;
+		}
+#endif
+
 		const int MinRun = 8;
 		int[] accumulator = this.accumulator;
 		ref int acc = ref ArrayCompat.GetDataReference(accumulator);

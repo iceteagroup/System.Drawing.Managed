@@ -2,6 +2,7 @@
 
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using Xunit;
 
 namespace System.Drawing.Gpu.Tests;
@@ -142,8 +143,13 @@ public class SpeedTests : GpuTest
 		string file = Assert.Single(Directory.GetFiles(this.CacheFolder));
 		string[] lines = File.ReadAllLines(file);
 
-		// The driver: another one is measured again.
-		Assert.Matches("[0-9]", lines[0].Split('\t')[1]);
+		// The driver: another one is measured again. That of macOS is a part of the system, whose version is there too.
+		if (!OperatingSystem.IsMacOS())
+		{
+			Assert.Matches("[0-9]", lines[0].Split('\t')[1]);
+		}
+
+		Assert.Contains(RuntimeInformation.OSDescription, lines[0]);
 
 		// Not measured again: these times would not come out twice.
 		string made = "0 0 0 0 0 0 0 1 1 1 1 1";

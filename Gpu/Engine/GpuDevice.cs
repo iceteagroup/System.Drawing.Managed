@@ -348,7 +348,12 @@ internal sealed unsafe class GpuDevice
 			return (6, 1 << 0, "Vulkan");
 		}
 
-		throw new GpuException("only Windows and Linux are supported.");
+		if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+		{
+			return (5, 1 << 2, "Metal");
+		}
+
+		throw new GpuException("only Windows, Linux and macOS are supported.");
 	}
 
 	private static void ThrowIfFailed()

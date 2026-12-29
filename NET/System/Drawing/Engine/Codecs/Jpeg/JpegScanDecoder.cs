@@ -472,40 +472,82 @@ internal sealed unsafe class JpegScanDecoder
 		c.DcPredictor = dc;
 		block[0] = Saturate(dc);
 
+		// The bit buffer is kept in locals (registers) and written back around the calls that use it.
 		JpegHuffmanTable ac = c.AcTable!;
-		byte[] fastLength = ac.FastLength;
+		ref uint codings = ref ArrayCompat.GetDataReference(ac.Codings);
+		ref byte order = ref MemoryMarshal.GetReference(zigzag);
+		ref byte data = ref ArrayCompat.GetDataReference(this.data);
+		ulong bits = this.bits;
+		int count = this.count;
 		int last = 0;
 		for (int k = 1; k < 64;)
 		{
-			if (this.count < 16)
+			if (count < 16)
 			{
+				if (!this.markerHit && this.pos + 8 <= this.end)
+				{
+					// Six bytes at once when none of the next eight is 0xFF, as in Fill.
+					ulong word = BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref data, this.pos)));
+					if (BitConverter.IsLittleEndian && ((~word - 0x0101010101010101UL) & word & 0x8080808080808080UL) == 0)
+					{
+						bits |= word >> 16 << (16 - count);
+						count += 48;
+						this.pos += 6;
+						goto Filled;
+					}
+				}
+
+				this.bits = bits;
+				this.count = count;
 				this.Fill();
+				bits = this.bits;
+				count = this.count;
 			}
 
-			int index = (int)(this.bits >> (64 - JpegHuffmanTable.LookupBits));
-			int fast = fastLength[index];
-			if (fast != 0)
+		Filled:
+			uint coding = Unsafe.Add(ref codings, (int)(bits >> (64 - JpegHuffmanTable.CodingBits)));
+			int length = (int)(coding & 0xFF);
+			int high = (int)coding >> 16;
+			if (high != 0)
 			{
-				this.bits <<= fast;
-				this.count -= fast;
-				k += ac.FastRun[index];
-				if (k > 63)
+				bits <<= length;
+				count -= length;
+				k += (int)((coding >> 8) & 0xFF);
+				if (k > 64)
 				{
 					throw new InvalidDataException("Invalid JPEG run length.");
 				}
 
-				last = k;
-				block[zigzag[k & 63]] = ac.FastValue[index];
-				k++;
+				last = k - 1;
+				block[Unsafe.Add(ref order, last & 63)] = (short)high;
 				continue;
 			}
 
-			int rs = this.DecodeHuffman(ac);
-			int r = rs >> 4;
+			int rs = (int)(coding >> 8);
+			bits <<= length;
+			count -= length;
+			if (length == 0 || count < 16)
+			{
+				this.bits = bits;
+				this.count = count;
+				if (length == 0)
+				{
+					rs = this.DecodeHuffmanSlow(ac);
+				}
+
+				if (this.count < 16 && rs != 0)
+				{
+					this.Fill();
+				}
+
+				bits = this.bits;
+				count = this.count;
+			}
+
 			int s = rs & 15;
 			if (s == 0)
 			{
-				if (r != 15)
+				if (rs != 0xF0)
 				{
 					break;
 				}
@@ -514,16 +556,22 @@ internal sealed unsafe class JpegScanDecoder
 				continue;
 			}
 
-			k += r;
+			k += rs >> 4;
 			if (k > 63)
 			{
 				throw new InvalidDataException("Invalid JPEG run length.");
 			}
 
+			int v = (int)(bits >> (64 - s));
+			bits <<= s;
+			count -= s;
 			last = k;
-			block[zigzag[k & 63]] = (short)this.Receive(s);
+			block[Unsafe.Add(ref order, k & 63)] = (short)(v < (1 << (s - 1)) ? v - (1 << s) + 1 : v);
 			k++;
 		}
+
+		this.bits = bits;
+		this.count = count;
 
 		if (this.probing)
 		{

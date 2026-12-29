@@ -3,7 +3,7 @@
   <metadata>
     <id>IceTeaGroup.SystemDrawing-NT.Gpu</id>
     <title>SystemDrawing-NT GPU</title>
-    <tags>System.Drawing SystemDrawing Graphics Bitmap Imaging DrawImage Blur DropShadow Resize Rotate GPU Direct3D Vulkan WebGPU</tags>
+    <tags>System.Drawing SystemDrawing Graphics Bitmap Imaging DrawImage Blur DropShadow Resize Rotate GPU Direct3D Vulkan Metal WebGPU</tags>
     <copyright>Copyright (c) Ice Tea Group LLC</copyright>
     <authors>Gianluca Pivato, Ice Tea Group</authors>
     <owners>IceTeaGroup</owners>
@@ -16,9 +16,9 @@
     <icon>images/sdm-logo.png</icon>
     <description>
         Optional GPU acceleration for IceTeaGroup.SystemDrawing-NT: Gaussian blurs, drop shadows, and images that are
-        scaled, rotated or skewed, with compute shaders (Direct3D 12 on Windows, Vulkan on Linux). One line turns it on
-        and the drawing code stays the same. The package times the CPU and the GPU of the computer it runs on, uses the
-        GPU only where it is faster, and falls back to the CPU by itself.
+        scaled, rotated or skewed, with compute shaders (Direct3D 12 on Windows, Vulkan on Linux, Metal on macOS). One
+        line turns it on and the drawing code stays the same. The package times the CPU and the GPU of the computer it
+        runs on, uses the GPU only where it is faster, and falls back to the CPU by itself.
     </description>
     <language>en-US</language>
     <!-- The two assemblies share an internal contract: exactly the same version. -->
@@ -51,5 +51,7 @@
       <file src="Gpu/bin/wgpu-native/win-arm64/wgpu_native.dll" target="runtimes/win-arm64/native/" />
       <file src="Gpu/bin/wgpu-native/linux-x64/libwgpu_native.so" target="runtimes/linux-x64/native/" />
       <file src="Gpu/bin/wgpu-native/linux-arm64/libwgpu_native.so" target="runtimes/linux-arm64/native/" />
+      <file src="Gpu/bin/wgpu-native/osx-arm64/libwgpu_native.dylib" target="runtimes/osx-arm64/native/" />
+      <file src="Gpu/bin/wgpu-native/osx-x64/libwgpu_native.dylib" target="runtimes/osx-x64/native/" />
   </files>
 </package>

@@ -1,10 +1,12 @@
 // Copyright (c) Ice Tea Group LLC.
 
 using System.Drawing.Engine.Geometry;
+using System.Drawing.Engine.Memory;
 using System.Drawing.Engine.Raster;
 using System.Drawing.Engine.Text.OpenType;
 using System.Drawing.Engine.Text.OpenType.Hinting;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace System.Drawing.Engine.Text.Layout;
 
@@ -22,7 +24,7 @@ internal sealed partial class TextGeometry
 	private DropoutScanConverter? maskScanConverter;
 
 	/// <summary>Gets the glyph masks of the last <see cref="BuildMaskedFill"/> (device space).</summary>
-	public IReadOnlyList<GlyphPlacement> Placements => this.placements;
+	public List<GlyphPlacement> Placements => this.placements;
 
 	/// <summary>
 	/// Like <see cref="BuildFill"/>, but glyphs that are drawn whole (inside the clip, not too large) become cached
@@ -70,7 +72,9 @@ internal sealed partial class TextGeometry
 		}
 
 		GlyphMaskCache cache = GlyphMaskCache.Shared;
+		long now = IdleTrimmer.CoarseNow;
 		const int Sub = GlyphMaskCache.Subpixels;
+		const int SubShift = 3;
 		GridFitMode gridFit = layout.GridFitScale > 0 ? layout.GridFit : GridFitMode.None;
 
 		// What depends on the face only is computed again only when the face changes (runs of one face).
@@ -80,8 +84,9 @@ internal sealed partial class TextGeometry
 		GlyphMaskMode glyphMode = mode;
 		Matrix3x2 faceTransform = Matrix3x2.Identity;
 		GlyphMaskCache.Strike? strike = null;
-		Matrix3x2 strikeLinear = default;
-		float strikeBold = 0;
+		Matrix3x2 transform = Matrix3x2.Identity, device = Matrix3x2.Identity;
+		float bold = 0;
+		bool colored = false;
 		int hits = 0, misses = 0;
 		foreach (PlacedGlyph g in layout.Glyphs)
 		{
@@ -101,12 +106,20 @@ internal sealed partial class TextGeometry
 				}
 
 				// The masks of this face run share one strike (the linear part does not depend on the glyph's position);
-				// it is looked up once here, and each glyph by an integer below.
+				// it is looked up once below, and each glyph by an integer.
 				strike = null;
+				transform = Multiply(faceTransform, toWorld);
+				device = Multiply(transform, worldToDevice);
+				bold = face.SimulateBold ? SyntheticStyle.GetBoldOffset(em) * deviceScale : 0;
+				colored = face.Face.GetColorLayers(this.Palette) is not null || (this.PaintColorGlyphs && face.Face.Painted is not null);
 			}
 
-			Matrix3x2 transform = Multiply(faceTransform, Multiply(Matrix3x2.CreateTranslation(g.X, g.Y), toWorld));
-			Matrix3x2 device = Multiply(transform, worldToDevice);
+			// The products faceTransform * translation (the glyph's place) * toWorld * worldToDevice: only their
+			// translations change from glyph to glyph.
+			(float worldX, float worldY) = Offset(g.X, g.Y, toWorld);
+			transform.M31 = (faceTransform.M31 * toWorld.M11) + (faceTransform.M32 * toWorld.M21) + worldX;
+			transform.M32 = (faceTransform.M31 * toWorld.M12) + (faceTransform.M32 * toWorld.M22) + worldY;
+			(device.M31, device.M32) = Offset(transform.M31, transform.M32, worldToDevice);
 			if (hinting != HintingMode.None && Math.Abs(device.M31) < 1 << 24 && Math.Abs(device.M32) < 1 << 24)
 			{
 				// Grid-fitted glyphs start on whole device pixels; hinted vertically only (subpixel text), on whole
@@ -119,8 +132,7 @@ internal sealed partial class TextGeometry
 				device.M32 += dy;
 			}
 
-			float bold = face.SimulateBold ? SyntheticStyle.GetBoldOffset(em) * deviceScale : 0;
-			if (this.TryGetLayers(face, g.Glyph, out ReadOnlySpan<ColorLayer> layers))
+			if (colored && this.TryGetLayers(face, g.Glyph, out ReadOnlySpan<ColorLayer> layers))
 			{
 				// A layered color glyph: its layers as colored masks, else as colored contours.
 				if (Math.Abs(device.M31) < 1 << 24 && Math.Abs(device.M32) < 1 << 24)
@@ -148,30 +160,28 @@ internal sealed partial class TextGeometry
 
 			// A painted color glyph (COLR version 1, SVG): its image as a color mask, else resampled. One that takes the
 			// text color is resampled (the mask cache does not key on the color).
-			bool painted = this.GetPaintedGlyph(face, g.Glyph, pixelsPerEm) is not null;
+			bool painted = colored && this.GetPaintedGlyph(face, g.Glyph, pixelsPerEm) is not null;
 			GlyphOutline? outline = painted ? GlyphOutline.Empty : null;
 			if (Math.Abs(device.M31) < 1 << 24 && Math.Abs(device.M32) < 1 << 24 && !(painted && this.IsVariablePaint(face, g.Glyph)))
 			{
 				long qx = (long)Math.Round(device.M31 * (double)Sub);
 				long qy = (long)Math.Round(device.M32 * (double)Sub);
-				byte subX = (byte)(((qx % Sub) + Sub) % Sub);
-				byte subY = (byte)(((qy % Sub) + Sub) % Sub);
-				int anchorX = (int)Math.Floor(qx / (double)Sub), anchorY = (int)Math.Floor(qy / (double)Sub);
+				byte subX = (byte)(qx & (Sub - 1));
+				byte subY = (byte)(qy & (Sub - 1));
+				int anchorX = (int)(qx >> SubShift), anchorY = (int)(qy >> SubShift);
 				Matrix3x2 linear = device with { M31 = 0, M32 = 0 };
 
 				// The linear transformation maps the cached outline, which is already scaled: to its size bucket
 				// (unhinted, up to 128 ppem; the residual scale is 1 for every multiple of 1/4 px) or grid-fitted at the
 				// size. The key needs that size too, or "N" at 10 px and at 14 px share a mask.
-				if (strike is null || !linear.Equals(strikeLinear) || !bold.Equals(strikeBold))
+				if (strike is null)
 				{
 					float outlineSize = hinting != HintingMode.None ? pixelsPerEm : GlyphOutlineCache.GetSizeBucket(pixelsPerEm);
 					strike = cache.GetStrike(new GlyphStrikeKey(face.Face.Id, linear, bold, glyphMode, hinting, outlineSize));
-					strikeLinear = linear;
-					strikeBold = bold;
 				}
 
 				int glyphKey = GlyphStrikeKey.GlyphKey(g.Glyph, subX, subY);
-				GlyphMask? mask = cache.TryGet(strike, glyphKey);
+				GlyphMask? mask = cache.TryGet(strike, glyphKey, now);
 				if (mask is not null)
 				{
 					hits++;
@@ -306,6 +316,11 @@ internal sealed partial class TextGeometry
 		(a.M21 * b.M12) + (a.M22 * b.M22),
 		(a.M31 * b.M11) + (a.M32 * b.M21) + b.M31,
 		(a.M31 * b.M12) + (a.M32 * b.M22) + b.M32);
+
+	/// <summary>The point (<paramref name="x"/>, <paramref name="y"/>) mapped by <paramref name="m"/>, as <see cref="Multiply"/> computes a translation.</summary>
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static (float X, float Y) Offset(float x, float y, in Matrix3x2 m)
+		=> ((x * m.M11) + (y * m.M21) + m.M31, (x * m.M12) + (y * m.M22) + m.M32);
 
 	private static RectangleF TransformBounds(RectangleF r, in Matrix3x2 m)
 	{
