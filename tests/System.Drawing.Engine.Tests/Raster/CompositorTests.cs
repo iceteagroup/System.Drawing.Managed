@@ -334,6 +334,42 @@ public class CompositorTests
 	}
 
 	[Fact]
+	public void GammaCorrectionDoesNotChangeOpaqueSources()
+	{
+		// The blend itself returns an opaque source at full coverage, whatever it is drawn over.
+		var random = new Random(11);
+		for (int v = 0; v < 256; v++)
+		{
+			uint source = 0xFF000000u | ((uint)v << 16) | ((uint)(255 - v) << 8) | (uint)((v * 7) & 255);
+			uint destination = PixelMath.Premultiply((uint)random.Next() * 2);
+			Assert.Equal(source, GammaMath.Blend(destination, source, 255, false));
+			Assert.Equal(source, GammaMath.Blend(destination, source, 255, true));
+		}
+
+		// So the fast paths fill the same pixels with and without gamma correction.
+		foreach (PixelLayout layout in new[] { PixelLayout.Format32bppPArgb, PixelLayout.Format32bppArgb, PixelLayout.Format32bppRgb, PixelLayout.Format24bppRgb, PixelLayout.Format16bppRgb565 })
+		{
+			foreach (CompositingMode mode in new[] { CompositingMode.SourceOver, CompositingMode.SourceCopy })
+			{
+				var plain = new PixelBuffer(16, 9, layout);
+				var gamma = new PixelBuffer(16, 9, layout);
+				foreach ((PixelBuffer buffer, CompositingQuality quality) in new[] { (plain, CompositingQuality.Default), (gamma, CompositingQuality.GammaCorrected) })
+				{
+					new Compositor(buffer).FillRectangle(new Rectangle(0, 0, 16, 9), 0x50C83214);
+					var compositor = new Compositor(buffer) { CompositingMode = mode, CompositingQuality = quality };
+					compositor.FillRectangle(new Rectangle(1, 1, 9, 5), 0xFF32CD33);
+					compositor.FillRectangle(new Rectangle(4, 3, 11, 5), new CoordinatePaint());
+				}
+
+				for (int y = 0; y < 9; y++)
+				{
+					Assert.True(plain.Row(y).SequenceEqual(gamma.Row(y)), $"{layout} {mode} row {y}");
+				}
+			}
+		}
+	}
+
+	[Fact]
 	public void RegionClipRestrictsEveryPixel()
 	{
 		var random = new Random(3);
