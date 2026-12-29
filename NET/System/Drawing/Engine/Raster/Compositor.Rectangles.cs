@@ -121,7 +121,7 @@ internal sealed partial class Compositor
 		// An opaque solid source at full coverage gives the same pixels through spans and runs (in every layout and
 		// compositing mode; a translucent SourceCopy does not: runs write it straight), so rows whose edge
 		// pixels are fully covered too are one run.
-		bool wholeRows = countA == SubColumns && countB == SubColumns && this.paint == null && !this.gamma && this.opaque;
+		bool wholeRows = countA == SubColumns && countB == SubColumns && this.paint == null && this.opaque;
 		int fullStart = -1;
 		int fullEnd = -1;
 
@@ -248,7 +248,7 @@ internal sealed partial class Compositor
 	{
 		PixelLayout layout = this.target.Layout;
 		bool whole = this.ClipIsBounds;
-		if (whole && coverage == 255 && this.paint == null && !this.gamma && (this.opaque || this.copy)
+		if (whole && coverage == 255 && this.paint == null && (this.opaque || (this.copy && !this.gamma))
 			&& layout is PixelLayout.Format32bppPArgb or PixelLayout.Format32bppArgb or PixelLayout.Format32bppRgb
 			&& x >= 0 && length > 0 && x + length <= this.target.Width && y0 >= this.originY && y1 <= this.windowBottom)
 		{

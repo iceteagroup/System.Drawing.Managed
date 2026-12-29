@@ -581,7 +581,9 @@ internal sealed partial class Compositor
 	{
 		Span<byte> row = this.TargetRow(y);
 		PixelLayout layout = this.target.Layout;
-		if (coverage == 255 && this.paint == null && !this.gamma && (this.opaque || this.copy) && HasSolidFill(layout))
+
+		// An opaque source at full coverage replaces the pixel, gamma corrected or not (GammaMath round-trips every value).
+		if (coverage == 255 && this.paint == null && (this.opaque || (this.copy && !this.gamma)) && HasSolidFill(layout))
 		{
 			this.FillSolid(row, layout, x, length);
 			return;
@@ -599,7 +601,7 @@ internal sealed partial class Compositor
 			return;
 		}
 
-		if (layout == PixelLayout.Format32bppArgb && this.paint != null && !this.gamma && !this.copy)
+		if (layout == PixelLayout.Format32bppArgb && this.paint != null && (!this.gamma || (this.opaque && coverage == 255)) && !this.copy)
 		{
 			// A paint source over straight pixels: opaque destinations (the common case) blend directly.
 			Span<uint> pixels = MemoryMarshal.Cast<byte, uint>(row).Slice(x, length);
@@ -984,7 +986,7 @@ internal sealed partial class Compositor
 		uint c = coverage;
 		if (this.paint == null)
 		{
-			if (this.gamma)
+			if (this.gamma && !(this.opaque && c == 255))
 			{
 				for (int i = 0; i < d.Length; i++)
 				{
@@ -1019,7 +1021,7 @@ internal sealed partial class Compositor
 			return;
 		}
 
-		if (!this.gamma && c == 255 && (this.copy || this.opaque))
+		if (c == 255 && (this.opaque || (this.copy && !this.gamma)))
 		{
 			this.paint.GetSpan(x, y, d);
 			return;
@@ -1073,7 +1075,7 @@ internal sealed partial class Compositor
 			uint s = hasPaint ? src[i] : solidColor;
 			if (this.gamma)
 			{
-				d[i] = GammaMath.Blend(d[i], s, c, this.copy);
+				d[i] = c == 255 && s >= 0xFF000000u ? s : GammaMath.Blend(d[i], s, c, this.copy);
 			}
 			else if (this.copy)
 			{
