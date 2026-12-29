@@ -213,7 +213,7 @@ for (int i = 0; i < 300; i++)
   `VideoWriterOptions.Quality` (1 to 100, default 85) sets the size and the quality of the pictures.
 - **Frames.** A picture of another size is scaled to fit the video and centered, keeping its shape; what it leaves free,
   and what is behind transparent pixels, has `VideoWriterOptions.BackColor` (black). `AddFrame(image, count)` holds a
-  picture: it is stored at the start and at the end of its time, and the frames between take 24 bytes each (in an MP4 file
+  picture: it is stored at the start and twice at the end of its time, and the frames between take 24 bytes each (in an MP4 file
   it is stored once a second and twice at its end).
 - **Sound.** With `VideoWriterOptions.AudioSampleRate` set (and `AudioChannels`, 1 or 2), `AddAudio` takes 16-bit PCM
   samples. The writer stores them beside the frames of their time, whenever they are added. An MP4 file has AAC sound
