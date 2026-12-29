@@ -171,12 +171,12 @@ public sealed class DocumentTools : ToolBase
 	public CallToolResult Save(
 		[Description("The document id.")] string doc,
 		[Description("The file path to write (relative to the server's first root folder). Omit to get base64.")] string? path = null,
-		[Description("png, jpeg, gif, bmp, tiff, webp, ico, emf, wmf, svg, svgz, or avi for a video of the frames.")] string? format = null,
-		[Description("jpeg: quality 0-100 (default 75). avi: quality 1-100 (default 85).")] int? quality = null,
+		[Description("png, jpeg, gif, bmp, tiff, webp, ico, emf, wmf, svg, svgz, or a video of the frames: mp4 (H.264, for browsers and phones; needs an encoder on the server, see formats) or avi (always works).")] string? format = null,
+		[Description("jpeg: quality 0-100 (default 75). avi/mp4: quality 1-100 (default 85).")] int? quality = null,
 		[Description("tiff: compression lzw (default), none, rle, ccitt3, ccitt4.")] string? compression = null,
 		[Description("ico: the sizes to write, e.g. [16, 32, 48, 256] (the active frame is scaled to each).")] int[]? sizes = null,
-		[Description("jpeg/bmp: the color transparent pixels are flattened on (default 'white'; avi: default 'black').")] string? background = null,
-		[Description("gif/tiff/avi: write every frame (default true) or only the active one.")] bool allFrames = true,
+		[Description("jpeg/bmp: the color transparent pixels are flattened on (default 'white'; avi/mp4: default 'black').")] string? background = null,
+		[Description("gif/tiff/avi/mp4: write every frame (default true) or only the active one.")] bool allFrames = true,
 		[Description("emf: 'dual' (default), 'emfplus' (much smaller: no plain-EMF copy) or 'emf'.")] string? emfType = null,
 		[Description("gif: 'adaptive' (default: one palette of the frames' own colours, shared by all frames) or 'halftone' (the fixed GDI+ palette; gradients band).")] string? palette = null,
 		[Description("gif: 'auto' (default: none for animations, which keeps static areas stable; error diffusion for one image), 'none', 'error', 'ordered'.")] string? dither = null,
@@ -203,7 +203,7 @@ public sealed class DocumentTools : ToolBase
 		if (verify)
 		{
 			// A video is not loaded back as a document: its headers and its first picture are read from the file.
-			(result["saved"], image) = fmt == "avi" ? Codecs.DescribeVideo(bytes) : this.Verify(bytes);
+			(result["saved"], image) = fmt switch { "avi" => Codecs.DescribeVideo(bytes), "mp4" => (Codecs.DescribeMp4(bytes), null), _ => this.Verify(bytes) };
 		}
 
 		return Ok(result, image);

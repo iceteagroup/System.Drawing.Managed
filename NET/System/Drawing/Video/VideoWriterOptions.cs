@@ -7,9 +7,21 @@ namespace System.Drawing.Video;
 /// </summary>
 public sealed class VideoWriterOptions
 {
+	private VideoFormat? format;
 	private int quality = 85;
 	private int audioSampleRate;
 	private int audioChannels = 2;
+
+	/// <summary>
+	/// Gets or sets the file format. The default, <see langword="null"/>, takes it from the name of the file: MP4 for
+	/// ".mp4" and ".m4v", and AVI for every other name and for a stream.
+	/// </summary>
+	/// <exception cref="ArgumentOutOfRangeException">The value is not a <see cref="VideoFormat"/>.</exception>
+	public VideoFormat? Format
+	{
+		get => this.format;
+		set => this.format = value is null or VideoFormat.Avi or VideoFormat.Mp4 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "The format is not a VideoFormat.");
+	}
 
 	/// <summary>
 	/// Gets or sets the quality of the pictures, from 1 (smallest file) to 100 (best picture). The default is 85.

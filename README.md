@@ -187,7 +187,8 @@ when the form loads; a `TintColor` assigned in code after `InitializeComponent` 
 ## Video
 
 `System.Drawing.Video.VideoWriter` writes a video file from pictures, which GDI+ cannot do: each frame is an `Image`, or
-is drawn with a `Graphics`. It is managed code on every platform, with no codec to install.
+is drawn with a `Graphics`. AVI files are written in managed code on every platform, with no codec to install; MP4 files
+use the H.264 encoder of the computer (tested on Ubuntu 24.04, Windows 11 and macOS 27).
 
 ```csharp
 using System.Drawing.Video;
@@ -200,18 +201,27 @@ for (int i = 0; i < 300; i++)
 }
 ```
 
-- **Format.** An AVI file with Motion JPEG pictures: every frame is a JPEG picture, so a video can be cut at any frame.
+- **MP4.** A name that ends in `.mp4` (or `VideoWriterOptions.Format`) gives an MP4 file with H.264 pictures, which browsers
+  and phones play and which is much smaller. SDM contains no H.264 encoder and uses the one of the computer: Media
+  Foundation on Windows (an N edition needs the Media Feature Pack), VideoToolbox on macOS, and on Linux OpenH264 2.x, if
+  you install it (`libopenh264`). `VideoWriter.IsSupported(VideoFormat.Mp4)` tells whether there is one; without one the
+  constructor throws a `PlatformNotSupportedException` and leaves an existing file as it was. The width and the height are
+  even numbers, and the encoder sets the smallest and the largest size (Windows 11 refused 32 x 32 and took 48 x 48).
+- **AVI.** An AVI file with Motion JPEG pictures: every frame is a JPEG picture, so a video can be cut at any frame.
   It is the long-established format of video editors and desktop players; browsers do not play it. The tests check
   the files with ffmpeg, which reads every frame and every sound sample back, also from a file over 3 GiB.
   `VideoWriterOptions.Quality` (1 to 100, default 85) sets the size and the quality of the pictures.
 - **Frames.** A picture of another size is scaled to fit the video and centered, keeping its shape; what it leaves free,
   and what is behind transparent pixels, has `VideoWriterOptions.BackColor` (black). `AddFrame(image, count)` holds a
-  picture: it is stored at the start and at the end of its time, and the frames between take 24 bytes each.
+  picture: it is stored at the start and at the end of its time, and the frames between take 24 bytes each (in an MP4 file
+  it is stored once a second and twice at its end).
 - **Sound.** With `VideoWriterOptions.AudioSampleRate` set (and `AudioChannels`, 1 or 2), `AddAudio` takes 16-bit PCM
-  samples. The writer stores them beside the frames of their time, whenever they are added.
-- **Speed.** The frames are compressed on the thread pool, as many at a time as the machine has cores, and written in
-  the order they were added. Memory stays at that many frames.
-- **Long videos.** A file over 1 GiB is written with the OpenDML extensions of the AVI format, up to 256 GiB. Its first
+  samples. The writer stores them beside the frames of their time, whenever they are added. An MP4 file has AAC sound
+  where the system can write it for the sample rate (Windows: 44100 and 48000; macOS: up to 48000), and otherwise
+  lossless FLAC, always on Linux; browsers play FLAC in MP4, and some other players do not.
+- **Speed.** The frames of an AVI file are compressed on the thread pool, as many at a time as the machine has cores, and
+  written in the order they were added; those of an MP4 file by the encoder, beside your code. Memory stays at that many frames.
+- **Long videos.** An AVI file over 1 GiB is written with the OpenDML extensions of the AVI format, up to 256 GiB. Its first
   gigabyte is also a complete file of the older kind, for a player that does not know the extensions.
 - **Limits.** The frame rate goes up to 1000 and is stored as a fraction (29.97 as 30000/1001). A writer is used from
   one thread at a time, and writes to a file or to a stream that can seek. When the disk is full `AddFrame` throws an
