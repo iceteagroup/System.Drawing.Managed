@@ -217,6 +217,60 @@ for (int i = 0; i < 300; i++)
   one thread at a time, and writes to a file or to a stream that can seek. When the disk is full `AddFrame` throws an
   `IOException`; closing the writer then completes the file with the frames before it.
 
+## Comparing images
+
+`System.Drawing.Comparison.ImageComparer` tells which pixels of two images differ, where and how much: for tests of user
+interfaces and renderers, on every platform.
+
+```csharp
+using System.Drawing.Comparison;
+
+ImageComparisonResult result = ImageComparer.Compare(expected, actual, new() { Tolerance = 24, EdgeTolerance = 1 });
+if (!result.IsMatch)
+{
+    using Bitmap picture = result.CreateDifferenceImage(expected);
+    picture.Save("difference.png");
+    Assert.Fail(result.ToString());   // 50 of 20000 pixels differ (0.25 %): 10 x 5 at (150, 60): 50 pixels, by up to 255.
+}
+```
+
+- **What counts.** By default every difference. `Tolerance` (0 to 255) is what a color channel may differ. `IgnoredAreas`
+  leaves out a clock or a caret. Pixels that only one of two images of different sizes has are different.
+- **Moved by a pixel.** With `EdgeTolerance` 1 (up to 4), text and shapes that moved by a pixel or a part of one do not
+  count: one move must explain a pixel and all pixels within two of it. Moves by a part of a pixel need a `Tolerance` of
+  about 24. Measured on the letters and digits of Arial at 11, 13 and 16 pixels, each moved in 8 ways: 4 false alarms in
+  1,488. Of the 1,891 pairs of different characters, 21, 6 and 1 passed as equal, 3, 1 and 0 of them two digits (such as
+  6 and 8): use a smaller tolerance for small text that must be exact. Another hinting or weight of the font is not
+  harmless, and a shape that only gets a pixel wider can be missed: compare with 0 for that.
+- **Regions.** `Regions` lists the changed parts, the largest first: pixels at most `RegionDistance` (8) apart are one.
+- **Difference image.** `CreateDifferenceImage` shows the different pixels in red and the harmless ones in amber over a
+  faded copy of an image, with a blue frame around each region, so that a single pixel is easy to find.
+- **Numbers.** `MaxDifference`, `MeanDifference` and `PeakSignalToNoiseRatio` of the result, and
+  `ImageComparer.GetStructuralSimilarity`: the SSIM index of Wang et al. (2004), which the tests compare with another
+  implementation.
+- **Transparency.** Colors are compared as they are seen, on black and on white: a transparent pixel has no color.
+- **Speed.** The work is spread over the cores, and equal rows are skipped. Two screens of 3840 x 2160 on 4 cores: 2 ms when
+  they are equal, 23 ms when all text moved (260 ms with `EdgeTolerance` 1), and 41 ms for the structural similarity.
+
+`ImageComparer.Find` finds a small picture in a larger one, such as a button in a screenshot:
+
+```csharp
+foreach (ImageMatch match in ImageComparer.Find(screenshot, button, new() { MinSimilarity = 0.9 }))
+{
+    Console.WriteLine(match);   // 160 x 55 at (505, 70): 1
+}
+```
+
+- **Matches** come with the most similar first and do not overlap. `Similarity` is the SSIM index over the whole picture, of
+  its worst color channel: 1 for an exact copy. Another color or contrast lowers it, as another shape does.
+- **Any background.** Pixels of the picture that are not opaque match anything, so an icon is found wherever it is drawn.
+- **Same size.** A picture that is scaled or turned is not found. Text drawn at another part of a pixel is less similar:
+  use a `MinSimilarity` of about 0.8 for it.
+- **Speed.** Every position is judged, without a reduced image that could miss small details. On 4 cores a picture of
+  100 x 30 is found in 0.2 seconds on a 3840 x 2160 screen full of text, one of 400 x 300 in about 2 seconds.
+
+AI agents use both through the `compare` and `find_image` tools of the [MCP server](tools/Mcp/README.md).
+
 ## Icons
 
 `System.Drawing.Icon` has the System.Drawing.Common API on every target:

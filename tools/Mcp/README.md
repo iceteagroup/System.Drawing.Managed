@@ -93,7 +93,7 @@ steps without reloading or losing quality. There are three kinds:
 | Editing | `resize`, `crop`, `rotate_flip`, `resize_canvas`, `convert_pixel_format`, `apply_effect`, `make_transparent`, `set_resolution`, `get_pixels`, `set_pixels` |
 | Frames and metadata | `list_frames`, `select_frame`, `add_frame`, `remove_frame`, `set_animation`, `get_metadata`, `set_metadata`, `remove_metadata` |
 | SVG | `get_svg_source`, `set_svg_source`, `set_svg_options` (size, tint, currentColor, background, DPI, default font) |
-| Inspection | `list_fonts`, `add_font`, `measure_text`, `metafile_records`, `compare` |
+| Inspection | `list_fonts`, `add_font`, `measure_text`, `metafile_records`, `compare`: what changed between two images, e.g. screenshots: the regions with their positions, the structural similarity, a difference image; `find_image`: where an image shows a smaller one, e.g. a button in a screenshot |
 
 Resources: `sdm://formats`, `sdm://fonts`. Prompts: `icon_set`, `annotate`.
 

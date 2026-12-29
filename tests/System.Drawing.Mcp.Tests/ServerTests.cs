@@ -400,6 +400,49 @@ public sealed class ServerTests
 	}
 
 	[Fact]
+	public async Task CompareTellsWhatChanged()
+	{
+		string a = await this.NewBitmap(200, 100, "white");
+		await this.server.OkAsync("draw", new { doc = a, ops = new object[] { new { op = "rectangle", rect = new[] { 20, 20, 60, 30 }, fill = "navy" } } });
+		string b = await this.NewBitmap(200, 100, "white");
+		await this.server.OkAsync("draw", new { doc = b, ops = new object[] { new { op = "rectangle", rect = new[] { 21, 20, 60, 30 }, fill = "navy" }, new { op = "rectangle", rect = new[] { 150, 60, 10, 5 }, fill = "red" } } });
+
+		ToolResult cmp = await this.server.OkAsync("compare", new { a, b });
+		Assert.Equal(30 + 30 + 50, cmp.Int("differingPixels"));
+		Assert.Equal(3, cmp.Int("regionCount"));
+		Assert.InRange(cmp.Json.GetProperty("structuralSimilarity").GetDouble(), 0.5, 0.99);
+
+		// The rectangle that moved by a pixel is harmless, the new one is not.
+		cmp = await this.server.OkAsync("compare", new { a, b, edgeTolerance = 1 });
+		Assert.Equal(50, cmp.Int("differingPixels"));
+		Assert.Equal(60, cmp.Int("harmlessPixels"));
+		var region = Assert.Single(cmp.Json.GetProperty("regions").EnumerateArray());
+		Assert.Equal(new[] { 150, 60, 10, 5, 50 }, new[] { "x", "y", "width", "height", "pixels" }.Select(n => region.GetProperty(n).GetInt32()));
+
+		cmp = await this.server.OkAsync("compare", new { a, b, edgeTolerance = 1, ignore = new[] { new[] { 145, 55, 30, 20 } } });
+		Assert.Equal(0, cmp.Int("differingPixels"));
+		Assert.True((await this.server.CallAsync("compare", new { a, b, ignore = new[] { new[] { 1, 2 } } })).IsError);
+		Assert.True((await this.server.CallAsync("compare", new { a, b, edgeTolerance = 9 })).IsError);
+	}
+
+	[Fact]
+	public async Task FindImageTellsWhereAPictureIs()
+	{
+		string doc = await this.NewBitmap(200, 100, "white");
+		object[] ops = { new { op = "ellipse", rect = new[] { 2, 2, 12, 12 }, fill = "navy" } };
+		string icon = await this.NewBitmap(16, 16, "white");
+		await this.server.OkAsync("draw", new { doc = icon, ops });
+		await this.server.OkAsync("draw", new { doc, ops = new object[] { new { op = "ellipse", rect = new[] { 52, 32, 12, 12 }, fill = "navy" }, new { op = "ellipse", rect = new[] { 152, 72, 12, 12 }, fill = "navy" } } });
+
+		ToolResult found = await this.server.OkAsync("find_image", new { doc, picture = icon });
+		Assert.Equal(2, found.Int("count"));
+		Assert.Equal(new[] { 50, 150 }, found.Json.GetProperty("matches").EnumerateArray().Select(m => m.GetProperty("x").GetInt32()));
+		Assert.Equal(1, (await this.server.OkAsync("find_image", new { doc, picture = icon, max = 1 })).Int("count"));
+		Assert.Equal(0, (await this.server.OkAsync("find_image", new { doc = icon, picture = doc })).Int("count"));
+		Assert.True((await this.server.CallAsync("find_image", new { doc, picture = icon, minSimilarity = 2 })).IsError);
+	}
+
+	[Fact]
 	public async Task GenerateRepeatsWithExpressions()
 	{
 		string doc = await this.NewBitmap(100, 20);
