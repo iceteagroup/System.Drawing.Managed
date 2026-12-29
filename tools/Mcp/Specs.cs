@@ -22,6 +22,8 @@ public sealed class DrawOp
 		  stroke/pen outlines the letters under the fill (a halo).
 		images: 'image' source (document id) + rect (destination [x,y,w,h]) or points (3 points: upper-left, upper-right,
 		  lower-left), [srcRect, opacity, frame].
+		'barcode' text + rect [format, errorCorrection, fill, background, moduleShape, showText, source (a logo), logoSize]:
+		  a QR code, Data Matrix or linear barcode, sharp and as large as fits, with its quiet zone.
 		'clear' color: replaces every pixel of the clip area (the whole surface without a clip) with the color.
 		state (persists for the following ops and the following draw calls on the document):
 		  'transform' translate/rotate/scale/shear/matrix [origin, append], 'reset_transform',
@@ -92,7 +94,7 @@ public sealed class DrawOp
 	public PenSpec? Pen { get; set; }
 
 	/// <summary>Gets or sets the text.</summary>
-	[Description("'text': the text to draw ('\\n' starts a new line).")]
+	[Description("'text': the text to draw ('\\n' starts a new line). 'barcode': the data; GS1 formats take '(01)09501101530003(10)AB-123'.")]
 	public string? Text { get; set; }
 
 	/// <summary>Gets or sets the font family.</summary>
@@ -155,8 +157,32 @@ public sealed class DrawOp
 	[Description("'text': typographic layout (no extra padding around the text); default false (GDI+ default layout).")]
 	public bool? Typographic { get; set; }
 
+	/// <summary>Gets or sets the format of a barcode.</summary>
+	[Description("'barcode': 'QrCode' (default), 'Gs1QrCode', 'DataMatrix', 'Gs1DataMatrix', 'Code128', 'Gs1Code128', 'Code39', 'Ean13', 'Ean8', 'UpcA', 'UpcE', 'Interleaved2of5', 'Itf14', 'Codabar'. Missing check digits are added.")]
+	public string? Format { get; set; }
+
+	/// <summary>Gets or sets the error correction of a QR code.</summary>
+	[Description("'barcode': the least error correction of a QR code: 'low', 'medium' (default; 'high' with a logo), 'quartile', 'high'.")]
+	public string? ErrorCorrection { get; set; }
+
+	/// <summary>Gets or sets the color behind a barcode.</summary>
+	[Description("'barcode': the color behind it (default 'white'; readers need a light one).")]
+	public string? Background { get; set; }
+
+	/// <summary>Gets or sets the shape of the modules of a barcode.</summary>
+	[Description("'barcode': the modules of a QR code or Data Matrix: 'square' (default), 'rounded', 'dot'.")]
+	public string? ModuleShape { get; set; }
+
+	/// <summary>Gets or sets a value indicating whether the text is written under a linear barcode.</summary>
+	[Description("'barcode': write the text under a linear code (default true).")]
+	public bool? ShowText { get; set; }
+
+	/// <summary>Gets or sets the size of the logo of a QR code.</summary>
+	[Description("'barcode': the size of the logo as a part of the code, 0.05 to 0.3 (default: as large as is safe).")]
+	public float? LogoSize { get; set; }
+
 	/// <summary>Gets or sets the source document of an image.</summary>
-	[Description("'image': the id of the document to draw (any kind: raster, metafile or SVG, which stay vectors). Also the texture of a 'texture' brush.")]
+	[Description("'image': the id of the document to draw (any kind: raster, metafile or SVG, which stay vectors). 'barcode': a logo for the middle of a QR code. Also the texture of a 'texture' brush.")]
 	public string? Source { get; set; }
 
 	/// <summary>Gets or sets the source rectangle.</summary>
