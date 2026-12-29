@@ -112,6 +112,17 @@ public static class TextMeasurer
 			return SizeF.Empty;
 		}
 
+		// One line of printable ASCII in the default format without a limit: the sum of the advances, without a layout.
+		if (format is null && options is null && mode != TextLayoutMode.Css
+			&& !(layoutArea.Width > 0 && MathCompat.IsFinite(layoutArea.Width)) && !(layoutArea.Height > 0 && MathCompat.IsFinite(layoutArea.Height))
+			&& font.LetterSpacing == 0 && !font.ShouldSerializeLineHeight()
+			&& TextLayout.TryMeasureSimpleLine(text, font.Face, emSize, out SizeF simple))
+		{
+			charactersFitted = text.Length;
+			linesFilled = 1;
+			return simple;
+		}
+
 		TextLayout layout = TextLayout.Rent();
 		try
 		{

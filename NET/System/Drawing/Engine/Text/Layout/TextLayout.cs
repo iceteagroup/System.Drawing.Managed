@@ -2007,6 +2007,40 @@ internal sealed partial class TextLayout
 		return true;
 	}
 
+	/// <summary>
+	/// Measures one line of printable ASCII in the default GDI format without a layout rectangle, as <see cref="Run"/>
+	/// does; returns false for text that needs the layout (other characters, or a glyph the face does not have).
+	/// </summary>
+	public static bool TryMeasureSimpleLine(string text, LayoutFace face, float em, out SizeF size)
+	{
+		size = default;
+		float perUnit = em / face.UnitsPerEm;
+		float pos = 0F;
+		float ink = 0F;
+		foreach (char c in text)
+		{
+			if (c is < ' ' or > '~')
+			{
+				return false;
+			}
+
+			int glyph = face.GetGlyph(c);
+			if (glyph == 0)
+			{
+				return false;
+			}
+
+			pos += (face.Face.GetAdvanceWidth(glyph) + face.GetBoldUnits(glyph)) * perUnit * TextLayoutFormat.DefaultTracking;
+			if (c != ' ')
+			{
+				ink = pos;
+			}
+		}
+
+		size = new SizeF(ink + (2 * (em * PaddingPerEm)), ((face.Metrics.CellAscent + face.Metrics.CellDescent) * perUnit) + (em * ExtraHeightPerEm));
+		return true;
+	}
+
 	/// <summary>Computes the measured size, the characters fitted and the lines filled.</summary>
 	private void Measure()
 	{

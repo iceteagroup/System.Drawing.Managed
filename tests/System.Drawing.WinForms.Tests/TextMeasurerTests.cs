@@ -63,6 +63,25 @@ public class TextMeasurerTests
 		}
 	}
 
+	[Theory]
+	[MemberData(nameof(Cases))]
+	public void OneSimpleLineMeasuresLikeTheLayout(float dpi, float size, GraphicsUnit unit)
+	{
+		// The default format as an object goes through the layout; null takes the short path for one line of ASCII.
+		using StringFormat layout = new();
+		string[] texts = ["W", "Lap 1: 1:23.456", "  lead", "trail   ", "   ", "A&B && C", "~!@#$%^*()_+{}|", "42.1\u00B0C", "e\u0301", "a\tb", "a\nb", "a\u007Fb"];
+		foreach (FontStyle style in new[] { FontStyle.Regular, FontStyle.Bold, FontStyle.Italic })
+		{
+			using Font font = new(Family, size, style, unit);
+			foreach (string text in texts)
+			{
+				SizeF expected = TextMeasurer.MeasureString(text, font, SizeF.Empty, layout, out int characters, out int lines, dpi);
+				Assert.Equal(expected, TextMeasurer.MeasureString(text, font, SizeF.Empty, null, out int fitted, out int filled, dpi));
+				Assert.Equal((characters, lines), (fitted, filled));
+			}
+		}
+	}
+
 	[Fact]
 	public void DefaultsToTheResolutionOfANewBitmap()
 	{
