@@ -113,6 +113,7 @@ Resources: `sdm://formats`, `sdm://fonts`. Prompts: `icon_set`, `annotate`.
 | `path` | `d`: SVG path data (M L H V C S Q T A Z) |
 | `text` | `text`, `rect` (layout box) or `points` (origin), `font`, `fontSize`, `fontUnit`, `bold`, `italic`, `underline`, `strikeout`, `align`, `vAlign`, `wrap`, `trimming`, `rtl`, `vertical`, `typographic` |
 | `image` | `source` (a document id), `rect` or `points` (3: a parallelogram), `srcRect`, `opacity`, `frame` |
+| `barcode` | `text`, `rect`; `format`: `QrCode` (default), `DataMatrix`, `Code128`, `Ean13` and [others](../../README.md#qr-codes-and-barcodes); `errorCorrection`, `fill`, `background`, `moduleShape`, `showText`, `source` (a logo) and `logoSize` |
 | `clear` | `color` |
 | `transform` | `translate`, `rotate`, `scale`, `shear`, `matrix`, `origin`, `append` |
 | `clip` | `rect`, `points` or `d`; `combine` |
