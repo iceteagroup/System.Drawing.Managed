@@ -16,7 +16,7 @@ namespace SystemDrawing.Mcp;
 internal static class Codecs
 {
 	/// <summary>The formats save writes, by name.</summary>
-	public static readonly string[] SaveFormats = { "png", "jpeg", "gif", "bmp", "tiff", "webp", "ico", "emf", "wmf", "svg", "svgz", "avi" };
+	public static readonly string[] SaveFormats = { "png", "jpeg", "gif", "bmp", "tiff", "webp", "ico", "emf", "wmf", "svg", "svgz", "avi", "mp4" };
 
 	/// <summary>
 	/// Describes what each format supports.
@@ -36,6 +36,7 @@ internal static class Codecs
 		new { format = "svg", load = true, save = true, alpha = true, frames = "single", notes = "SVG documents save their source. Other documents are saved as an SVG that embeds a PNG. Build SVG text yourself and use create_svg to draw SVG vectors." },
 		new { format = "svgz", load = true, save = true, alpha = true, frames = "single", notes = "Gzip-compressed SVG." },
 		new { format = "avi", load = false, save = true, alpha = false, frames = "video", notes = "A video of all frames (Motion JPEG in AVI, for desktop players and video editors; browsers do not play it). Each frame is shown for its delay. save: quality 1-100 (default 85); transparency is flattened on 'background' (default black). No sound." },
+		new { format = "mp4", load = false, save = true, alpha = false, frames = "video", notes = "A video of all frames as avi, but H.264 in MP4: much smaller, and browsers and phones play it. It needs an H.264 encoder on the server's computer: Windows and macOS contain one, Linux needs OpenH264 (libopenh264) installed; without one use avi. " + (System.Drawing.Video.VideoWriter.IsSupported(System.Drawing.Video.VideoFormat.Mp4) ? "This computer has one." : "This computer has none.") },
 	};
 
 	/// <summary>
@@ -316,7 +317,9 @@ internal static class Codecs
 			case "ico":
 				return SaveIcon(doc, request, notes);
 			case "avi":
-				return SaveVideo(doc, request, notes);
+				return SaveVideo(doc, System.Drawing.Video.VideoFormat.Avi, request, notes);
+			case "mp4":
+				return SaveVideo(doc, System.Drawing.Video.VideoFormat.Mp4, request, notes);
 			default:
 				return SaveRaster(doc, format, request, notes);
 		}
@@ -361,10 +364,38 @@ internal static class Codecs
 	}
 
 	/// <summary>
+	/// Describes an MP4 file that <see cref="Save"/> wrote, from its headers: the size, the time and the number of stored pictures.
+	/// SDM does not decode H.264, so there is no preview.
+	/// </summary>
+	/// <param name="file">The MP4 file.</param>
+	/// <returns>The description.</returns>
+	public static Dictionary<string, object?> DescribeMp4(byte[] file)
+	{
+		int headers = file.AsSpan().LastIndexOf("moov"u8);
+		int movie = headers < 0 ? -1 : file.AsSpan(headers).IndexOf("mvhd"u8), entry = headers < 0 ? -1 : file.AsSpan(headers).IndexOf("avc1"u8), sizes = headers < 0 ? -1 : file.AsSpan(headers).IndexOf("stsz"u8);
+		if (movie < 0 || entry < 0 || sizes < 0 || file[headers + movie + 4] != 0)
+		{
+			return new() { ["error"] = "The written file is not an MP4 file with a video." };
+		}
+
+		uint scale = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(headers + movie + 16)), time = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(headers + movie + 20));
+		return new()
+		{
+			["kind"] = "video",
+			["format"] = "mp4",
+			["width"] = (int)BinaryPrimitives.ReadUInt16BigEndian(file.AsSpan(headers + entry + 28)),
+			["height"] = (int)BinaryPrimitives.ReadUInt16BigEndian(file.AsSpan(headers + entry + 30)),
+			["storedPictures"] = (int)BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(headers + sizes + 12)),
+			["durationMs"] = (long)Math.Round(time * 1000.0 / scale),
+			["preview"] = "none: the server does not decode H.264. Use preview on the document to see its frames.",
+		};
+	}
+
+	/// <summary>
 	/// Writes the frames of a document as a video. Each frame plays for its delay: the frame rate is the one at which
 	/// every delay is a whole number of frames, up to 100 frames per second.
 	/// </summary>
-	private static byte[] SaveVideo(Document doc, SaveRequest request, List<string> notes)
+	private static byte[] SaveVideo(Document doc, System.Drawing.Video.VideoFormat format, SaveRequest request, List<string> notes)
 	{
 		List<Bitmap> owned = new();
 		try
@@ -390,16 +421,35 @@ internal static class Codecs
 			{
 				Quality = Math.Clamp(request.Quality ?? 85, 1, 100),
 				BackColor = request.Background is null ? Color.Black : Parse.Color(request.Background),
+				Format = format,
 			};
+			bool mp4 = format == System.Drawing.Video.VideoFormat.Mp4;
+			int width = frames[0].Bitmap.Width, height = frames[0].Bitmap.Height;
+			bool odd = mp4 && ((width | height) & 1) != 0;
+			if (odd)
+			{
+				// H.264 takes even sizes: the picture keeps its pixels, and a line of the background is added.
+				(width, height) = (width + (width & 1), height + (height & 1));
+				notes.Add($"MP4 videos have an even size: the video is {width} x {height}, with a line of the background at the right or the bottom.");
+			}
+
 			using MemoryStream stream = new();
-			using (System.Drawing.Video.VideoWriter video = new(stream, frames[0].Bitmap.Width, frames[0].Bitmap.Height, 1000.0 / unit, options, leaveOpen: true))
+			using (System.Drawing.Video.VideoWriter video = CreateVideo(stream, width, height, 1000.0 / unit, options))
 			{
 				foreach ((Bitmap bitmap, int delay) in frames)
 				{
-					video.AddFrame(bitmap, Math.Max(1, (int)Math.Round(delay / (double)unit)));
+					int count = Math.Max(1, (int)Math.Round(delay / (double)unit));
+					if (odd)
+					{
+						video.AddFrame(g => g.DrawImage(bitmap, new Rectangle(0, 0, bitmap.Width, bitmap.Height)), count);
+					}
+					else
+					{
+						video.AddFrame(bitmap, count);
+					}
 				}
 
-				notes.Add($"A video of {video.FrameCount} frames at {1000.0 / unit:0.###} frames per second ({video.Duration.TotalSeconds:0.###} s), Motion JPEG in AVI. It plays once: a video has no loop count.");
+				notes.Add($"A video of {video.FrameCount} frames at {1000.0 / unit:0.###} frames per second ({video.Duration.TotalSeconds:0.###} s), {(mp4 ? "H.264 in MP4" : "Motion JPEG in AVI")}. It plays once: a video has no loop count.");
 			}
 
 			return stream.ToArray();
@@ -410,6 +460,18 @@ internal static class Codecs
 			{
 				b.Dispose();
 			}
+		}
+	}
+
+	private static System.Drawing.Video.VideoWriter CreateVideo(Stream stream, int width, int height, double framesPerSecond, System.Drawing.Video.VideoWriterOptions options)
+	{
+		try
+		{
+			return new System.Drawing.Video.VideoWriter(stream, width, height, framesPerSecond, options, leaveOpen: true);
+		}
+		catch (NotSupportedException exception)
+		{
+			throw new ToolException(exception.Message + " Save as 'avi' instead.");
 		}
 	}
 

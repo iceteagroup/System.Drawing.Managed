@@ -125,6 +125,9 @@ System.Drawing.Text.CssTextMetrics.LinesFilled.get -> int
 System.Drawing.Text.TextMeasurer
 System.Drawing.TextureBrush.InterpolationMode.get -> System.Drawing.Drawing2D.InterpolationMode
 System.Drawing.TextureBrush.InterpolationMode.set -> void
+System.Drawing.Video.VideoFormat
+System.Drawing.Video.VideoFormat.Avi = 0 -> System.Drawing.Video.VideoFormat
+System.Drawing.Video.VideoFormat.Mp4 = 1 -> System.Drawing.Video.VideoFormat
 System.Drawing.Video.VideoWriter
 System.Drawing.Video.VideoWriter.AddAudio(short[]! samples) -> void
 System.Drawing.Video.VideoWriter.AddAudio(short[]! samples, int offset, int count) -> void
@@ -137,6 +140,7 @@ System.Drawing.Video.VideoWriter.AudioSampleRate.get -> int
 System.Drawing.Video.VideoWriter.Close() -> void
 System.Drawing.Video.VideoWriter.Dispose() -> void
 System.Drawing.Video.VideoWriter.Duration.get -> System.TimeSpan
+System.Drawing.Video.VideoWriter.Format.get -> System.Drawing.Video.VideoFormat
 System.Drawing.Video.VideoWriter.FrameCount.get -> int
 System.Drawing.Video.VideoWriter.FramesPerSecond.get -> double
 System.Drawing.Video.VideoWriter.Height.get -> int
@@ -150,6 +154,8 @@ System.Drawing.Video.VideoWriterOptions.AudioSampleRate.get -> int
 System.Drawing.Video.VideoWriterOptions.AudioSampleRate.set -> void
 System.Drawing.Video.VideoWriterOptions.BackColor.get -> System.Drawing.Color
 System.Drawing.Video.VideoWriterOptions.BackColor.set -> void
+System.Drawing.Video.VideoWriterOptions.Format.get -> System.Drawing.Video.VideoFormat?
+System.Drawing.Video.VideoWriterOptions.Format.set -> void
 System.Drawing.Video.VideoWriterOptions.Quality.get -> int
 System.Drawing.Video.VideoWriterOptions.Quality.set -> void
 System.Drawing.Video.VideoWriterOptions.VideoWriterOptions() -> void
@@ -419,3 +425,4 @@ static System.Drawing.Text.CssTextMeasurer.Measure(string? text, System.Drawing.
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, out int charactersFitted, out int linesFilled, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, float width = 0, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
+static System.Drawing.Video.VideoWriter.IsSupported(System.Drawing.Video.VideoFormat format) -> bool
