@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Engine.Codecs.Jpeg;
 using System.Drawing.Engine.Pixels;
 using System.Drawing.Imaging;
+using System.Drawing.Video.Mp4;
 
 namespace System.Drawing.Video;
 
@@ -12,9 +13,12 @@ namespace System.Drawing.Video;
 /// Sound can be added as 16-bit PCM samples.
 /// </summary>
 /// <remarks>
-/// <para>The file is an AVI file with Motion JPEG pictures, in managed code on every platform. The frames are compressed
+/// <para>An AVI file has Motion JPEG pictures, in managed code on every platform. The frames are compressed
 /// on the thread pool, several at a time, and written in the order they were added. A file over 1 GiB is written
 /// with the OpenDML extensions of the format; its limit is 256 GiB.</para>
+/// <para>An MP4 file (a name that ends in ".mp4", or <see cref="VideoWriterOptions.Format"/>) has H.264 pictures, which an
+/// encoder of the computer compresses: the ones in Windows and macOS, or OpenH264 on Linux, if it is installed.
+/// <see cref="IsSupported"/> tells whether there is one.</para>
 /// <para>The file is complete when the writer is closed or disposed. A writer is not thread-safe: call it from one
 /// thread at a time.</para>
 /// </remarks>
@@ -32,7 +36,14 @@ public sealed class VideoWriter : IDisposable
 	/// <summary>The largest side of a frame: the limit of a JPEG picture (ITU-T T.81, B.2.2).</summary>
 	private const int MaxSide = 65535;
 
-	private readonly AviFile file;
+	/// <summary>The largest H.264 picture, at level 6.2: 139264 macroblocks of 16 x 16 pixels (ITU-T H.264, table A-1).</summary>
+	private const int MaxH264Pixels = 139264 * 256;
+
+	/// <summary>The longest side of an H.264 picture: the root of 8 times the macroblocks of level 6.2 (ITU-T H.264, A.3.1).</summary>
+	private const int MaxH264Side = 1055 * 16;
+
+	private readonly AviFile? file;
+	private readonly Mp4Writer? mp4;
 	private readonly JpegEncoderOptions encoder;
 	private readonly Color backColor;
 	private readonly Queue<PendingFrame> pending = new();
@@ -58,8 +69,11 @@ public sealed class VideoWriter : IDisposable
 	/// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">The size is not from 1 to 65535, or the frame rate is not above 0
 	/// and at most 1000.</exception>
+	/// <exception cref="ArgumentException">The video is an MP4 file and its width or height is odd.</exception>
+	/// <exception cref="NotSupportedException">The video is an MP4 file and the computer has no H.264 encoder
+	/// (<see cref="PlatformNotSupportedException"/>), or the encoder does not take the size.</exception>
 	public VideoWriter(string path, int width, int height, double framesPerSecond, VideoWriterOptions? options = null)
-		: this(CheckArguments(path, width, height, framesPerSecond), width, height, framesPerSecond, options, leaveOpen: false)
+		: this(CheckPath(path), FormatOf(path, options), width, height, framesPerSecond, options, false, AviFile.DefaultFormLength)
 	{
 	}
 
@@ -73,9 +87,12 @@ public sealed class VideoWriter : IDisposable
 	/// <param name="options">The settings, or <see langword="null"/> for the defaults.</param>
 	/// <param name="leaveOpen"><see langword="true"/> to leave the stream open when the writer is closed.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null"/>.</exception>
-	/// <exception cref="ArgumentException">The stream cannot write or cannot seek.</exception>
 	/// <exception cref="ArgumentOutOfRangeException">The size is not from 1 to 65535, or the frame rate is not above 0
 	/// and at most 1000.</exception>
+	/// <exception cref="ArgumentException">The stream cannot write or cannot seek, or the video
+	/// is an MP4 file and its width or height is odd.</exception>
+	/// <exception cref="NotSupportedException">The video is an MP4 file and the computer has no H.264 encoder
+	/// (<see cref="PlatformNotSupportedException"/>), or the encoder does not take the size.</exception>
 	public VideoWriter(Stream stream, int width, int height, double framesPerSecond, VideoWriterOptions? options = null, bool leaveOpen = false)
 		: this(stream, width, height, framesPerSecond, options, leaveOpen, AviFile.DefaultFormLength)
 	{
@@ -93,15 +110,30 @@ public sealed class VideoWriter : IDisposable
 	/// <param name="leaveOpen"><see langword="true"/> to leave the stream open when the writer is closed.</param>
 	/// <param name="partLength">The largest length of a part in bytes.</param>
 	internal VideoWriter(Stream stream, int width, int height, double framesPerSecond, VideoWriterOptions? options, bool leaveOpen, long partLength)
+		: this(CheckStream(stream), options?.Format ?? VideoFormat.Avi, width, height, framesPerSecond, options, leaveOpen, partLength)
 	{
-		Arguments.ThrowIfNull(stream);
-		if (!stream.CanWrite || !stream.CanSeek)
+	}
+
+	private VideoWriter(Func<Stream> open, VideoFormat format, int width, int height, double framesPerSecond, VideoWriterOptions? options, bool leaveOpen, long partLength)
+	{
+		CheckSize(width, height, framesPerSecond);
+		if (format == VideoFormat.Mp4 && ((width | height) & 1) != 0)
 		{
-			throw new ArgumentException("The stream must be able to write and to seek.", nameof(stream));
+			throw new ArgumentException($"The width and the height of an MP4 video are even numbers, and the size is {width} x {height}.", (width & 1) != 0 ? nameof(width) : nameof(height));
 		}
 
-		CheckSize(width, height, framesPerSecond);
+		if (format == VideoFormat.Mp4 && (long)width * height > MaxH264Pixels)
+		{
+			throw new NotSupportedException($"An H.264 picture has at most {MaxH264Pixels} pixels, and the size is {width} x {height}.");
+		}
+
+		if (format == VideoFormat.Mp4 && Math.Max(width, height) > MaxH264Side)
+		{
+			throw new NotSupportedException($"A side of an H.264 picture has at most {MaxH264Side} pixels, and the size is {width} x {height}.");
+		}
+
 		options ??= new VideoWriterOptions();
+		this.Format = format;
 		this.Width = width;
 		this.Height = height;
 		this.FramesPerSecond = framesPerSecond;
@@ -112,8 +144,18 @@ public sealed class VideoWriter : IDisposable
 
 		// Baseline pictures with the tables of the specification and 4:2:0 color, which every Motion JPEG player reads.
 		this.encoder = new JpegEncoderOptions { Quality = options.Quality, Subsampling = JpegChromaSubsampling.Ratio420 };
-		this.file = new AviFile(stream, leaveOpen, width, height, framesPerSecond, this.AudioSampleRate, this.AudioChannels, partLength);
+		if (format == VideoFormat.Mp4)
+		{
+			// The encoder starts first: without one, an existing file is not touched.
+			this.mp4 = new Mp4Writer(open, leaveOpen, new VideoSettings(width, height, framesPerSecond, options.Quality), this.AudioSampleRate, this.AudioChannels);
+			return;
+		}
+
+		this.file = new AviFile(open(), leaveOpen, width, height, framesPerSecond, this.AudioSampleRate, this.AudioChannels, partLength);
 	}
+
+	/// <summary>Gets the file format of the video.</summary>
+	public VideoFormat Format { get; }
 
 	/// <summary>Gets the width of the video in pixels.</summary>
 	public int Width { get; }
@@ -137,13 +179,37 @@ public sealed class VideoWriter : IDisposable
 	public TimeSpan Duration => TimeSpan.FromSeconds(this.frameCount / this.FramesPerSecond);
 
 	/// <summary>
+	/// Tells whether this computer can write a format. AVI can always be written; MP4 needs an H.264 encoder, which Windows and macOS
+	/// contain and Linux has when OpenH264 is installed.
+	/// </summary>
+	/// <param name="format">The format.</param>
+	/// <returns><see langword="true"/> if a video can be written in the format.</returns>
+	public static bool IsSupported(VideoFormat format)
+	{
+		if (format != VideoFormat.Mp4)
+		{
+			return format == VideoFormat.Avi;
+		}
+
+		try
+		{
+			new Mp4Writer(null, false, new VideoSettings(640, 480, 30, 85), 0, 0).Close();
+			return true;
+		}
+		catch (NotSupportedException)
+		{
+			return false;
+		}
+	}
+
+	/// <summary>
 	/// Adds a picture as the next frame.
 	/// </summary>
 	/// <param name="image">The picture. One of another size is scaled to fit the video and centered, keeping its
 	/// shape. The picture can be changed or disposed after the call.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ObjectDisposedException">The writer is closed.</exception>
-	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB.</exception>
+	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB for AVI.</exception>
 	public void AddFrame(Image image) => this.AddFrame(image, 1);
 
 	/// <summary>
@@ -156,7 +222,7 @@ public sealed class VideoWriter : IDisposable
 	/// <exception cref="ArgumentNullException"><paramref name="image"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1.</exception>
 	/// <exception cref="ObjectDisposedException">The writer is closed.</exception>
-	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB.</exception>
+	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB for AVI.</exception>
 	public void AddFrame(Image image, int count)
 	{
 		Arguments.ThrowIfNull(image);
@@ -206,7 +272,7 @@ public sealed class VideoWriter : IDisposable
 	/// <param name="draw">Draws the frame.</param>
 	/// <exception cref="ArgumentNullException"><paramref name="draw"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ObjectDisposedException">The writer is closed.</exception>
-	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB.</exception>
+	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB for AVI.</exception>
 	public void AddFrame(Action<Graphics> draw) => this.AddFrame(draw, 1);
 
 	/// <summary>
@@ -218,7 +284,7 @@ public sealed class VideoWriter : IDisposable
 	/// <exception cref="ArgumentNullException"><paramref name="draw"/> is <see langword="null"/>.</exception>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1.</exception>
 	/// <exception cref="ObjectDisposedException">The writer is closed.</exception>
-	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB.</exception>
+	/// <exception cref="IOException">The file could not be written, or would pass the limit of the format, 256 GiB for AVI.</exception>
 	public void AddFrame(Action<Graphics> draw, int count)
 	{
 		Arguments.ThrowIfNull(draw);
@@ -343,18 +409,30 @@ public sealed class VideoWriter : IDisposable
 			this.pending.Clear();
 			this.canvas?.Dispose();
 			this.canvas = null;
-			this.file.Close();
+			this.file?.Close();
+			this.CloseMp4();
 		}
 	}
 
 	/// <summary>Completes the file, as <see cref="Close"/> does.</summary>
 	public void Dispose() => this.Close();
 
-	private static Stream CheckArguments(string path, int width, int height, double framesPerSecond)
+	private static Func<Stream> CheckPath(string path)
 	{
 		Arguments.ThrowIfNull(path);
-		CheckSize(width, height, framesPerSecond);
-		return new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1 << 16);
+		return () => new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.Read, 1 << 16);
+	}
+
+	private static Func<Stream> CheckStream(Stream stream)
+	{
+		Arguments.ThrowIfNull(stream);
+		return stream.CanWrite && stream.CanSeek ? () => stream : throw new ArgumentException("The stream must be able to write and to seek.", nameof(stream));
+	}
+
+	private static VideoFormat FormatOf(string path, VideoWriterOptions? options)
+	{
+		string extension = Path.GetExtension(path);
+		return options?.Format ?? (extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) || extension.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ? VideoFormat.Mp4 : VideoFormat.Avi);
 	}
 
 	private static void CheckSize(int width, int height, double framesPerSecond)
@@ -381,6 +459,12 @@ public sealed class VideoWriter : IDisposable
 	/// <summary>Starts compressing a frame, and writes the oldest ones when enough are under way.</summary>
 	private void Enqueue(PixelBuffer pixels, int count)
 	{
+		if (this.mp4 != null)
+		{
+			this.EnqueueMp4(this.mp4, pixels, count);
+			return;
+		}
+
 		JpegEncoderOptions options = this.encoder;
 		Task<byte[]> picture = Task.Run(() =>
 		{
@@ -398,6 +482,38 @@ public sealed class VideoWriter : IDisposable
 		while (this.pending.Count >= this.maxPending)
 		{
 			this.WriteOldest();
+		}
+	}
+
+	private void EnqueueMp4(Mp4Writer writer, PixelBuffer pixels, int count)
+	{
+		try
+		{
+			int total = checked(this.frameCount + count);
+			writer.Add(pixels, count, () => this.WriteAudio(all: false));
+			this.frameCount = total;
+		}
+		catch
+		{
+			this.failed = true;
+			throw;
+		}
+	}
+
+	private void CloseMp4()
+	{
+		if (this.mp4 == null)
+		{
+			return;
+		}
+
+		try
+		{
+			this.mp4.Close();
+		}
+		catch when (this.failed)
+		{
+			// The caller has had an exception, and the file is complete up to there.
 		}
 	}
 
@@ -419,7 +535,7 @@ public sealed class VideoWriter : IDisposable
 
 	private void WriteFrameAndSound(PendingFrame frame, byte[] picture)
 	{
-		this.file.WriteFrame(picture);
+		this.file!.WriteFrame(picture);
 		this.WriteAudio(all: false);
 		for (int i = 1; i < frame.Count; i++)
 		{
@@ -427,11 +543,11 @@ public sealed class VideoWriter : IDisposable
 			// after it, so one at the very end of a video would be cut off.
 			if (i == frame.Count - 1)
 			{
-				this.file.WriteFrame(picture);
+				this.file!.WriteFrame(picture);
 			}
 			else
 			{
-				this.file.WriteHeldFrame();
+				this.file!.WriteHeldFrame();
 			}
 
 			this.WriteAudio(all: false);
@@ -450,7 +566,7 @@ public sealed class VideoWriter : IDisposable
 		int bytes = available;
 		if (!all)
 		{
-			long until = (long)Math.Round(this.file.FramesWritten / this.FramesPerSecond * this.AudioSampleRate) * this.audioBlock;
+			long until = (long)Math.Round((this.mp4?.FramesWritten ?? this.file!.FramesWritten) / this.FramesPerSecond * this.AudioSampleRate) * this.audioBlock;
 			bytes = (int)Math.Max(0, Math.Min(available, until - this.audioWritten));
 			if (bytes == 0)
 			{
@@ -463,7 +579,15 @@ public sealed class VideoWriter : IDisposable
 		while (bytes > 0)
 		{
 			int count = all ? Math.Min(bytes, piece) : bytes;
-			this.file.WriteAudio(this.audio, this.audioStart, count);
+			if (this.mp4 != null)
+			{
+				this.mp4.WriteAudio(this.audio, this.audioStart, count);
+			}
+			else
+			{
+				this.file!.WriteAudio(this.audio, this.audioStart, count);
+			}
+
 			this.audioStart += count;
 			this.audioWritten += count;
 			bytes -= count;

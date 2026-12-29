@@ -684,6 +684,35 @@ public sealed class ServerTests
 	}
 
 	[Fact]
+	public async Task ADocumentIsSavedAsMp4WhereThereIsAnEncoder()
+	{
+		// 65 x 48 pixels: the video is one pixel wider, as H.264 takes even sizes. Windows takes no smaller one.
+		string doc = await this.NewBitmap(65, 48, "red");
+		await this.server.OkAsync("add_frame", new { doc, background = "blue", delayMs = 300 });
+		if (!System.Drawing.Video.VideoWriter.IsSupported(System.Drawing.Video.VideoFormat.Mp4))
+		{
+			ToolResult refused = await this.server.CallAsync("save", new { doc, format = "mp4" });
+			Assert.True(refused.IsError);
+			Assert.Contains("avi", refused.Text);
+			await this.server.OkAsync("close", new { doc });
+			return;
+		}
+
+		JsonElement frames = (await this.server.OkAsync("list_frames", new { doc })).Json.GetProperty("frames");
+		int first = frames[0].GetProperty("delayMs").GetInt32();
+		ToolResult r = await this.server.OkAsync("save", new { doc, path = "small.mp4" });
+		Assert.Equal("mp4", r.Str("format"));
+		JsonElement saved = r.Json.GetProperty("saved");
+		Assert.Equal("video", saved.GetProperty("kind").GetString());
+		Assert.Equal(66, saved.GetProperty("width").GetInt32());
+		Assert.Equal(48, saved.GetProperty("height").GetInt32());
+		Assert.Equal(first + 300, saved.GetProperty("durationMs").GetInt64());
+		byte[] file = File.ReadAllBytes(Path.Combine(this.server.Root, "small.mp4"));
+		Assert.Equal("ftyp"u8.ToArray(), file.AsSpan(4, 4).ToArray());
+		await this.server.OkAsync("close", new { doc });
+	}
+
+	[Fact]
 	public async Task ResourcesAndPrompts()
 	{
 		var resources = await this.server.Client.ListResourcesAsync();
