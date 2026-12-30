@@ -1,6 +1,7 @@
 // Copyright (c) Ice Tea Group LLC.
 
 using System.Drawing.Engine;
+using System.Drawing.Imaging;
 using static System.Drawing.Gpu.Wgpu;
 
 namespace System.Drawing.Gpu;
@@ -75,9 +76,9 @@ internal sealed unsafe partial class GpuDevice
 	}
 
 	/// <summary>Copies a picture to a configured surface of its size.</summary>
-	/// <returns>Whether it worked; <see langword="null"/> when the surface has to be configured again.</returns>
+	/// <returns>What happened; <see langword="null"/> when the surface has to be configured again.</returns>
 	/// <exception cref="GpuException">The device failed.</exception>
-	public bool? Present(nint surface, GpuTexture picture)
+	public PresentResult? Present(nint surface, GpuTexture picture)
 	{
 		SurfaceTexture next = default;
 		wgpuSurfaceGetCurrentTexture(surface, &next);
@@ -85,8 +86,14 @@ internal sealed unsafe partial class GpuDevice
 		{
 			ThrowIfFailed();
 
-			// 3 is a timeout: the window system has no memory for a picture now, and would not have it the next time.
-			return next.Status == 3 ? false : null;
+			return next.Status switch
+			{
+				SurfaceOccluded => PresentResult.NotVisible,
+
+				// The window system has no memory for a picture now, and would not have it the next time.
+				SurfaceTimeout => PresentResult.InMemory,
+				_ => null,
+			};
 		}
 
 		try
@@ -102,7 +109,7 @@ internal sealed unsafe partial class GpuDevice
 			this.Submit();
 			_ = wgpuSurfacePresent(surface);
 			ThrowIfFailed();
-			return true;
+			return PresentResult.Shown;
 		}
 		finally
 		{

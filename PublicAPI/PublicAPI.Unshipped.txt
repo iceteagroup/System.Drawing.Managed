@@ -120,6 +120,7 @@ System.Drawing.Graphics.MeasureHtml(string? html, System.Drawing.Font! font, flo
 System.Drawing.Graphics.MeasureMarkdown(string? text, System.Drawing.Font! font, float width, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.SizeF
 System.Drawing.Imaging.PresentResult
 System.Drawing.Imaging.PresentResult.InMemory = 0 -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.PresentResult.NotVisible = 3 -> System.Drawing.Imaging.PresentResult
 System.Drawing.Imaging.PresentResult.PixelsLost = 2 -> System.Drawing.Imaging.PresentResult
 System.Drawing.Imaging.PresentResult.Shown = 1 -> System.Drawing.Imaging.PresentResult
 System.Drawing.Imaging.WindowPresenter

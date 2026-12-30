@@ -16,4 +16,10 @@ public enum PresentResult
 	/// draw all of it again. This is reported once.
 	/// </summary>
 	PixelsLost,
+
+	/// <summary>
+	/// Nothing, because nobody can see the window: it is covered, minimized, or the screen is locked. The pixels stay on
+	/// the GPU. Present the bitmap again when the window becomes visible.
+	/// </summary>
+	NotVisible,
 }

@@ -4,6 +4,7 @@ using System.Drawing.Engine.Memory;
 using System.Drawing.Engine.Paint;
 using System.Drawing.Engine.Pixels;
 using System.Drawing.Engine.Raster;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 namespace System.Drawing.Gpu;
@@ -150,17 +151,18 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	}
 
 	/// <summary>Shows the picture in a window.</summary>
-	/// <returns><see langword="false"/> when the window does not have it.</returns>
-	public bool Show(GpuSurface surface)
+	/// <returns><see cref="PresentResult.InMemory"/> when the window cannot have it.</returns>
+	public PresentResult Show(GpuSurface surface)
 	{
 		if (!this.engine.Take(this.gpu))
 		{
 			// The device is gone: the bitmap then says what it lost.
 			this.Fetch();
-			return false;
+			return PresentResult.InMemory;
 		}
 
-		bool shown = false, works;
+		PresentResult shown = PresentResult.InMemory;
+		bool works;
 		try
 		{
 			works = this.closed || this.engine.Run(() =>

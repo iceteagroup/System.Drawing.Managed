@@ -2,6 +2,7 @@
 
 using System.Drawing.Engine;
 using System.Drawing.Engine.Pixels;
+using System.Drawing.Imaging;
 
 namespace System.Drawing.Gpu;
 
@@ -23,12 +24,12 @@ internal sealed unsafe class GpuSurface : WindowSurface
 	}
 
 	/// <inheritdoc/>
-	public override bool TryShow(RemotePixels pixels) => pixels is GpuPicture picture && picture.Show(this);
+	public override PresentResult Show(RemotePixels pixels) => pixels is GpuPicture picture ? picture.Show(this) : PresentResult.InMemory;
 
 	/// <summary>Copies a texture to the window. The caller holds the device.</summary>
-	/// <returns><see langword="false"/> when the window takes no pictures now.</returns>
+	/// <returns><see cref="PresentResult.InMemory"/> when the window takes no pictures now.</returns>
 	/// <exception cref="GpuException">The device failed.</exception>
-	public bool Show(GpuDevice gpu, GpuTexture picture)
+	public PresentResult Show(GpuDevice gpu, GpuTexture picture)
 	{
 		// A window that was resized or moved to another screen wants to be configured again.
 		for (int attempt = 0; attempt < 2; attempt++)
@@ -40,7 +41,7 @@ internal sealed unsafe class GpuSurface : WindowSurface
 
 			if (!this.accepted)
 			{
-				return false;
+				return PresentResult.InMemory;
 			}
 
 			if (gpu.Present(this.surface, picture) is { } shown)
@@ -49,7 +50,7 @@ internal sealed unsafe class GpuSurface : WindowSurface
 			}
 		}
 
-		return false;
+		return PresentResult.InMemory;
 	}
 
 	/// <inheritdoc/>

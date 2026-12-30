@@ -30,6 +30,8 @@ internal static unsafe class Wgpu
 	public const ulong Storage = 0x80;
 
 	// WGPUTextureUsage
+	public const int SurfaceTimeout = 3;
+	public const int SurfaceOccluded = 0x00030001;
 	public const ulong TextureCopySrc = 1;
 	public const ulong TextureCopyDst = 2;
 	public const ulong TextureBinding = 4;
