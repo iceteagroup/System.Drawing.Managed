@@ -153,7 +153,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 
 	/// <summary>Shows the picture in a window.</summary>
 	/// <returns><see cref="SurfaceResult.Unavailable"/> when the window cannot have it.</returns>
-	public SurfaceResult Show(GpuSurface surface)
+	public SurfaceResult Show(GpuSurface surface, Rectangle area)
 	{
 		if (!this.engine.Take(this.gpu))
 		{
@@ -169,7 +169,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 			works = this.closed || this.engine.Run(() =>
 			{
 				this.Draw(this.whole);
-				shown = surface.Show(this.gpu, this.texture!);
+				shown = surface.Show(this.gpu, this.texture!, area);
 			});
 		}
 		finally

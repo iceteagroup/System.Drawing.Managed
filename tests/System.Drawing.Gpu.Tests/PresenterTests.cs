@@ -54,7 +54,53 @@ public class PresenterTests : GpuTest
 	}
 
 	[Fact]
-	public void AWindowShowsThePicture()
+	public void AWindowShowsAPartOfThePicture()
+	{
+		using Bitmap bitmap = new(Width, Height);
+		using WindowPresenter presenter = WindowPresenter.ForWin32Window(1, opaque: false);
+		Assert.Equal(PresentResult.InMemory, presenter.TryPresent(bitmap, new Rectangle(8, 0, Width - 16, Height - 8)));
+		Assert.Throws<ArgumentOutOfRangeException>(() => presenter.TryPresent(bitmap, new Rectangle(8, 0, Width, Height)));
+		Assert.Throws<ArgumentOutOfRangeException>(() => presenter.TryPresent(bitmap, Rectangle.Empty));
+		this.ShowInWindow(new Rectangle(8, 3, Width - 16, Height - 8));
+	}
+
+	[Fact]
+	public void MemoryOfTheCallerWaitsForTheLockOnceAWindowShowsTheBitmap()
+	{
+		Start();
+		int[] memory = new int[Width * Height];
+		GCHandle handle = GCHandle.Alloc(memory, GCHandleType.Pinned);
+		try
+		{
+			using Bitmap bitmap = new(Width, Height, Width * 4, PixelFormat.Format32bppPArgb, handle.AddrOfPinnedObject());
+			Fill(bitmap, Color.Red);
+			Assert.Equal(Color.Red.ToArgb(), memory[0]);
+			Assert.False(WindowPresenter.CanPresent(bitmap));
+
+			Fill(bitmap, Color.Lime);
+			Assert.True(WindowPresenter.CanPresent(bitmap));
+			Assert.Equal(Color.Red.ToArgb(), memory[0]);
+			Assert.Equal(Color.Lime.ToArgb(), Pixels(bitmap, PixelFormat.Format32bppPArgb)[^1]);
+			Assert.Equal(Color.Lime.ToArgb(), memory[0]);
+		}
+		finally
+		{
+			handle.Free();
+		}
+
+		static void Fill(Bitmap bitmap, Color color)
+		{
+			using Graphics graphics = Graphics.FromImage(bitmap);
+			graphics.SetGpuMode(GpuMode.Full);
+			using SolidBrush brush = new(color);
+			graphics.FillRectangle(brush, 0, 0, Width, Height);
+		}
+	}
+
+	[Fact]
+	public void AWindowShowsThePicture() => this.ShowInWindow(new Rectangle(0, 0, Width, Height));
+
+	private void ShowInWindow(Rectangle area)
 	{
 		if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux) || Environment.GetEnvironmentVariable("DISPLAY") is not { Length: > 0 })
 		{
@@ -68,7 +114,7 @@ public class PresenterTests : GpuTest
 			return;
 		}
 
-		nint window = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, Width, Height, 0, 0, 0);
+		nint window = XCreateSimpleWindow(display, XDefaultRootWindow(display), 0, 0, (uint)area.Width, (uint)area.Height, 0, 0, 0);
 		XMapWindow(display, window);
 		XSync(display, 0);
 		try
@@ -78,13 +124,14 @@ public class PresenterTests : GpuTest
 			for (int frame = 0; frame < 5; frame++)
 			{
 				WindowPresenter.TryMovePixels(bitmap, new Rectangle(0, 0, Width, Height), 0, 7);
-				Assert.Equal(PresentResult.Shown, presenter.TryPresent(bitmap));
+				Assert.Equal(PresentResult.Shown, presenter.TryPresent(bitmap, area));
 				Assert.True(WindowPresenter.CanPresent(bitmap));
 				Thread.Sleep(50);
 			}
 
-			int[] seen = Screen(display, window);
-			Assert.Equal(Pixels(bitmap).Select(p => p & 0xFFFFFF), seen.Select(p => p & 0xFFFFFF));
+			int[] seen = Screen(display, window, area.Size);
+			using Bitmap part = bitmap.Clone(area, PixelFormat.Format32bppArgb);
+			Assert.Equal(Pixels(part).Select(p => p & 0xFFFFFF), seen.Select(p => p & 0xFFFFFF));
 			Assert.Equal(PresentResult.InMemory, presenter.TryPresent(bitmap));
 		}
 		finally
@@ -217,20 +264,20 @@ public class PresenterTests : GpuTest
 
 	private static int[] Pixels(Bitmap bitmap, PixelFormat format = PixelFormat.Format32bppArgb)
 	{
-		int[] pixels = new int[Width * Height];
-		BitmapData data = bitmap.LockBits(new Rectangle(0, 0, Width, Height), ImageLockMode.ReadOnly, format);
+		int[] pixels = new int[bitmap.Width * bitmap.Height];
+		BitmapData data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, format);
 		Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
 		bitmap.UnlockBits(data);
 		return pixels;
 	}
 
-	private static int[] Screen(nint display, nint window)
+	private static int[] Screen(nint display, nint window, Size size)
 	{
-		nint image = XGetImage(display, window, 0, 0, Width, Height, unchecked((nuint)(-1)), 2);
-		int[] pixels = new int[Width * Height];
+		nint image = XGetImage(display, window, 0, 0, (uint)size.Width, (uint)size.Height, unchecked((nuint)(-1)), 2);
+		int[] pixels = new int[size.Width * size.Height];
 		for (int i = 0; i < pixels.Length; i++)
 		{
-			pixels[i] = (int)XGetPixel(image, i % Width, i / Width);
+			pixels[i] = (int)XGetPixel(image, i % size.Width, i / size.Width);
 		}
 
 		return pixels;

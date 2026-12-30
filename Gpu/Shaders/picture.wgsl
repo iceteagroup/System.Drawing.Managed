@@ -22,6 +22,10 @@ const SAMPLE_PICTURE = 5u;
 const TINT = 6u;            // The alpha of the pixels in data times a colour.
 
 const RADIAL = 7u;          // A table by the distance from the centre.
+const SCALE_PICTURE = 8u;   // COPY_PICTURE times p.matrix or, when p.stride is 1, its alpha times p.matrix.
+const LINE = 9u;            // A table by the position on a line,
+const CIRCLE = 10u;         // or between a point and a circle.
+const TILE = 11u;           // A texture, or pixels in data, on tiles.
 
 const CONSTANT = 0x80000000u;
 
@@ -84,6 +88,69 @@ fn radial(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	return unpack(data[p.offset + u32((1.0 - r) * 1024.0 + 0.5)]);
 }
 
+// CanvasSpread: 0 stops at the ends, 1 repeats, 2 goes back and forth.
+fn spread(t: f32, how: u32) -> f32 {
+	if (how == 1u) { return t - floor(t); }
+	if (how == 2u) { return 1.0 - abs(fract(t * 0.5) * 2.0 - 1.0); }
+	return clamp(t, 0.0, 1.0);
+}
+
+fn entry(p: Paint, t: f32) -> vec4<f32> {
+	return unpack(data[p.offset + u32(clamp(round(spread(t, p.stride) * f32(p.a.x)), 0.0, f32(p.a.x)))]);
+}
+
+fn mapped(p: Paint, x: vec2<i32>) -> vec2<f32> {
+	let d = vec2<f32>(x - p.anchor);
+	return p.fraction + vec2<f32>(d.x * p.matrix.x + d.y * p.matrix.z, d.x * p.matrix.y + d.y * p.matrix.w);
+}
+
+fn circle(p: Paint, x: vec2<i32>) -> vec4<f32> {
+	let d = mapped(p, x) - p.scale;
+	let l = length(d);
+	if (l == 0.0) { return entry(p, 0.0); }
+	let b = dot(p.scale, d / l);
+	let k = b * b - (dot(p.scale, p.scale) - 1.0);
+	if (k < 0.0) { return entry(p, 1.0); }
+	let s = sqrt(k) - b;
+	if (s <= 0.0) { return entry(p, 1.0); }
+	return entry(p, l / s);
+}
+
+// A texel of a tile; outside that of the next tile or the one at the edge.
+fn wrapped(i: i32, size: i32, how: u32) -> i32 {
+	if (how == 1u) { return ((i % size) + size) % size; }
+	if (how == 2u && i < 0) { return clamp(-i - 1, 0, size - 1); }
+	if (how == 2u && i >= size) { return clamp(2 * size - 1 - i, 0, size - 1); }
+	return clamp(i, 0, size - 1);
+}
+
+fn tileTexel(p: Paint, t: vec2<i32>) -> vec4<f32> {
+	let how = select(vec2<u32>(0u), vec2<u32>(u32(p.a.z) & 3u, (u32(p.a.z) >> 2u) & 3u), (p.a.z & 32) != 0);
+	let at = vec2<i32>(wrapped(t.x, p.a.x, how.x), wrapped(t.y, p.a.y, how.y));
+	let pixels = data[p.offset + 5u];
+	if (pixels == 0xffffffffu) { return floor(textureLoad(image, at, 0) * 255.0 + 0.5); }
+	return unpack(data[pixels + u32(at.y * p.a.x + at.x)]);
+}
+
+fn tile(p: Paint, x: vec2<i32>) -> vec4<f32> {
+	var u = mapped(p, x);
+	let how = vec2<u32>(u32(p.a.z) & 3u, (u32(p.a.z) >> 2u) & 3u);
+	if (how.x != 0u) { u.x = spread(u.x, how.x); }
+	if (how.y != 0u) { u.y = spread(u.y, how.y); }
+	let t = u * vec2<f32>(number(p.offset), number(p.offset + 1u)) + vec2<f32>(number(p.offset + 2u), number(p.offset + 3u));
+	if ((p.a.z & 16) != 0 && (any(t < vec2<f32>(0.0)) || any(t >= vec2<f32>(p.a.xy)))) { return vec4<f32>(0.0); }
+	let opacity = number(p.offset + 4u);
+	// A sample on the edge of a texel is the texel after it, whatever the rounding.
+	if ((p.a.z & 64) != 0) { return floor(tileTexel(p, vec2<i32>(floor(t + 0.002))) * opacity + 0.5); }
+	let s = t - 0.5;
+	let base = floor(s);
+	let at = vec2<i32>(base);
+	let f = s - base;
+	let top = mix(tileTexel(p, at), tileTexel(p, at + vec2<i32>(1, 0)), f.x);
+	let bottom = mix(tileTexel(p, at + vec2<i32>(0, 1)), tileTexel(p, at + vec2<i32>(1, 1)), f.x);
+	return floor(mix(top, bottom, f.y) * opacity + 0.5);
+}
+
 fn texel(p: Paint, t: vec2<i32>) -> vec4<f32> {
 	if (t.x < 0 || t.y < 0 || t.x >= p.a.x || t.y >= p.a.y) { return vec4<f32>(0.0); }
 	if (p.kind == SAMPLE_PICTURE) { return floor(textureLoad(image, t + vec2<i32>(i32(p.offset), i32(p.stride)), 0) * 255.0 + 0.5); }
@@ -139,8 +206,13 @@ fn plain(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	switch (p.kind) {
 		case GRADIENT: { return gradient(p, x); }
 		case RADIAL: { return radial(p, x); }
+		case LINE: { return entry(p, mapped(p, x).x); }
 		case COPY: { return unpack(data[p.offset + u32(x.y - p.anchor.y) * p.stride + u32(x.x - p.anchor.x)]); }
 		case COPY_PICTURE: { return textureLoad(image, x - p.anchor, 0) * 255.0; }
+		case SCALE_PICTURE: {
+			let c = textureLoad(image, x - p.anchor, 0) * 255.0;
+			return floor(select(c, c.wwww, p.stride == 1u) * p.matrix + 0.5);
+		}
 		case TINT: { return floor(unpack(p.color) * (unpack(data[p.offset + u32(x.y - p.anchor.y) * p.stride + u32(x.x - p.anchor.x)]).w / 255.0) + 0.5); }
 		default: { return unpack(p.color); }
 	}
@@ -148,6 +220,8 @@ fn plain(p: Paint, x: vec2<i32>) -> vec4<f32> {
 
 fn color(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	if (p.kind == SAMPLE || p.kind == SAMPLE_PICTURE) { return sample(p, x); }
+	if (p.kind == TILE) { return tile(p, x); }
+	if (p.kind == CIRCLE) { return circle(p, x); }
 	return plain(p, x);
 }
 

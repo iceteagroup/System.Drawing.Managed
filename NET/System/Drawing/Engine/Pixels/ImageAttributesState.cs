@@ -421,6 +421,46 @@ internal sealed class ColorTransform
 		}
 	}
 
+	/// <summary>
+	/// Describes a transform that only multiplies premultiplied colours: an opacity, or a matrix that replaces every colour
+	/// by one and scales the alpha, as shadows do.
+	/// </summary>
+	/// <param name="factors">Receives the factors of red, green, blue and alpha.</param>
+	/// <param name="ofAlpha">
+	/// Receives whether they multiply the alpha of the pixel, for a colour that replaces its own, or each its own channel.
+	/// </param>
+	/// <returns><see langword="false"/> for any other transform.</returns>
+	public bool TryDescribe(out System.Numerics.Vector4 factors, out bool ofAlpha)
+	{
+		factors = default;
+		ofAlpha = false;
+		if (this.matrix is not { } m || this.flag != ColorMatrixFlagKind.Default || !(m[18] >= 0 && m[18] <= 1) || m[23] != 0
+			|| this.remap != null || this.hasKey || this.channel != null || this.gammaTable != null || this.thresholdTable != null)
+		{
+			return false;
+		}
+
+		if (this.opacityOnly)
+		{
+			factors = new System.Numerics.Vector4(m[18]);
+			return true;
+		}
+
+		for (int row = 0; row < 4; row++)
+		{
+			if (m[row * 5] != 0 || m[(row * 5) + 1] != 0 || m[(row * 5) + 2] != 0 || (row < 3 && m[(row * 5) + 3] != 0))
+			{
+				return false;
+			}
+		}
+
+		ofAlpha = true;
+		factors = new System.Numerics.Vector4(Channel(m[20]), Channel(m[21]), Channel(m[22]), 1) * m[18];
+		return true;
+
+		static float Channel(float value) => (float)Math.Round(MathCompat.Clamp(value, 0F, 255F)) / 255;
+	}
+
 	/// <summary>Applies the transform to straight ARGB colours in place.</summary>
 	public void Apply(Span<uint> argb)
 	{

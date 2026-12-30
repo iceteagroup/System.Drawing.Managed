@@ -32,6 +32,9 @@ internal static unsafe class Wgpu
 	// WGPUTextureUsage
 	public const int SurfaceTimeout = 3;
 	public const int SurfaceOccluded = 0x00030001;
+
+	/// <summary>WGPUDx12SwapchainKind: over the window with DirectComposition, which honors alpha.</summary>
+	public const int SwapchainFromVisual = 2;
 	public const ulong TextureCopySrc = 1;
 	public const ulong TextureCopyDst = 2;
 	public const ulong TextureBinding = 4;
@@ -81,7 +84,7 @@ internal static unsafe class Wgpu
 		public nint RequiredLimits;
 	}
 
-	// WGPUInstanceExtras: what follows the flags keeps its default, zero.
+	// WGPUInstanceExtras: what has no name here keeps its default, zero.
 	[StructLayout(LayoutKind.Sequential)]
 	public struct InstanceExtras
 	{
@@ -89,10 +92,19 @@ internal static unsafe class Wgpu
 		public int SType;
 		public ulong Backends;
 		public ulong Flags;
+		public int Dx12Compiler;
+		public int Gles3Minor;
+		public int GlFence;
+		public StringView DxcPath;
+		public int DxcModel;
+		public int Dx12Swapchain;
 		public fixed ulong Rest[32];
 	}
 
-	/// <summary>WGPUSurfaceSourceMetalLayer (a layer) and WGPUSurfaceSourceXlibWindow (a display and a window).</summary>
+	/// <summary>
+	/// WGPUSurfaceSourceMetalLayer (a layer), WGPUSurfaceSourceXlibWindow (a display and a window),
+	/// WGPUSurfaceSourceWindowsHWND (a module and a window) and WGPUSurfaceSourceWaylandSurface (a display and a surface).
+	/// </summary>
 	[StructLayout(LayoutKind.Sequential)]
 	public struct SurfaceSource
 	{

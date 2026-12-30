@@ -12,7 +12,7 @@ namespace System.Drawing.Gpu;
 internal sealed unsafe partial class GpuDevice
 {
 	private const int MaxFreeTextures = 8;
-	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape" };
+	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend" };
 	private static readonly string[] SoftenPrograms = { "fsReduce", "fsSoftenX", "fsSoftenY" };
 
 	private readonly List<GpuTexture> free = new();
@@ -64,12 +64,14 @@ internal sealed unsafe partial class GpuDevice
 		// Premultiplied: one × the source + (1 - its alpha) × the target, or + the target.
 		BlendState over = new() { ColorOperation = 1, ColorSource = 2, ColorDestination = 6, AlphaOperation = 1, AlphaSource = 2, AlphaDestination = 6 };
 		BlendState add = new() { ColorOperation = 1, ColorSource = 2, ColorDestination = 2, AlphaOperation = 1, AlphaSource = 2, AlphaDestination = 2 };
+		BlendState keep = new() { ColorOperation = 1, ColorSource = 1, ColorDestination = 5, AlphaOperation = 1, AlphaSource = 1, AlphaDestination = 5 };
 		for (int i = 0; i < Programs.Length; i++)
 		{
 			BlendState* blend = (GpuProgram)i switch
 			{
 				GpuProgram.Replace or GpuProgram.Read => null,
 				GpuProgram.AddBlend or GpuProgram.AddShape => &add,
+				GpuProgram.Keep => &keep,
 				_ => &over,
 			};
 			this.programs[i] = this.RenderPipeline(module, Programs[i], Bgra8, blend);

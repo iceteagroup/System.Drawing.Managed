@@ -23,19 +23,19 @@ internal sealed unsafe class GpuSurface : WindowSurface
 	}
 
 	/// <inheritdoc/>
-	public override SurfaceResult Show(RemotePixels pixels) => pixels is GpuPicture picture ? picture.Show(this) : SurfaceResult.Unavailable;
+	public override SurfaceResult Show(RemotePixels pixels, Rectangle area) => pixels is GpuPicture picture ? picture.Show(this, area) : SurfaceResult.Unavailable;
 
-	/// <summary>Copies a texture to the window. The caller holds the device.</summary>
+	/// <summary>Copies an area of a texture to the window. The caller holds the device.</summary>
 	/// <returns><see cref="SurfaceResult.Unavailable"/> when the window takes no pictures now.</returns>
 	/// <exception cref="GpuException">The device failed.</exception>
-	public SurfaceResult Show(GpuDevice gpu, GpuTexture picture)
+	public SurfaceResult Show(GpuDevice gpu, GpuTexture picture, Rectangle area)
 	{
 		// A window that was resized or moved to another screen wants to be configured again.
 		for (int attempt = 0; attempt < 2; attempt++)
 		{
-			if (attempt > 0 || !ReferenceEquals(this.configured, gpu) || this.size != new Size(picture.Width, picture.Height))
+			if (attempt > 0 || !ReferenceEquals(this.configured, gpu) || this.size != area.Size)
 			{
-				this.Configure(gpu, picture);
+				this.Configure(gpu, area.Size);
 			}
 
 			if (!this.accepted)
@@ -43,7 +43,7 @@ internal sealed unsafe class GpuSurface : WindowSurface
 				return SurfaceResult.Unavailable;
 			}
 
-			if (gpu.Present(this.surface, picture) is { } shown)
+			if (gpu.Present(this.surface, picture, area) is { } shown)
 			{
 				return shown;
 			}
@@ -68,15 +68,15 @@ internal sealed unsafe class GpuSurface : WindowSurface
 		}
 	}
 
-	private void Configure(GpuDevice gpu, GpuTexture picture)
+	private void Configure(GpuDevice gpu, Size area)
 	{
 		if (this.surface == 0)
 		{
 			this.surface = GpuDevice.CreateSurface(this.target);
 		}
 
-		this.size = new Size(picture.Width, picture.Height);
+		this.size = area;
 		this.configured = gpu;
-		this.accepted = gpu.Configure(this.surface, picture.Width, picture.Height, this.target.Opaque);
+		this.accepted = gpu.Configure(this.surface, area.Width, area.Height, this.target.Opaque);
 	}
 }

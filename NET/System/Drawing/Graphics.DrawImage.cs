@@ -934,6 +934,16 @@ public partial class Graphics
 			return this.source != null && this.adjuster == null;
 		}
 
+		public bool TryGetScaled(out PixelBuffer source, out int dx, out int dy, out Vector4 factors, out bool ofAlpha)
+		{
+			source = this.source!;
+			dx = this.dx;
+			dy = this.dy;
+			factors = default;
+			ofAlpha = false;
+			return this.source != null && this.adjuster?.TryDescribe(out factors, out ofAlpha) == true;
+		}
+
 		public bool TryBlend(int x, int y, Span<uint> destination)
 		{
 #if NET

@@ -14,6 +14,42 @@ public class PictureTests : GpuTest
 	private const int Width = 400;
 	private const int Height = 300;
 
+	[Fact]
+	public void AFadedOrTintedLayerStaysOnTheGpu()
+	{
+		Start();
+		using Bitmap bitmap = new(Width, Height, PixelFormat.Format32bppPArgb);
+		using Bitmap layer = new(300, 280, PixelFormat.Format32bppPArgb);
+		using Graphics g = Graphics.FromImage(bitmap), lg = Graphics.FromImage(layer);
+		g.SetGpuMode(GpuMode.Full);
+		lg.SetGpuMode(GpuMode.Full);
+		lg.Clear(Color.Red);
+		Assert.True(WindowPresenter.CanPresent(layer));
+		DrawAdjusted(g, layer, 0, 0, new ColorMatrix { Matrix33 = 0.4F });
+		DrawAdjusted(g, layer, 50, 0, Tint(Color.FromArgb(150, 200, 60, 20)));
+		Assert.True(WindowPresenter.CanPresent(layer));
+		Assert.True(WindowPresenter.CanPresent(bitmap));
+	}
+
+	private static void DrawAdjusted(Graphics g, Bitmap layer, int x, int y, ColorMatrix matrix)
+	{
+		using ImageAttributes attributes = new();
+		attributes.SetColorMatrix(matrix);
+		g.DrawImage(layer, new Rectangle(x, y, layer.Width, layer.Height), 0, 0, layer.Width, layer.Height, GraphicsUnit.Pixel, attributes);
+	}
+
+	/// <summary>Replaces every colour by one, times the alpha of the pixel.</summary>
+	private static ColorMatrix Tint(Color color) => new()
+	{
+		Matrix00 = 0,
+		Matrix11 = 0,
+		Matrix22 = 0,
+		Matrix33 = color.A / 255F,
+		Matrix40 = color.R / 255F,
+		Matrix41 = color.G / 255F,
+		Matrix42 = color.B / 255F,
+	};
+
 	public static TheoryData<string> Names()
 	{
 		TheoryData<string> data = new();
@@ -196,6 +232,21 @@ public class PictureTests : GpuTest
 				g.InterpolationMode = i == 1 ? InterpolationMode.HighQualityBicubic : InterpolationMode.Bilinear;
 				g.DrawImage(layer, new Rectangle(200, 40 * i, 90 + (30 * i), 110));
 			}
+		},
+		["faded and tinted layers"] = g =>
+		{
+			g.Clear(Color.White);
+			using Bitmap layer = new(300, 280, PixelFormat.Format32bppPArgb);
+			using (Graphics lg = Graphics.FromImage(layer))
+			{
+				lg.SmoothingMode = SmoothingMode.AntiAlias;
+				using SolidBrush translucent = new(Color.FromArgb(120, 30, 190, 200));
+				lg.FillClosedCurve(Brushes.Purple, new[] { new Point(60, 110), new Point(135, 60), new Point(210, 110), new Point(135, 160) });
+				lg.FillClosedCurve(translucent, new[] { new Point(90, 120), new Point(180, 20), new Point(270, 120), new Point(180, 220) });
+			}
+
+			DrawAdjusted(g, layer, 10, 5, new ColorMatrix { Matrix33 = 0.4F });
+			DrawAdjusted(g, layer, 90, 15, Tint(Color.FromArgb(150, 200, 60, 20)));
 		},
 		["blurred layer"] = g =>
 		{

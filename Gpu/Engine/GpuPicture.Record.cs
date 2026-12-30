@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Engine;
 using System.Drawing.Engine.Memory;
 using System.Drawing.Engine.Paint;
 using System.Drawing.Engine.Pixels;
@@ -335,7 +336,7 @@ internal sealed unsafe partial class GpuPicture
 			index = this.AddPaint(description);
 		}
 
-		bool simple = description.Kind is not (GpuPaintKind.Sample or GpuPaintKind.SamplePicture);
+		bool simple = description.Kind is not (GpuPaintKind.Sample or GpuPaintKind.SamplePicture or GpuPaintKind.Circle or GpuPaintKind.Tile);
 		GpuDraw draw = new() { First = this.first };
 		int firstDraw = now.Draws.Count;
 		for (int i = this.first; i < this.first + count; i++)
@@ -441,12 +442,130 @@ internal sealed unsafe partial class GpuPicture
 				description.AnchorY = dy;
 				return image is not null;
 
+			case ICopyPaintSource pixels when pixels.TryGetScaled(out PixelBuffer source, out int dx, out int dy, out System.Numerics.Vector4 factors, out bool ofAlpha):
+				image = this.Picture(source);
+				description.Kind = GpuPaintKind.ScalePicture;
+				description.AnchorX = dx;
+				description.AnchorY = dy;
+				description.Stride = ofAlpha ? 1U : 0U;
+				description.M11 = factors.X;
+				description.M12 = factors.Y;
+				description.M21 = factors.Z;
+				description.M22 = factors.W;
+				return image is not null;
+
+			case ICanvasPaintSource source when source.TryDescribe(out CanvasPaint shape):
+				return this.Describe(shape, ref description, out image);
+
 			case ImageSampler sampler:
 				return this.Describe(sampler, ref description, out image);
 
 			default:
 				return false;
 		}
+	}
+
+	private bool Describe(in CanvasPaint shape, ref GpuPaint description, out GpuTexture? image)
+	{
+		image = null;
+
+		// The first pixel anchors the mapping: the shader calculates with small numbers.
+		Point anchor = this.recording.Instances.Items[this.first].Bounds.Location;
+		double px = anchor.X + 0.5, py = anchor.Y + 0.5;
+		double x = (shape.XX * px) + (shape.YX * py) + shape.X0, y = (shape.XY * px) + (shape.YY * py) + shape.Y0;
+		if (shape.Kind != CanvasPaintKind.Circle)
+		{
+			x = shape.SpreadX == CanvasSpread.Pad ? x : x - (2 * Math.Floor(x / 2));
+			y = shape.SpreadY == CanvasSpread.Pad ? y : y - (2 * Math.Floor(y / 2));
+		}
+
+		description.AnchorX = anchor.X;
+		description.AnchorY = anchor.Y;
+		description.FractionX = (float)x;
+		description.FractionY = (float)y;
+		description.M11 = (float)shape.XX;
+		description.M12 = (float)shape.XY;
+		description.M21 = (float)shape.YX;
+		description.M22 = (float)shape.YY;
+		description.Stride = (uint)shape.SpreadX;
+		if (shape.Kind != CanvasPaintKind.Image)
+		{
+			description.Kind = shape.Kind == CanvasPaintKind.Line ? GpuPaintKind.Line : GpuPaintKind.Circle;
+			description.Offset = this.Table(shape.Colors!);
+			description.A0 = shape.Colors!.Length - 1;
+			description.ScaleX = shape.Focus.X;
+			description.ScaleY = shape.Focus.Y;
+			return true;
+		}
+
+		// A large image stays on the GPU for the next pictures; the texels of a small one come with the shapes.
+		const int Small = 1 << 14, Words = 6;
+		PixelBuffer texels = shape.Image!;
+		image = this.Picture(texels);
+		if (image is null && (long)texels.Width * texels.Height > Small)
+		{
+			image = this.engine.TryOpen(texels, new Rectangle(0, 0, texels.Width, texels.Height), AcceleratorMode.Full) is null ? null : this.Picture(texels);
+			if (image is null && (long)texels.Width * texels.Height > GpuEngine.MaxPixels)
+			{
+				return false;
+			}
+		}
+
+		uint pixels = uint.MaxValue;
+		if (image is null && !this.recording.Tables.TryGetValue(texels, out pixels))
+		{
+			pixels = this.recording.AddColors(checked(texels.Width * texels.Height), out Span<uint> to);
+			for (int row = 0; row < texels.Height; row++)
+			{
+				MemoryMarshal.Cast<byte, uint>(texels.Row(row)).CopyTo(to.Slice(row * texels.Width));
+			}
+
+			this.recording.Tables.Add(texels, pixels);
+		}
+
+		description.Kind = GpuPaintKind.Tile;
+		description.Offset = this.recording.AddColors(Words, out Span<uint> words);
+		Span<float> numbers = MemoryMarshal.Cast<uint, float>(words);
+		numbers[0] = shape.Size.X;
+		numbers[1] = shape.Size.Y;
+		numbers[2] = shape.Origin.X;
+		numbers[3] = shape.Origin.Y;
+		numbers[4] = shape.Opacity;
+		words[5] = pixels;
+		description.A0 = texels.Width;
+		description.A1 = texels.Height;
+		description.A2 = (int)shape.SpreadX | ((int)shape.SpreadY << 2) | (shape.Transparent ? 16 : 0) | (shape.Wraps ? 32 : 0) | (shape.Nearest ? 64 : 0);
+		return true;
+	}
+
+	/// <inheritdoc/>
+	public override bool TryKeepInside(PixelBuffer mask)
+	{
+		if (this.closed)
+		{
+			return false;
+		}
+
+		GpuTexture? image = null;
+		if (mask.Width != this.whole.Width || mask.Height != this.whole.Height || (!mask.IsBlank && (image = this.Picture(mask)) is null))
+		{
+			return false;
+		}
+
+		this.EndText();
+		GpuRecording now = this.recording;
+		int draws = now.Draws.Count;
+		uint paint = this.AddPaint(new GpuPaint { Kind = image is null ? GpuPaintKind.Solid : GpuPaintKind.CopyPicture });
+		now.Instances.Add(new GpuInstance(0, 0, this.whole.Width, this.whole.Height, paint, GpuInstance.Constant | 255));
+		now.Bounds = this.whole;
+		this.AddDraw(new GpuDraw { First = now.Instances.Count - 1, Count = 1, Program = GpuProgram.Keep }, image);
+		this.Level(draws);
+		if (image is not null)
+		{
+			this.gpu.Return(image);
+		}
+
+		return true;
 	}
 
 	private bool Describe(ImageSampler sampler, ref GpuPaint description, out GpuTexture? image)

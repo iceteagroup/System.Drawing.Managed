@@ -27,6 +27,9 @@ internal enum GpuProgram
 
 	/// <summary><see cref="Shape"/>, but the colours are added.</summary>
 	AddShape,
+
+	/// <summary>Multiplies the pixels by the alpha of the colours.</summary>
+	Keep,
 }
 
 /// <summary>The kinds of <see cref="GpuPaint"/>.</summary>
@@ -40,6 +43,10 @@ internal enum GpuPaintKind : uint
 	SamplePicture,
 	Tint,
 	Radial,
+	ScalePicture,
+	Line,
+	Circle,
+	Tile,
 }
 
 /// <summary>What <see cref="GpuProgram.Read"/> does.</summary>

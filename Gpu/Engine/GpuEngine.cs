@@ -302,7 +302,7 @@ internal sealed class GpuEngine : PixelAccelerator
 		// Every 16th operation is measured as always, so that the choice stays right. One whose results are read again and
 		// again is not kept, except once in a while.
 		const int Measured = 16, MaxReads = 4, Retry = 64;
-		if (measureOnGpu != null || this.state != State.Ready || buffer.IsExternal || (work.Pixels < MinimumPixels && !ForceForTests)
+		if (measureOnGpu != null || this.state != State.Ready || (buffer.IsExternal && !buffer.IsPresented) || (work.Pixels < MinimumPixels && !ForceForTests)
 			|| (mode == AcceleratorMode.Default ? this.mode : mode) != AcceleratorMode.Auto
 			|| (this.speed is { } known && !known.GpuWins(work, out _)))
 		{

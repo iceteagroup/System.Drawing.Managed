@@ -124,7 +124,9 @@ if (presenter.TryPresent(bitmap) != PresentResult.Shown)
 
 `WindowPresenter` is part of SystemDrawing-NT, so the toolkit needs no reference to this package: without it nothing is
 ever `Shown`. `TryMovePixels` scrolls a part of the bitmap there. `PixelsLost` means that the GPU failed and the bitmap
-has to be drawn again, and `NotVisible` to present it again when the window can be seen. It works on a `CAMetalLayer` of macOS and a window of X11.
+has to be drawn again, and `NotVisible` to present it again when the window can be seen. It works on a `CAMetalLayer` of
+macOS, a window of Windows or X11 and a surface of Wayland. A `Bitmap` over your own memory keeps its pixels on the GPU too,
+from the first `CanPresent` or `TryPresent` with it: from then on, `LockBits` brings them to that memory.
 
 `GpuMode.Auto` still decides for every operation. The result of a blur, or of an image drawn on a bitmap that a window
 shows, then stays on the GPU until something reads it; where that happens every time, it is copied at once, as before.

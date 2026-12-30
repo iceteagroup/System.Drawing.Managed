@@ -491,11 +491,11 @@ public sealed partial class Graphics
 
 	/// <summary>
 	/// Completes the drawing of the GPU package on memory of the caller, who reads it without a call to this library.
-	/// The pixels of other bitmaps come back when something reads them.
+	/// The pixels of other bitmaps, and of those that a window shows, come back when something reads them.
 	/// </summary>
 	private void FinishCanvas()
 	{
-		if (Engine.DrawingExtras.Used && this.compositor?.Target is { IsExternal: true, Remote: { } remote })
+		if (Engine.DrawingExtras.Used && this.compositor?.Target is { IsExternal: true, IsPresented: false, Remote: { } remote })
 		{
 			remote.Fetch();
 		}
