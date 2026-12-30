@@ -1,10 +1,10 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Engine;
 using System.Drawing.Engine.Memory;
 using System.Drawing.Engine.Paint;
 using System.Drawing.Engine.Pixels;
 using System.Drawing.Engine.Raster;
-using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 namespace System.Drawing.Gpu;
@@ -38,6 +38,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	private bool blank;
 	private volatile bool closed = true;
 	private long painted;
+	private bool blurred;
 
 	/// <summary>Initializes a new instance of the <see cref="GpuPicture"/> class, and takes the pixels.</summary>
 	public GpuPicture(GpuEngine engine, GpuDevice gpu, PixelBuffer buffer)
@@ -151,17 +152,17 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	}
 
 	/// <summary>Shows the picture in a window.</summary>
-	/// <returns><see cref="PresentResult.InMemory"/> when the window cannot have it.</returns>
-	public PresentResult Show(GpuSurface surface)
+	/// <returns><see cref="SurfaceResult.Unavailable"/> when the window cannot have it.</returns>
+	public SurfaceResult Show(GpuSurface surface)
 	{
 		if (!this.engine.Take(this.gpu))
 		{
 			// The device is gone: the bitmap then says what it lost.
 			this.Fetch();
-			return PresentResult.InMemory;
+			return SurfaceResult.Unavailable;
 		}
 
-		PresentResult shown = PresentResult.InMemory;
+		SurfaceResult shown = SurfaceResult.Unavailable;
 		bool works;
 		try
 		{

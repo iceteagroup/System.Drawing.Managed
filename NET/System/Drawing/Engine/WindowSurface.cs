@@ -1,7 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
 using System.Drawing.Engine.Pixels;
-using System.Drawing.Imaging;
 
 namespace System.Drawing.Engine;
 
@@ -9,8 +8,8 @@ namespace System.Drawing.Engine;
 internal abstract class WindowSurface : IDisposable
 {
 	/// <summary>Shows a picture.</summary>
-	/// <returns><see cref="PresentResult.InMemory"/> when the window cannot have it.</returns>
-	public abstract PresentResult Show(RemotePixels pixels);
+	/// <returns><see cref="SurfaceResult.Unavailable"/> when the window cannot have it.</returns>
+	public abstract SurfaceResult Show(RemotePixels pixels);
 
 	/// <inheritdoc/>
 	public abstract void Dispose();

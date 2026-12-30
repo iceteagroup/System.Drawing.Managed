@@ -85,11 +85,11 @@ public sealed class WindowPresenter : IDisposable
 		if (pixels.Remote is { } remote && PixelAccelerator.Current is { } accelerator)
 		{
 			this.surface ??= accelerator.CreateSurface(this.target);
-			PresentResult result = this.surface.Show(remote);
-			if (result != PresentResult.InMemory)
+			SurfaceResult result = this.surface.Show(remote);
+			if (result != SurfaceResult.Unavailable)
 			{
 				pixels.KeptReads = 0;
-				return result;
+				return result == SurfaceResult.Shown ? PresentResult.Shown : PresentResult.NotVisible;
 			}
 		}
 

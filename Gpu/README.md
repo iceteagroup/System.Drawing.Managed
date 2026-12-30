@@ -102,7 +102,7 @@ CPU:
 - Bitmaps with a clip or a size below 65,536 pixels (256 x 256), and bitmaps above 16 million pixels.
 - Pixel formats other than `Format32bppPArgb`, `Format32bppArgb` and `Format32bppRgb`.
 - A bitmap that is read again and again while one `Graphics` draws into it, after the fifth time. Reads after
-  at least 16 drawing calls, or after drawing three times the pixels of the bitmap, do not count.
+  at least 16 drawing calls, or after drawing twice the pixels of the bitmap (glows count more), do not count.
 
 The pixels differ from the CPU's by about 1 of 255 levels for every translucent shape that covers them. The antialiased
 edges of the shapes that the GPU draws itself can differ by more: it calculates the covered area of a pixel, and the CPU

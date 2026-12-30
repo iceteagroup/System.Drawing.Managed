@@ -38,6 +38,9 @@ internal sealed unsafe class PixelBuffer
 	// The bytes of an owned buffer (Stride × Height). The array may be longer: a pooled array of the next size class
 	// (ArrayBuffers.RentAtLeast); everything past this length is zero and never part of the image.
 	private readonly int byteLength;
+
+	// The bytes of the pixels of a row, without the stride padding.
+	private readonly int rowLength;
 	private byte[]? data;
 
 	// The memory of the caller; null while the pixels are elsewhere, as data then is.
@@ -59,6 +62,7 @@ internal sealed unsafe class PixelBuffer
 		this.Height = height;
 		this.Layout = layout;
 		this.Stride = PixelLayoutInfo.Stride(layout, width);
+		this.rowLength = ((width * PixelLayoutInfo.BitsPerPixel(layout)) + 7) / 8;
 		this.byteLength = checked((int)((long)this.Stride * height));
 		if (DeferMemory && (long)width * height >= DeferredPixels && layout == PixelLayout.Format32bppPArgb)
 		{
@@ -102,6 +106,7 @@ internal sealed unsafe class PixelBuffer
 		this.Height = height;
 		this.Layout = layout;
 		this.Stride = stride;
+		this.rowLength = (int)rowBytes;
 		this.external = new UnmanagedMemory((byte*)scan0, checked((int)((stride * (long)(height - 1)) + rowBytes)));
 		this.pointer = (byte*)scan0;
 		this.InitializePalette();
@@ -205,16 +210,18 @@ internal sealed unsafe class PixelBuffer
 	{
 		if ((uint)y >= (uint)this.Height)
 		{
-			throw new ArgumentOutOfRangeException(nameof(y));
+			ThrowRow();
 		}
 
-		int length = ((this.Width * PixelLayoutInfo.BitsPerPixel(this.Layout)) + 7) / 8;
 		if (this.data is { } d)
 		{
-			return d.AsSpan(y * this.Stride, length);
+			return d.AsSpan(y * this.Stride, this.rowLength);
 		}
 
-		return this.pointer != null ? new Span<byte>(this.pointer + ((nint)y * this.Stride), length) : this.FetchedSpan().Slice(y * this.Stride, length);
+		byte* start = this.pointer;
+		return start != null ? new Span<byte>(start + ((nint)y * this.Stride), this.rowLength) : this.FetchedRow(y);
+
+		static void ThrowRow() => throw new ArgumentOutOfRangeException(nameof(y));
 	}
 
 	/// <summary>
@@ -341,6 +348,9 @@ internal sealed unsafe class PixelBuffer
 
 		return Volatile.Read(ref this.data);
 	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private Span<byte> FetchedRow(int y) => this.FetchedSpan().Slice(y * this.Stride, this.rowLength);
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private Span<byte> FetchedSpan()

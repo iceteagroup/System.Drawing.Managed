@@ -19,7 +19,7 @@ internal abstract class PictureCanvas : RemotePixels, IShapeCanvas
 	/// <inheritdoc/>
 	public abstract Rectangle Bounds { get; }
 
-	/// <summary>Gets the number of pixels the shapes covered since the pixels moved out, without those of a clear.</summary>
+	/// <summary>Gets the number of pixels the shapes covered since the pixels moved out, without those of a clear; those of a blur count several times.</summary>
 	public abstract long PaintedPixels { get; }
 
 	/// <inheritdoc/>

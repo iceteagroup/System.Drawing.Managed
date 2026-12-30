@@ -303,7 +303,10 @@ internal sealed unsafe partial class GpuPicture
 		}
 
 		now.Bounds = Union(now.Bounds, bounds);
-		this.painted += area;
+
+		// The CPU needs many times as long for the pixels of a blur.
+		const int BlurredPixels = 8;
+		this.painted += this.blurred ? BlurredPixels * area : area;
 
 		// What the coverage blends. An opaque colour replaces the pixels and is blended over them alike.
 		GpuReadMode mode = this.gamma ? (this.copy ? GpuReadMode.GammaCopy : GpuReadMode.Gamma) : this.copy && !this.opaque ? GpuReadMode.Copy : GpuReadMode.None;

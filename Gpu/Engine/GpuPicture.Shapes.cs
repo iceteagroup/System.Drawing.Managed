@@ -17,6 +17,7 @@ internal sealed unsafe partial class GpuPicture
 	/// <inheritdoc/>
 	public override void BeginShape(in CanvasShape shape)
 	{
+		this.blurred = shape.Deviation > 0;
 		var box = new GpuShape
 		{
 			Center = shape.Center,
@@ -50,6 +51,8 @@ internal sealed unsafe partial class GpuPicture
 	/// <inheritdoc/>
 	public override bool BeginBlur(Rectangle area, ReadOnlySpan<byte> coverage, int stride, float deviation)
 	{
+		this.blurred = true;
+
 		// A wide blur has no details: texels of several pixels are enough.
 		int k = 1;
 		while (deviation >= 4 * k)
@@ -63,6 +66,7 @@ internal sealed unsafe partial class GpuPicture
 		int size = this.gpu.BlurTextureSize;
 		if (width + 2 > size || height + 2 > size)
 		{
+			this.blurred = false;
 			return false;
 		}
 
@@ -113,7 +117,11 @@ internal sealed unsafe partial class GpuPicture
 	}
 
 	/// <inheritdoc/>
-	public override void EndShape() => this.shape = 0;
+	public override void EndShape()
+	{
+		this.shape = 0;
+		this.blurred = false;
+	}
 
 	/// <summary>Returns where a blur goes: next to the last one, or below all when there is no room.</summary>
 	private static Point Place(GpuRecording recording, int width, int size)

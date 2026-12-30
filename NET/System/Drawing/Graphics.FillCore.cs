@@ -467,7 +467,7 @@ public sealed partial class Graphics
 	{
 		// Pixels that something keeps reading while they are drawn would be copied back and forth: they stay in memory.
 		// Many drawings between the copies, or large ones, are worth them.
-		const int MaxOpens = 4, ManyDrawings = 16, ManyTimes = 3;
+		const int MaxOpens = 4, ManyDrawings = 16, ManyTimes = 2;
 		if (this.bandTop != 0 || this.canvasOpens > MaxOpens)
 		{
 			return null;
