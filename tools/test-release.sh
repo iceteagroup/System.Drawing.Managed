@@ -2,27 +2,39 @@
 # Copyright (c) Ice Tea Group LLC.
 # Licensed under the MIT license.
 #
-# Runs every test project on the checked out commit and marks that commit on GitHub as tested or failed (a commit status).
-# publish.yml publishes only a commit with the passing mark "tests (Linux)".
+# Runs every test project on the committed source and records the result in tests/release-tests.txt. publish.yml publishes
+# only a source whose tests passed on Linux: it compares the source with that record and runs no tests itself.
 #
-#   git checkout main && git pull && tools/test-release.sh
+#   tools/test-release.sh            run the tests, write the record; commit it and merge it with the pull request
+#   tools/test-release.sh --check    is there a passing Linux record for this source? (publish.yml)
+#   tools/test-release.sh --no-record   only run the tests, also with uncommitted changes
 #
-# On Windows (Git Bash) and macOS it sets a mark of its own, "tests (Windows)" or "tests (macOS)", which publish.yml does
-# not ask for. Needs the .NET 10 SDK and the GitHub CLI (gh), signed in with write access. On Linux the GPU tests need a
-# Vulkan driver; mesa-vulkan-drivers is enough.
-#
-#   --no-mark   only run the tests: for a commit that is not pushed, or with uncommitted changes
+# The record names the source by a hash of its files, not by the commit: it is still valid after a merge that changes
+# nothing else, and any other change makes it invalid. On Windows (Git Bash) and macOS the script writes a line of its
+# own, which publish.yml does not ask for. Needs the .NET 10 SDK. On Linux the GPU tests need a Vulkan driver;
+# mesa-vulkan-drivers is enough.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-REPO=iceteagroup/System.Drawing.Managed
+RECORD=tests/release-tests.txt
 PARALLEL=${PARALLEL:-3}
 
-MARK=1
+# The files of the commit with their contents, without the record.
+source_hash() {
+	git -c core.quotepath=on ls-tree -r HEAD | grep -vF "	$RECORD" | git hash-object --stdin
+}
+
+SOURCE=$(source_hash) || exit 2
+WRITE=1
 case "${1:-}" in
 	'') ;;
-	--no-mark) MARK= ;;
-	*) echo "usage: tools/test-release.sh [--no-mark]" >&2; exit 2 ;;
+	--no-record) WRITE= ;;
+	--check)
+		if line=$(grep -E "^Linux $SOURCE " "$RECORD" 2>/dev/null); then
+			echo "Tested: $line"; exit 0
+		fi
+		echo "No passing tests on Linux for this source ($SOURCE). Run tools/test-release.sh and merge $RECORD." >&2; exit 1 ;;
+	*) echo "usage: tools/test-release.sh [--check | --no-record]" >&2; exit 2 ;;
 esac
 
 case "$(uname -s)" in
@@ -31,19 +43,19 @@ case "$(uname -s)" in
 	*) SYSTEM=Windows ;;
 esac
 
-COMMIT=$(git rev-parse HEAD) || exit 2
-if [ -n "$MARK" ]; then
-	if [ -n "$(git status --porcelain)" ]; then
-		echo "There are uncommitted changes: the tests would not be those of $COMMIT." >&2; exit 2
-	fi
-	if ! gh api "repos/$REPO/commits/$COMMIT" --silent; then
-		echo "GitHub has no commit $COMMIT, or gh is not signed in. Push the commit first." >&2; exit 2
-	fi
+if [ -n "$WRITE" ] && [ -n "$(git status --porcelain | grep -vF " $RECORD")" ]; then
+	echo "There are uncommitted changes: commit them first, or use --no-record." >&2; exit 2
 fi
 
-mark() { # state, description
-	[ -n "$MARK" ] || return 0
-	gh api "repos/$REPO/statuses/$COMMIT" --silent -f state="$1" -f context="tests ($SYSTEM)" -f description="$2"
+# Replaces the line of this system; without a result only removes it.
+record() {
+	[ -n "$WRITE" ] || return 0
+	local others
+	others=$(grep -vE "^(#|$SYSTEM )" "$RECORD" 2>/dev/null)
+	{
+		echo "# The tested source, by system. Written by tools/test-release.sh, read by .github/workflows/publish.yml."
+		{ [ -z "$others" ] || echo "$others"; [ -z "${1:-}" ] || echo "$SYSTEM $SOURCE $1"; } | sort
+	} > "$RECORD"
 }
 
 LOGS=$(mktemp -d)
@@ -64,7 +76,7 @@ for project in "${PROJECTS[@]}"; do
 done
 if [ -n "$FAILED" ]; then
 	echo "Failed to build:$FAILED (logs: $LOGS)"
-	mark failure "Did not build:$(echo "$FAILED" | cut -c1-110)"
+	record
 	exit 1
 fi
 
@@ -89,13 +101,10 @@ GOOD=$(grep -cE '^0\|.*Passed! .*Passed: *[1-9]' "$LOGS/results")
 if [ "$GOOD" -ne "${#PROJECTS[@]}" ]; then
 	BAD=$(grep -vE '^0\|.*Passed! .*Passed: *[1-9]' "$LOGS/results" | cut -d'|' -f2 | sort | tr '\n' ' ')
 	echo "FAILED: $BAD(logs: $LOGS)"
-	mark failure "Failed: $(echo "$BAD" | cut -c1-120)"
+	record
 	exit 1
 fi
 
 echo "$PASSED tests passed, $SKIPPED skipped, on $SYSTEM. Logs: $LOGS"
-[ -n "$MARK" ] || exit 0
-if ! mark success "$PASSED passed, $SKIPPED skipped"; then
-	echo "The tests passed, but GitHub did not take the mark." >&2; exit 1
-fi
-echo "$COMMIT is marked as tested."
+record "$PASSED passed, $SKIPPED skipped, $(date -u +%Y-%m-%d)"
+[ -z "$WRITE" ] || echo "Recorded in $RECORD. Commit it."

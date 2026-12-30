@@ -12,9 +12,9 @@
 # 4.3.0-preview.1, so a release is one tag push; branch pushes start nothing. "Pack only" (manual runs) builds and
 # uploads the package as an artifact without pushing it.
 #
-# Publishes only a tested commit: the job "Tested" looks for the mark "tests (Linux)" that tools/test-release.sh sets on
-# the commit after its tests passed. No tests run here. A manual run can publish without it ("Publish without tests");
-# a tag push can not.
+# Publishes only a tested source: the job "Tested" compares it with the record of tools/test-release.sh
+# (tests/release-tests.txt). No tests run here. A manual run can publish without it ("Publish without tests"); a tag push
+# can not.
 #
 # Windows runner: the nuspec's file paths are Windows paths
 # (nuget.exe pack).
@@ -54,27 +54,22 @@ jobs:
     name: Tested
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions:
-      statuses: read
     steps:
-      - name: Look for the passing tests of this commit
+      - uses: actions/checkout@v4
+
+      - name: Look for the passing tests of this source
         env:
-          GH_TOKEN: ${{ github.token }}
           PACK_ONLY: ${{ inputs.pack-only }}
           WITHOUT_TESTS: ${{ inputs.without-tests }}
         run: |
           if [ "$PACK_ONLY" = true ]; then echo "Pack only: nothing is published."; exit 0; fi
-          # The newest "tests (Linux)" mark of the commit.
-          mark="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status?per_page=100" \
-            --jq '[.statuses[] | select(.context == "tests (Linux)")][0] | select(. != null) | "\(.state): \(.description)"')"
-          echo "Tests of $GITHUB_SHA: ${mark:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
-          case "$mark" in success:*) exit 0 ;; esac
+          if result="$(tools/test-release.sh --check 2>&1)"; then echo "$result" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           if [ "$WITHOUT_TESTS" = true ]; then
             echo "::warning::Published without passing tests, as asked for"
-            echo "**Published without passing tests, as asked for by $GITHUB_ACTOR.**" >> "$GITHUB_STEP_SUMMARY"
+            echo "**Published without passing tests, as asked for by $GITHUB_ACTOR.** $result" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "::error::$GITHUB_SHA has no passing tests. Run tools/test-release.sh on this commit, then run this again."
+          echo "::error::$result"
           exit 1
 
   pack:
