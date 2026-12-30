@@ -18,6 +18,9 @@ internal static class MoveVectors
 {
 	private const uint Alpha = 0xFF000000;
 
+	/// <summary>A bit for each element.</summary>
+	private static readonly Vector<uint> Bits = CreateBits();
+
 	/// <summary>
 	/// Returns for which pixels one move explains the difference, in both directions.
 	/// </summary>
@@ -40,6 +43,22 @@ internal static class MoveVectors
 
 		// What the first direction refuses needs no second look.
 		return known | (forth & ExplainOneWay(expected, actual, row, x, x - dx - 1, row - dy - 1, tolerance, known | ~forth));
+	}
+
+	/// <summary>Returns a bit for each element, the first the lowest, of a vector whose elements have all bits set or none.</summary>
+	/// <param name="mask">The vector.</param>
+	/// <returns>The bits.</returns>
+	public static uint ToBits(Vector<uint> mask) => Vector.Dot(mask & Bits, Vector<uint>.One);
+
+	private static Vector<uint> CreateBits()
+	{
+		uint[] bits = new uint[Vector<uint>.Count];
+		for (int i = 0; i < bits.Length; i++)
+		{
+			bits[i] = 1u << i;
+		}
+
+		return new Vector<uint>(bits);
 	}
 
 	/// <summary>One direction: the pixels at x lie between the four from (left, top) in the other image.</summary>

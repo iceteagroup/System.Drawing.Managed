@@ -409,6 +409,12 @@ public static class ImageComparer
 		/// <summary>How far around a pixel one move must explain every pixel.</summary>
 		private const int Around = 2;
 
+		/// <summary>Set in <see cref="explained"/> once the pixels of a block are known.</summary>
+		private const uint Known = 0x80000000;
+
+		/// <summary>The pixels whose moves are found at once.</summary>
+		private static readonly int Block = Math.Min(16, Vector<uint>.Count);
+
 		private readonly Comparison comparison;
 		private readonly uint[]?[] expectedRows;
 		private readonly uint[]?[] actualRows;
@@ -416,13 +422,19 @@ public static class ImageComparer
 		private readonly uint[]?[] actualOnWhite;
 		private readonly bool[] loaded;
 		private readonly bool[] opaque;
-		private readonly ulong[]?[] moves;
-		private readonly bool[]?[] movesKnown;
-		private readonly bool[] movesLoaded;
+
+		/// <summary>
+		/// For each row the pixels that a move explains: a number for each move and each block of <see cref="Block"/> pixels, with
+		/// a bit for each pixel, or 0 when nobody asked yet.
+		/// </summary>
+		private readonly uint[]?[] explained;
+		private readonly bool[] explainedLoaded;
 		private readonly bool[]? ignored;
-		private readonly ulong[] found = new ulong[Vector<uint>.Count];
 		private readonly List<Run> runs = new();
 		private int firstRow;
+
+		/// <summary>The move that explained the last harmless pixels: most of a picture moves in the same way.</summary>
+		private int lastMove;
 
 		public Worker(Comparison comparison)
 		{
@@ -434,18 +446,20 @@ public static class ImageComparer
 			this.actualOnWhite = new uint[]?[rows];
 			this.loaded = new bool[rows];
 			this.opaque = new bool[rows];
-			this.moves = new ulong[]?[rows];
-			this.movesKnown = new bool[]?[rows];
-			this.movesLoaded = new bool[rows];
+			this.explained = new uint[]?[rows];
+			this.explainedLoaded = new bool[rows];
 			this.ignored = comparison.Ignored.Length > 0 ? new bool[comparison.Width] : null;
 		}
+
+		/// <summary>Gets the number of moves: from -r to -r + 1 pixels up to r - 1 to r in both directions, where r is the edge tolerance.</summary>
+		private int Moves => 4 * this.comparison.EdgeTolerance * this.comparison.EdgeTolerance;
 
 		public void Compare(int band)
 		{
 			Comparison c = this.comparison;
 			int from = band * BandHeight, to = Math.Min(c.Height, from + BandHeight);
 			this.firstRow = from - c.EdgeTolerance - 1 - Around;
-			Array.Clear(this.movesLoaded, 0, this.movesLoaded.Length);
+			Array.Clear(this.explainedLoaded, 0, this.explainedLoaded.Length);
 			Array.Clear(this.loaded, 0, this.loaded.Length);
 
 			long compared = 0, common = 0, different = 0, harmless = 0, sum = 0, squares = 0;
@@ -463,18 +477,8 @@ public static class ImageComparer
 					this.Load(y);
 					ReadOnlySpan<uint> p = this.expectedRows[y - this.firstRow].AsSpan(0, commonWidth);
 					ReadOnlySpan<uint> q = this.actualRows[y - this.firstRow].AsSpan(0, commonWidth);
-					bool vectors = SimdMath.UseVector;
 					for (int x = 0; x < p.Length; x++)
 					{
-						if (vectors && x % Vector<uint>.Count == 0)
-						{
-							x = SkipEqual(this.expectedRows[y - this.firstRow]!, this.actualRows[y - this.firstRow]!, x, p.Length);
-							if (x == p.Length)
-							{
-								break;
-							}
-						}
-
 						if (p[x] == q[x] || (skip != null && skip[x]))
 						{
 							continue;
@@ -522,17 +526,6 @@ public static class ImageComparer
 			}
 
 			c.Add(compared, common, different, harmless, sum, squares, max);
-		}
-
-		/// <summary>Returns the start of the first vector from <paramref name="x"/> that is not equal in both rows, or of the rest of the row.</summary>
-		private static int SkipEqual(uint[] a, uint[] b, int x, int width)
-		{
-			while (x <= width - Vector<uint>.Count && Vector.EqualsAll(new Vector<uint>(a, x), new Vector<uint>(b, x)))
-			{
-				x += Vector<uint>.Count;
-			}
-
-			return x;
 		}
 
 		private static int CountTrue(bool[] values, int count)
@@ -635,11 +628,8 @@ public static class ImageComparer
 				if (this.comparison.EdgeTolerance > 0)
 				{
 					this.opaque[index] = IsOpaque(this.expectedRows[index]) && IsOpaque(this.actualRows[index]);
-					if (!this.opaque[index])
-					{
-						PutOnWhite(this.expectedRows[index], ref this.expectedOnWhite[index]);
-						PutOnWhite(this.actualRows[index], ref this.actualOnWhite[index]);
-					}
+					PutOnWhite(this.expectedRows[index], this.opaque[index], ref this.expectedOnWhite[index]);
+					PutOnWhite(this.actualRows[index], this.opaque[index], ref this.actualOnWhite[index]);
 				}
 			}
 
@@ -666,14 +656,16 @@ public static class ImageComparer
 				return all >> 24 == 255;
 			}
 
-			static void PutOnWhite(uint[]? row, ref uint[]? white)
+			static void PutOnWhite(uint[]? row, bool opaque, ref uint[]? white)
 			{
-				if (row == null)
+				if (row == null || opaque)
 				{
+					// The background doesn't show: the row itself.
+					white = row;
 					return;
 				}
 
-				white ??= new uint[row.Length];
+				white = white == null || white == row ? new uint[row.Length] : white;
 				for (int x = 0; x < white.Length; x++)
 				{
 					// The channels of a premultiplied pixel are at most its alpha; if they are not, white is the most that can be seen.
@@ -687,24 +679,23 @@ public static class ImageComparer
 		private int MarkHarmless(ushort[] marks, int y)
 		{
 			int count = 0, width = this.comparison.CommonWidth;
-			ulong[] found = this.found;
-			for (int start = 0; start < width; start += found.Length)
+			for (int block = 0, start = 0; start < width; block++, start += Block)
 			{
-				int end = Math.Min(width, start + found.Length), x = start;
-				while (x < end && marks[x] == 0)
+				uint different = 0;
+				for (int x = Math.Min(width, start + Block) - 1; x >= start; x--)
 				{
-					x++;
+					different = (different << 1) | (marks[x] != 0 ? 1u : 0);
 				}
 
-				if (x == end)
+				if (different == 0)
 				{
 					continue;
 				}
 
-				bool known = this.FindHarmless(start, y);
-				for (; x < end; x++)
+				uint harmless = this.FindHarmless(different, block, y);
+				for (int x = start; harmless != 0; x++, harmless >>= 1)
 				{
-					if (marks[x] != 0 && (known ? found[x - start] != 0 : this.IsHarmless(x, y)))
+					if ((harmless & 1) != 0)
 					{
 						marks[x] ^= ImageComparisonResult.Different | ImageComparisonResult.Harmless;
 						count++;
@@ -716,201 +707,135 @@ public static class ImageComparer
 		}
 
 		/// <summary>
-		/// Does the work of <see cref="IsHarmless"/> for the pixels from <paramref name="x"/> that fill a vector: the moves that
-		/// remain for each go to <see cref="found"/>. Returns false, and does nothing, near the left and right borders.
+		/// Returns those of the pixels of a block for which one move explains the pixel and all pixels around it. Asking only
+		/// for the pixel would let every stroke of a letter find an explanation of its own, and an 8 pass for a 9.
 		/// </summary>
-		private bool FindHarmless(int x, int y)
+		private uint FindHarmless(uint pixels, int block, int y)
 		{
-			Comparison c = this.comparison;
-			int count = Vector<uint>.Count;
-			if (!SimdMath.UseVector || x < Around || x + count + Around > c.CommonWidth)
+			int last = this.comparison.CommonHeight - 1, moves = this.Moves, move = this.lastMove;
+			uint harmless = 0;
+			for (int i = 0; i < moves && pixels != 0; i++, move = move + 1 == moves ? 0 : move + 1)
 			{
-				return false;
-			}
-
-			Vector<ulong> low = ~Vector<ulong>.Zero, high = low;
-			for (int i = Math.Max(0, y - Around); i <= Math.Min(c.CommonHeight - 1, y + Around); i++)
-			{
-				this.LearnMoves(x - Around, x, i);
-				this.LearnMoves(x, x + count, i);
-				this.LearnMoves(x + count, x + count + Around, i);
-				ulong[] moves = this.moves[i - this.firstRow]!;
-				for (int j = -Around; j <= Around; j++)
+				// The pixel's own row first: it refuses the most.
+				uint left = this.IsExplainedAround(pixels, block, y, move);
+				for (int j = 1; j <= Around && left != 0; j++)
 				{
-					low &= new Vector<ulong>(moves, x + j);
-					high &= new Vector<ulong>(moves, x + j + Vector<ulong>.Count);
+					left = y - j >= 0 ? this.IsExplainedAround(left, block, y - j, move) : left;
+					left = y + j <= last && left != 0 ? this.IsExplainedAround(left, block, y + j, move) : left;
+				}
+
+				if (left != 0)
+				{
+					harmless |= left;
+					pixels &= ~left;
+					this.lastMove = move;
 				}
 			}
 
-			low.CopyTo(this.found);
-			high.CopyTo(this.found, Vector<ulong>.Count);
-			return true;
+			return harmless;
 		}
 
-		/// <summary>
-		/// Returns whether one move explains the pixel and all pixels around it. Asking only for the pixel would let every
-		/// stroke of a letter find an explanation of its own, and an 8 pass for a 9.
-		/// </summary>
-		private bool IsHarmless(int x, int y)
+		/// <summary>Returns those of the pixels of a block for which a move explains all pixels of the row around them.</summary>
+		private uint IsExplainedAround(uint pixels, int block, int y, int move)
 		{
-			Comparison c = this.comparison;
-			ulong moves = this.GetMoves(x, y);
-			for (int i = Math.Max(0, y - Around); i <= Math.Min(c.CommonHeight - 1, y + Around); i++)
+			// The block and what is needed of its neighbors, with ones beyond the border.
+			ulong row = ~0ul;
+			ulong own = (1ul << Block) - 1;
+			row ^= (own & ~(ulong)this.GetExplained(block, y, move)) << Block;
+			if (block > 0 && (pixels & ((1u << Around) - 1)) != 0)
 			{
-				for (int j = Math.Max(0, x - Around); j <= Math.Min(c.CommonWidth - 1, x + Around) && moves != 0; j++)
-				{
-					moves &= this.GetMoves(j, i);
-				}
+				row ^= own & ~(ulong)this.GetExplained(block - 1, y, move);
 			}
 
-			return moves != 0;
+			if ((block + 1) * Block < this.comparison.CommonWidth && pixels >> (Block - Around) != 0)
+			{
+				row ^= (own & ~(ulong)this.GetExplained(block + 1, y, move)) << (2 * Block);
+			}
+
+			ulong all = row;
+			for (int i = 1; i <= Around; i++)
+			{
+				all &= (row >> i) & (row << i);
+			}
+
+			return pixels & (uint)(all >> Block);
 		}
 
-		/// <summary>
-		/// Returns the moves that explain the difference of a pixel, one bit each: bit 0 for a move by -r to -r + 1 pixels
-		/// in both directions, where r is the edge tolerance, then one pixel farther to the right for each bit, row by row.
-		/// </summary>
-		private ulong GetMoves(int x, int y)
+		/// <summary>Returns the pixels of a block that a move explains, a bit for each.</summary>
+		private uint GetExplained(int block, int y, int move)
 		{
-			this.LearnMoves(x, x + 1, y);
-			return this.moves[y - this.firstRow]![x];
-		}
-
-		/// <summary>
-		/// Finds the moves of the pixels of a row from <paramref name="from"/> to <paramref name="to"/> (exclusive), which one
-		/// vector holds, unless they are known.
-		/// </summary>
-		private void LearnMoves(int from, int to, int y)
-		{
+			Comparison c = this.comparison;
 			int row = y - this.firstRow;
-			ulong[] cache = this.moves[row] ??= new ulong[this.comparison.CommonWidth];
-			bool[] known = this.movesKnown[row] ??= new bool[this.comparison.CommonWidth];
-			if (!this.movesLoaded[row])
+			uint[] cache = this.explained[row] ??= new uint[(c.CommonWidth + Block - 1) / Block * this.Moves];
+			if (!this.explainedLoaded[row])
 			{
-				this.movesLoaded[row] = true;
-				Array.Clear(known, 0, known.Length);
+				this.explainedLoaded[row] = true;
+				Array.Clear(cache, 0, cache.Length);
+				for (int i = y - c.EdgeTolerance - 1; i <= y + c.EdgeTolerance + 1; i++)
+				{
+					this.Load(i);
+				}
 			}
 
-			int start = from - (from % Vector<uint>.Count);
-			for (int x = from; x < to; x++)
+			ref uint known = ref cache[(block * this.Moves) + move];
+			if (known == 0)
 			{
-				if (known[x])
-				{
-					continue;
-				}
-
-				if (this.FindMoves(start, y, cache))
-				{
-					known.AsSpan(start, Vector<uint>.Count).Fill(true);
-					return;
-				}
-
-				known[x] = true;
-				cache[x] = this.FindMoves(x, y);
+				known = Known | this.FindExplained(block * Block, y, move);
 			}
+
+			return known;
 		}
 
-		/// <summary>
-		/// Does the work of <see cref="FindMoves(int, int)"/> for the pixels from <paramref name="x"/> that fill a vector. Returns
-		/// false, and does nothing, near the borders, where the pixels to look at are not in a row.
-		/// </summary>
-		private bool FindMoves(int x, int y, ulong[] moves)
+		private uint FindExplained(int x, int y, int move)
 		{
 			Comparison c = this.comparison;
-			int radius = c.EdgeTolerance, reach = radius + 1, count = Vector<uint>.Count;
-			if (!SimdMath.UseVector || x < reach || x + count + reach > c.CommonWidth || y < reach || y + reach >= c.CommonHeight)
-			{
-				return false;
-			}
-
-			int row = y - this.firstRow;
-			bool opaque = true;
-			for (int i = -reach; i <= reach; i++)
-			{
-				this.Load(y + i);
-				opaque &= this.opaque[row + i];
-			}
-
-			Vector<uint> all = ~Vector<uint>.Zero;
-			Vector<uint> equal = Vector.Equals(new Vector<uint>(this.expectedRows[row]!, x), new Vector<uint>(this.actualRows[row]!, x));
-			if (radius == 1 && Vector.EqualsAll(equal, all))
-			{
-				moves.AsSpan(x, count).Fill(ulong.MaxValue);
-				return true;
-			}
-
-			// The first 32 moves and the others.
-			MoveVectors.Rows expected = new(this.expectedRows, opaque ? null : this.expectedOnWhite), actual = new(this.actualRows, opaque ? null : this.actualOnWhite);
-			Vector<uint> first = Vector<uint>.Zero, second = Vector<uint>.Zero;
-			int bit = 0;
-			for (int dy = -radius; dy < radius; dy++)
-			{
-				for (int dx = -radius; dx < radius; dx++, bit++)
-				{
-					Vector<uint> known = (dx is -1 or 0) && (dy is -1 or 0) ? equal : Vector<uint>.Zero;
-					Vector<uint> explained = MoveVectors.Explain(expected, actual, row, x, dx, dy, c.Tolerance, known) & new Vector<uint>(1u << (bit & 31));
-					if (bit < 32)
-					{
-						first |= explained;
-					}
-					else
-					{
-						second |= explained;
-					}
-				}
-			}
-
-			for (int i = 0; i < count; i++)
-			{
-				moves[x + i] = first[i] | ((ulong)second[i] << 32);
-			}
-
-			foreach (Rectangle area in c.Ignored)
-			{
-				Rectangle inside = Rectangle.Intersect(area, new Rectangle(x, y, count, 1));
-				if (inside.Width > 0 && inside.Height > 0)
-				{
-					moves.AsSpan(inside.X, inside.Width).Fill(ulong.MaxValue);
-				}
-			}
-
-			return true;
-		}
-
-		private ulong FindMoves(int x, int y)
-		{
-			Comparison c = this.comparison;
-			foreach (Rectangle area in c.Ignored)
-			{
-				if (area.Contains(x, y))
-				{
-					return ulong.MaxValue;
-				}
-			}
-
-			int radius = c.EdgeTolerance;
-			for (int i = y - radius - 1; i <= y + radius + 1; i++)
-			{
-				this.Load(i);
-			}
+			int radius = c.EdgeTolerance, reach = radius + 1, row = y - this.firstRow;
+			int dx = (move % (2 * radius)) - radius, dy = (move / (2 * radius)) - radius;
 
 			// Every move by less than a pixel takes the pixel's own place into account.
-			bool equal = this.expectedRows[y - this.firstRow]![x] == this.actualRows[y - this.firstRow]![x];
-			ulong moves = 0, bit = 1;
-			for (int dy = -radius; dy < radius; dy++)
+			bool own = (dx is -1 or 0) && (dy is -1 or 0);
+			uint result = 0;
+			if (SimdMath.UseVector && Vector<uint>.Count == Block && x >= reach && x + Block + reach <= c.CommonWidth && y >= reach && y + reach < c.CommonHeight)
 			{
-				for (int dx = -radius; dx < radius; dx++, bit <<= 1)
+				Vector<uint> equal = own ? Vector.Equals(new Vector<uint>(this.expectedRows[row]!, x), new Vector<uint>(this.actualRows[row]!, x)) : Vector<uint>.Zero;
+				if (!Vector.EqualsAll(equal, ~Vector<uint>.Zero))
 				{
-					if ((equal && (dx is -1 or 0) && (dy is -1 or 0))
-						|| (this.IsExplained(c.Actual, this.actualRows, c.Expected, this.expectedRows, x, y, x + dx, y + dy)
-							&& this.IsExplained(c.Expected, this.expectedRows, c.Actual, this.actualRows, x, y, x - dx - 1, y - dy - 1)))
+					bool opaque = true;
+					for (int i = -reach; i <= reach; i++)
 					{
-						moves |= bit;
+						opaque &= this.opaque[row + i];
 					}
+
+					MoveVectors.Rows expected = new(this.expectedRows, opaque ? null : this.expectedOnWhite), actual = new(this.actualRows, opaque ? null : this.actualOnWhite);
+					equal = MoveVectors.Explain(expected, actual, row, x, dx, dy, c.Tolerance, equal);
+				}
+
+				result = MoveVectors.ToBits(equal);
+			}
+			else
+			{
+				for (int i = Math.Min(Block, c.CommonWidth - x) - 1; i >= 0; i--)
+				{
+					bool explained = (own && this.expectedRows[row]![x + i] == this.actualRows[row]![x + i])
+						|| (this.IsExplained(c.Actual, this.actualRows, c.Expected, this.expectedRows, x + i, y, x + i + dx, y + dy)
+							&& this.IsExplained(c.Expected, this.expectedRows, c.Actual, this.actualRows, x + i, y, x + i - dx - 1, y - dy - 1));
+					result = (result << 1) | (explained ? 1u : 0);
+				}
+
+				// Beyond the border nothing needs an explanation.
+				result |= c.CommonWidth - x < Block ? uint.MaxValue << (c.CommonWidth - x) : 0;
+			}
+
+			foreach (Rectangle area in c.Ignored)
+			{
+				if (y >= area.Top && y < area.Bottom)
+				{
+					int from = Math.Max(area.Left, x) - x, to = Math.Min(area.Right, x + Block) - x;
+					result |= from < to ? ((1u << (to - from)) - 1) << from : 0;
 				}
 			}
 
-			return moves;
+			return result;
 		}
 
 		/// <summary>Returns the runs of different pixels in a row, or null without any.</summary>

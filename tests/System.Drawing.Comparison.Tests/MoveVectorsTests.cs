@@ -42,23 +42,7 @@ public class MoveVectorsTests
 				options.IgnoredAreas.Add(new Rectangle(width - 20, -5, 90, 30));
 			}
 
-			ImageComparisonResult vectors = ImageComparer.Compare(a, b, options), scalar;
-			SimdMath.Limit = SimdLevel.Scalar;
-			try
-			{
-				scalar = ImageComparer.Compare(a, b, options);
-			}
-			finally
-			{
-				SimdMath.Limit = SimdMath.DefaultLimit;
-			}
-
-			Assert.Equal(scalar.ToString(), vectors.ToString());
-			Assert.Equal(scalar.HarmlessPixels, vectors.HarmlessPixels);
-			Assert.Equal(scalar.DifferentPixels, vectors.DifferentPixels);
-			Assert.Equal(scalar.MeanDifference, vectors.MeanDifference);
-			using Bitmap p = scalar.CreateDifferenceImage(a), q = vectors.CreateDifferenceImage(a);
-			Assert.Equal(Pixels(p), Pixels(q));
+			ImageComparisonResult vectors = CheckAgainstScalarCode(a, b, options);
 			harmless += vectors.HarmlessPixels;
 			different += vectors.DifferentPixels;
 		}
@@ -69,6 +53,61 @@ public class MoveVectorsTests
 			Assert.True(harmless > 100, $"{harmless} harmless pixels");
 			Assert.True(different > 100, $"{different} different pixels");
 		}
+	}
+
+	/// <summary>Rows with and without transparent pixels, in the same step of the comparison and in later ones that use its buffers again.</summary>
+	[Theory]
+	[InlineData(1, 0)]
+	[InlineData(1, 24)]
+	[InlineData(3, 10)]
+	public void OpaqueAndTransparentRowsMeet(int edge, int tolerance)
+	{
+		Random random = new(edge + tolerance);
+		using Bitmap a = new(150, 400, PixelFormat.Format32bppArgb), b = new(150, 400, PixelFormat.Format32bppArgb);
+		using Bitmap opaque = Draw(1, 150, 400, 0, false), opaqueMoved = Draw(1, 150, 400, edge * 0.7f, false);
+		using Bitmap clear = Draw(2, 150, 400, 0, true), clearMoved = Draw(2, 150, 400, edge * 0.7f, true);
+		int left = 0;
+		bool transparent = false;
+		for (int y = 0; y < 400; y++)
+		{
+			if (left-- == 0)
+			{
+				transparent = !transparent;
+				left = random.Next(1, 50);
+			}
+
+			for (int x = 0; x < 150; x++)
+			{
+				a.SetPixel(x, y, (transparent ? clear : opaque).GetPixel(x, y));
+				b.SetPixel(x, y, (transparent ? clearMoved : opaqueMoved).GetPixel(x, y));
+			}
+		}
+
+		Scribble(random, b, transparent: true);
+		ImageComparisonResult result = CheckAgainstScalarCode(a, b, new() { EdgeTolerance = edge, Tolerance = tolerance });
+		Assert.True(result.HarmlessPixels > 100 && result.DifferentPixels > 100, result.ToString());
+	}
+
+	private static ImageComparisonResult CheckAgainstScalarCode(Bitmap a, Bitmap b, ImageComparerOptions options)
+	{
+		ImageComparisonResult vectors = ImageComparer.Compare(a, b, options), scalar;
+		SimdMath.Limit = SimdLevel.Scalar;
+		try
+		{
+			scalar = ImageComparer.Compare(a, b, options);
+		}
+		finally
+		{
+			SimdMath.Limit = SimdMath.DefaultLimit;
+		}
+
+		Assert.Equal(scalar.ToString(), vectors.ToString());
+		Assert.Equal(scalar.HarmlessPixels, vectors.HarmlessPixels);
+		Assert.Equal(scalar.DifferentPixels, vectors.DifferentPixels);
+		Assert.Equal(scalar.MeanDifference, vectors.MeanDifference);
+		using Bitmap p = scalar.CreateDifferenceImage(a), q = vectors.CreateDifferenceImage(a);
+		Assert.Equal(Pixels(p), Pixels(q));
+		return vectors;
 	}
 
 	private static Bitmap Draw(int seed, int width, int height, float move, bool transparent)

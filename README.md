@@ -259,8 +259,9 @@ if (!result.IsMatch)
   `ImageComparer.GetStructuralSimilarity`: the SSIM index of Wang et al. (2004), which the tests compare with another
   implementation.
 - **Transparency.** Colors are compared as they are seen, on black and on white: a transparent pixel has no color.
-- **Speed.** The work is spread over the cores, and equal rows are skipped. Two screens of 3840 x 2160 on 4 cores: 2 ms when
-  they are equal, 23 ms when all text moved (260 ms with `EdgeTolerance` 1), and 41 ms for the structural similarity.
+- **Speed.** The work is spread over the cores, and equal rows are skipped. Two screens of 3840 x 2160 full of small text on
+  4 cores: 2 ms when they are equal, 36 ms when all text moved by a pixel (45 ms with `EdgeTolerance` 1, 68 ms with 3), and
+  58 ms for the structural similarity.
 
 `ImageComparer.Find` finds a small picture in a larger one, such as a button in a screenshot:
 
