@@ -111,8 +111,8 @@ internal sealed class PathGradientDescription
 	}
 
 	/// <summary>
-	/// Gets or sets the colours by blend position that <see cref="PathGradientPaint"/> calculated, for the next paint with
-	/// the same colours; <see langword="null"/> before, or when there is no such table.
+	/// Gets or sets the <see cref="PathGradientPaint.ColorTable"/> of an earlier paint with the same colours, or
+	/// <see langword="null"/> to calculate it.
 	/// </summary>
 	internal uint[]? ColorTable { get; set; }
 

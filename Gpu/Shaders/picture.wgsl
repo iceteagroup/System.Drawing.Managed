@@ -71,7 +71,7 @@ fn gradient(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	return unpack(data[p.offset + (phase >> p.stride)]);
 }
 
-// PathGradientPaint for an ellipse around the centre.
+// PathGradientPaint for an ellipse. The colours are by distance or, when p.stride is 1, by direction.
 fn radial(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	let d = vec2<f32>(x - p.anchor) + 0.5 - p.fraction;
 	let u = vec2<f32>(d.x * p.matrix.x + d.y * p.matrix.z, d.x * p.matrix.y + d.y * p.matrix.w);
@@ -80,6 +80,7 @@ fn radial(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	let rest = 1.0 - dot(p.scale, p.scale);
 	let r = (f + sqrt(f * f + dot(u, u) * rest)) / rest;
 	if (r > 1.0) { return vec4<f32>(0.0); }
+	if (p.stride == 1u) { return unpack(data[p.offset + u32(fract(atan2(u.y, u.x) / 6.283185307) * 1024.0 + 0.5)]); }
 	return unpack(data[p.offset + u32((1.0 - r) * 1024.0 + 0.5)]);
 }
 

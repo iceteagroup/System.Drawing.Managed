@@ -281,6 +281,8 @@ static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Dr
 static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CompositingMode(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.CompositingMode value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CompositingQuality(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.CompositingQuality value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.AdditiveBlending(this System.Drawing.Graphics! graphics, bool value = true) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.BlurRadius(this System.Drawing.Graphics! graphics, float value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CrispRoundedRectangles(this System.Drawing.Graphics! graphics, bool value = true) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CssTextOptions(this System.Drawing.Graphics! graphics, System.Drawing.Text.CssTextOptions? value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points) -> System.Drawing.Graphics!

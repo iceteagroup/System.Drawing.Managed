@@ -405,9 +405,10 @@ internal sealed unsafe partial class GpuPicture
 				description.A2 = (int)Phase(stepY);
 				return true;
 
-			case PathGradientPaint gradient when gradient.TryDescribeRadial(out uint[] colors, out System.Numerics.Matrix3x2 toCircle, out double centerX, out double centerY, out System.Numerics.Vector2 focus):
+			case PathGradientPaint gradient when gradient.TryDescribeRadial(out uint[] colors, out bool byDirection, out System.Numerics.Matrix3x2 toCircle, out double centerX, out double centerY, out System.Numerics.Vector2 focus):
 				description.Kind = GpuPaintKind.Radial;
 				description.Offset = this.Table(colors);
+				description.Stride = byDirection ? 1U : 0U;
 				description.M11 = toCircle.M11;
 				description.M12 = toCircle.M12;
 				description.M21 = toCircle.M21;

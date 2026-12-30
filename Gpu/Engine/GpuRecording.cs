@@ -9,7 +9,7 @@ namespace System.Drawing.Gpu;
 internal sealed class GpuRecording
 {
 	private const int MaxKept = 2;
-	private const int MaxKeptBytes = 1 << 24;
+	private const int MaxKeptBytes = 1 << 26;
 	private static readonly Stack<GpuRecording> Kept = new();
 
 	public GpuList<GpuInstance> Instances { get; } = new();
@@ -49,6 +49,15 @@ internal sealed class GpuRecording
 		lock (Kept)
 		{
 			return Kept.Count > 0 ? Kept.Pop() : new GpuRecording();
+		}
+	}
+
+	/// <summary>Frees the memory of the recordings that nobody uses.</summary>
+	public static void ReleaseKept()
+	{
+		lock (Kept)
+		{
+			Kept.Clear();
 		}
 	}
 

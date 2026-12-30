@@ -145,7 +145,6 @@ internal sealed class PathGradientPaint : IPaintSource
 			}
 		}
 
-		description.ColorTable = this.colorTable;
 		PaintAffine toDevice = PaintAffine.From(description.Transform).Then(PaintAffine.From(worldToDevice));
 		this.valid = toDevice.TryInvert(out this.toBrush)
 			&& (!this.tiled || (this.tileW > 0 && this.tileH > 0));
@@ -155,25 +154,30 @@ internal sealed class PathGradientPaint : IPaintSource
 	/// <remarks>Always false: the brush is transparent outside its boundary.</remarks>
 	public bool IsOpaque => false;
 
+	/// <summary>Gets the colours by blend position, for the next paint with the same colours, if there are any.</summary>
+	internal uint[]? ColorTable => this.colorTable;
+
 	/// <summary>
 	/// Describes the gradient of an ellipse: the colour depends on the distance from the centre point, relative to that of
-	/// the edge in the same direction.
+	/// the edge in the same direction, or only on the direction (all <see cref="Blend.Factors"/> are 0).
 	/// </summary>
-	/// <param name="colors">The premultiplied colours from the edge to the centre, 1025 of them.</param>
+	/// <param name="colors">The premultiplied colours, 1025 of them: from the edge to the centre, or by direction.</param>
+	/// <param name="byDirection">Whether the colours are by direction, from the x axis of the circle to its y axis.</param>
 	/// <param name="toCircle">The matrix from device pixels to a circle of radius 1; it has no translation.</param>
 	/// <param name="centerX">The centre point in device pixels, where the first pixel is from 0 to 1.</param>
 	/// <param name="centerY">See <paramref name="centerX"/>.</param>
 	/// <param name="focus">The centre point in the circle: (0, 0) in its middle.</param>
 	/// <returns><see langword="false"/> for all other gradients.</returns>
-	internal bool TryDescribeRadial(out uint[] colors, out Matrix3x2 toCircle, out double centerX, out double centerY, out Vector2 focus)
+	internal bool TryDescribeRadial(out uint[] colors, out bool byDirection, out Matrix3x2 toCircle, out double centerX, out double centerY, out Vector2 focus)
 	{
 		colors = this.colorTable!;
+		byDirection = this.colorTable is null && Array.TrueForAll(this.factorTable!, static factor => factor == 0F);
 		toCircle = default;
 		centerX = centerY = 0;
 		focus = default;
 		double det = (this.toBrush.M11 * this.toBrush.M22) - (this.toBrush.M12 * this.toBrush.M21);
 		double rx = this.tileW / 2, ry = this.tileH / 2;
-		if (this.colorTable is null || !this.valid || this.tiled || this.focusX != 0 || this.focusY != 0 || this.sectorCount < 8 || det == 0 || !(rx > 0 && ry > 0))
+		if ((this.colorTable is null && !byDirection) || !this.valid || this.tiled || this.focusX != 0 || this.focusY != 0 || this.sectorCount < 8 || det == 0 || !(rx > 0 && ry > 0))
 		{
 			return false;
 		}
@@ -191,6 +195,18 @@ internal sealed class PathGradientPaint : IPaintSource
 			if (Off(this.e1x[i] / rx, this.e1y[i] / ry, focus) || Off((this.e1x[i] + this.e2x[i]) / (2 * rx), (this.e1y[i] + this.e2y[i]) / (2 * ry), focus))
 			{
 				return false;
+			}
+		}
+
+		if (byDirection)
+		{
+			colors = new uint[TableSize + 1];
+			int sector = 0;
+			for (int k = 0; k <= TableSize; k++)
+			{
+				// The first and the last direction are on both sides of a step in the colours.
+				double angle = 2 * Math.PI * Math.Max(1e-5, Math.Min(1 - 1e-5, k / (double)TableSize));
+				colors[k] = this.Shade(rx * Math.Cos(angle) / 32, ry * Math.Sin(angle) / 32, ref sector);
 			}
 		}
 

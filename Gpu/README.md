@@ -86,8 +86,9 @@ sends the drawing itself:
 GpuAcceleration.Mode = GpuMode.Full;
 ```
 
-SDM still works out the edges, the clip and the glyphs on the CPU. The GPU works out the colours, blends, samples the
-images and blurs, for all shapes of a picture together. The pixels stay there until something reads them: `LockBits`,
+The GPU draws antialiased rectangles, rounded rectangles, ellipses and straight lines itself, and their glows
+(`Graphics.BlurRadius`). SDM works out the edges of other paths, the clip and the glyphs on the CPU. The GPU does all
+colours, gradients, blending, images and blurs, for all shapes of a picture together. The pixels stay there until something reads them: `LockBits`,
 `GetPixel`, `Save`, or drawing the bitmap into one that is in memory. A bitmap drawn into another one on the GPU, such as
 a layer, is not copied back at all. A `Bitmap` over your own memory (`scan0`) is complete after `Graphics.Flush` and
 `Graphics.Dispose`.
@@ -99,9 +100,12 @@ application with both settings. These stay on the CPU:
 
 - Bitmaps with a clip or a size below 65,536 pixels (256 x 256), and bitmaps above 16 million pixels.
 - Pixel formats other than `Format32bppPArgb`, `Format32bppArgb` and `Format32bppRgb`.
-- A bitmap that is read again and again while one `Graphics` draws into it, after the fifth time.
+- A bitmap that is read again and again while one `Graphics` draws into it, after the fifth time with fewer than 16
+  drawing calls since the time before.
 
-The pixels differ from the CPU's by about 1 of 255 levels for every translucent shape that covers them. If the GPU fails,
+The pixels differ from the CPU's by about 1 of 255 levels for every translucent shape that covers them. The antialiased
+edges of the shapes that the GPU draws itself can differ by more: it calculates the covered area of a pixel, and the CPU
+counts samples. If the GPU fails,
 what it has drawn since the pixels were last read is lost, as when a window loses its surface: the bitmap has the pixels
 from before, and from then on the CPU draws.
 
@@ -204,7 +208,7 @@ prints the times with and without the package.
 | `Engine/GpuSpeed.cs`, `Engine/GpuWork.cs` | The measurements and the choice |
 | `Engine/GpuSpeedCache.cs` | The file with the measurements |
 | `Engine/GpuOperations.cs`, `Shaders/` | The operations and their compute shaders (WGSL) |
-| `Engine/GpuPicture*.cs`, `Engine/GpuRecording.cs`, `Shaders/picture.wgsl` | Whole pictures |
+| `Engine/GpuPicture*.cs`, `Engine/GpuRecording.cs`, `Shaders/picture.wgsl`, `Shaders/soften.wgsl` | Whole pictures |
 | `Engine/GpuDevice*.cs`, `Engine/Wgpu.cs` | The device and the native calls |
 
 SDM knows only the internal class `System.Drawing.Engine.PixelAccelerator`. While this package is not in use, that is one

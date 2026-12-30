@@ -406,7 +406,7 @@ public partial class PathGradientBrush : Brush
 			&& ReferenceEquals(known.Blend, this.blend) && ReferenceEquals(known.Interpolation, this.interpolationColors);
 		description.ColorTable = same ? known!.Colors : null;
 		PathGradientPaint paint = description.CreatePaint(worldToDevice, pixelOffset);
-		if (!same && description.ColorTable is { } colors)
+		if (!same && paint.ColorTable is { } colors)
 		{
 			this.colorTable = new ColorTable(description.CenterColor, surround, this.blend, this.interpolationColors, colors);
 		}

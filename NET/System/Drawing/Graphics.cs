@@ -327,6 +327,7 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	private float textGamma = 1F;
 	private float textEnhancedContrast;
 	private int canvasOpens;
+	private int canvasDrawings;
 
 	private TextLayoutMode? textLayoutMode;
 

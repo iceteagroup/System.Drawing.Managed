@@ -397,6 +397,25 @@ public class PictureTests : GpuTest
 	}
 
 	[Fact]
+	public void PixelsReadAfterEveryFrameStayOnTheGpu()
+	{
+		Start();
+		GpuAcceleration.Mode = GpuMode.Full;
+		using Bitmap b = new(Width, Height);
+		using Graphics g = Graphics.FromImage(b);
+		for (int i = 0; i < 20; i++)
+		{
+			for (int k = 0; k < 20; k++)
+			{
+				g.FillRectangle(Brushes.Red, i, k, 5, 5);
+			}
+
+			Assert.NotNull(b.Raster.Remote);
+			Assert.Equal(255, b.GetPixel(i, 10).R);
+		}
+	}
+
+	[Fact]
 	public void ALostDevice()
 	{
 		Start();
@@ -582,6 +601,34 @@ public class PictureTests : GpuTest
 			g.ScaleTransform(1, 0.5F);
 			radial.InterpolationColors = new ColorBlend(3) { Colors = new[] { Color.FromArgb(0, 0, 0, 255), Color.Lime, Color.White }, Positions = new[] { 0, 0.4F, 1 } };
 			g.FillRectangle(radial, -120, -120, 240, 240);
+		},
+		["sweep gradients"] = g =>
+		{
+			// The colour of a direction: the centre has no part in it.
+			PointF[] points = new PointF[128];
+			Color[] colors = new Color[128];
+			for (int i = 0; i < points.Length; i++)
+			{
+				double angle = 2 * Math.PI * Math.Min(0.99999, i / 127.0);
+				points[i] = new PointF((float)(150 * Math.Cos(angle)), (float)(150 * Math.Sin(angle)));
+				int step = Math.Min(i, 127 - i);
+				colors[i] = Color.FromArgb(255 - step, 255 - (4 * step), 4 * step, 128);
+			}
+
+			using GraphicsPath path = new();
+			path.AddPolygon(points);
+			using PathGradientBrush sweep = new(path)
+			{
+				CenterPoint = default,
+				SurroundColors = colors,
+				Blend = new Blend(2) { Factors = new[] { 0F, 0F }, Positions = new[] { 0F, 1F } },
+			};
+			g.TranslateTransform(190, 150);
+			g.RotateTransform(33);
+			g.ScaleTransform(1, 0.8F);
+			g.FillRectangle(sweep, -110, -110, 220, 220);
+			sweep.CenterPoint = new PointF(40, 30);
+			g.FillEllipse(sweep, -140, -140, 280, 280);
 		},
 	};
 
