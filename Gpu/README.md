@@ -92,8 +92,10 @@ images and blurs, for all shapes of a picture together. The pixels stay there un
 a layer, is not copied back at all. A `Bitmap` over your own memory (`scan0`) is complete after `Graphics.Flush` and
 `Graphics.Dispose`.
 
-It is never chosen for you, because it does not measure: it helps with a good GPU and pictures that are drawn again as a
-whole, such as animations at high resolutions. Time your application with both settings. These stay on the CPU:
+It is never chosen for you, because it does not measure, and it is often slower than the CPU. On an Apple M1, with the
+pixels read back after every frame, large rotated photos took a third to half of the CPU's time, and hundreds of
+translucent shapes at 4K 14 % less; a window with text, gradients, an enlarged photo and shadows took longer. Time your
+application with both settings. These stay on the CPU:
 
 - Bitmaps with a clip or a size below 65,536 pixels (256 x 256), and bitmaps above 16 million pixels.
 - Pixel formats other than `Format32bppPArgb`, `Format32bppArgb` and `Format32bppRgb`.
