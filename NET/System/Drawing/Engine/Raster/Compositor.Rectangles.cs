@@ -82,6 +82,12 @@ internal sealed partial class Compositor
 		long rb = Math.Min(bb, (long)MathCompat.Clamp(Math.Ceiling(bottom - c), long.MinValue / 2, long.MaxValue / 2));
 		if (rt < rb && cl < cr)
 		{
+			if (this.Canvas is { } canvas)
+			{
+				this.FillCanvas(canvas, (int)cl, (int)rt, (int)(cr - cl), (int)(rb - rt));
+				return true;
+			}
+
 			this.RunRows((int)rt, (int)rb, (int)cl, (int)(cr - cl), 255);
 		}
 
@@ -252,14 +258,6 @@ internal sealed partial class Compositor
 	/// </summary>
 	private void RunRows(int y0, int y1, int x, int length, byte coverage)
 	{
-		if (this.Canvas is { } canvas)
-		{
-			this.BeginCanvas(canvas);
-			this.CanvasFill(canvas, x, y0, length, y1 - y0, coverage);
-			canvas.End();
-			return;
-		}
-
 		PixelLayout layout = this.target.Layout;
 		bool whole = this.ClipIsBounds;
 		if (whole && coverage == 255 && this.paint == null && (this.opaque || (this.copy && !this.gamma))

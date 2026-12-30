@@ -37,6 +37,13 @@ internal sealed partial class Compositor
 		canvas.End();
 	}
 
+	private void FillCanvas(PictureCanvas canvas, int x, int y, int width, int height)
+	{
+		this.BeginCanvas(canvas);
+		this.CanvasFill(canvas, x, y, width, height, 255);
+		canvas.End();
+	}
+
 	private void FillCanvas(PictureCanvas canvas, Polygon polygon, bool antialias, float pixelCenter)
 	{
 		this.BeginCanvas(canvas);

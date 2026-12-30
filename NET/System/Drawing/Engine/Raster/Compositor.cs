@@ -495,6 +495,11 @@ internal sealed partial class Compositor
 		}
 
 		var r = Rectangle.FromLTRB((int)l, (int)t, (int)rr, (int)b);
+		if (this.Canvas is { } canvas)
+		{
+			this.FillCanvas(canvas, r.X, r.Y, r.Width, r.Height);
+			return;
+		}
 
 		this.RunRows(r.Top, r.Bottom, r.Left, r.Width, 255);
 	}

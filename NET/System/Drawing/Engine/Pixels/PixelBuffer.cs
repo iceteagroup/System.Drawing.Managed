@@ -150,10 +150,17 @@ internal sealed unsafe class PixelBuffer
 	/// Gets every byte of the buffer: <see cref="Stride"/> × (<see cref="Height"/> - 1) plus the bytes of the last row.
 	/// </summary>
 	public Span<byte> Span
-		=> this.data is { } d ? d.AsSpan(0, this.byteLength)
-			: this.pointer != null || (this.Home() is null && this.pointer != null) ? new Span<byte>(this.pointer, this.external!.Length)
-			: this.data is { } fetched ? fetched.AsSpan(0, this.byteLength)
-			: default;
+	{
+		get
+		{
+			if (this.data is { } d)
+			{
+				return d.AsSpan(0, this.byteLength);
+			}
+
+			return this.pointer != null ? new Span<byte>(this.pointer, this.external!.Length) : this.FetchedSpan();
+		}
+	}
 
 	/// <summary>Gets every byte of the buffer as memory (owned array or the wrapped caller memory).</summary>
 	public Memory<byte> Memory => (this.data ?? this.Home()) is { } d ? d.AsMemory(0, this.byteLength) : this.external?.Memory ?? default;
@@ -329,6 +336,10 @@ internal sealed unsafe class PixelBuffer
 
 		return Volatile.Read(ref this.data);
 	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private Span<byte> FetchedSpan()
+		=> this.Home() is { } d ? d.AsSpan(0, this.byteLength) : this.pointer != null ? new Span<byte>(this.pointer, this.external!.Length) : default;
 
 	private static void CheckArguments(int width, int height, PixelLayout layout)
 	{
