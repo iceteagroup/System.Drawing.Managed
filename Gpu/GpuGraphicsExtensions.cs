@@ -15,10 +15,10 @@ public static class GpuGraphicsExtensions
 	/// <param name="graphics">The graphics.</param>
 	/// <param name="mode">
 	/// <see cref="GpuMode.Auto"/> to allow the GPU, whether or not <see cref="GpuAcceleration.Mode"/> is set;
-	/// <see cref="GpuMode.Off"/> for the CPU; <see cref="GpuMode.Default"/> to follow the process again.
+	/// <see cref="GpuMode.Full"/> to draw everything there; <see cref="GpuMode.Off"/> for the CPU; <see cref="GpuMode.Default"/> to follow the process again.
 	/// </param>
 	/// <remarks>
-	/// The first <see cref="GpuMode.Auto"/> in the process starts the GPU in the background and does not wait for it.
+	/// The first <see cref="GpuMode.Auto"/> or <see cref="GpuMode.Full"/> in the process starts the GPU in the background and does not wait for it.
 	/// <see cref="Graphics.Save"/> and <see cref="Graphics.Restore(Drawing2D.GraphicsState)"/> do not save and restore
 	/// the setting. <see cref="GpuAcceleration.Mode"/> set to <see cref="GpuMode.Off"/> wins over it.
 	/// </remarks>

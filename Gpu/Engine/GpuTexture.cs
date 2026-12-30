@@ -12,13 +12,13 @@ namespace System.Drawing.Gpu;
 internal sealed class GpuTexture
 {
 	private readonly long bytes;
-	private nint handle;
 	private int references;
+	private int freed;
 
 	/// <summary>Initializes a new instance of the <see cref="GpuTexture"/> class, without a reference.</summary>
 	public GpuTexture(nint handle, int width, int height)
 	{
-		this.handle = handle;
+		this.Handle = handle;
 		this.View = wgpuTextureCreateView(handle, 0);
 		this.Width = width;
 		this.Height = height;
@@ -30,7 +30,7 @@ internal sealed class GpuTexture
 
 	~GpuTexture() => this.Free();
 
-	public nint Handle => this.handle;
+	public nint Handle { get; }
 
 	public nint View { get; }
 
@@ -54,11 +54,10 @@ internal sealed class GpuTexture
 	/// <summary>Frees the memory. The library allows it from any thread, also after the device is released.</summary>
 	public void Free()
 	{
-		nint texture = Interlocked.Exchange(ref this.handle, 0);
-		if (texture != 0)
+		if (Interlocked.Exchange(ref this.freed, 1) == 0)
 		{
 			wgpuTextureViewRelease(this.View);
-			wgpuTextureRelease(texture);
+			wgpuTextureRelease(this.Handle);
 			GC.RemoveMemoryPressure(this.bytes);
 			GC.SuppressFinalize(this);
 		}

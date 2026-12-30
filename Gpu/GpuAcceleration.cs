@@ -26,6 +26,11 @@ namespace System.Drawing;
 /// An operation also runs on the CPU while the GPU starts or works for another thread, and when there is no usable GPU.
 /// Nothing throws because of the GPU: <see cref="Status"/> says what happened. All members are thread-safe.
 /// </para>
+/// <para>
+/// <see cref="GpuMode.Full"/> draws whole pictures on the GPU. A <see cref="Bitmap"/> over memory of the caller is then
+/// complete after <see cref="Graphics.Flush()"/> and <see cref="Graphics.Dispose()"/>; other bitmaps bring their pixels
+/// back when something reads them. When the GPU fails, what it has drawn since then is lost.
+/// </para>
 /// </remarks>
 public static class GpuAcceleration
 {
