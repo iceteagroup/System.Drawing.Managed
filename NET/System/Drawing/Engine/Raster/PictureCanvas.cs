@@ -19,6 +19,9 @@ internal abstract class PictureCanvas : RemotePixels, IShapeCanvas
 	/// <inheritdoc/>
 	public abstract Rectangle Bounds { get; }
 
+	/// <summary>Gets the number of pixels the shapes covered since the pixels moved out, without those of a clear.</summary>
+	public abstract long PaintedPixels { get; }
+
 	/// <inheritdoc/>
 	public abstract void Begin(IPaintSource? paint, uint solid, bool opaque, bool copy, bool gamma, bool additive);
 

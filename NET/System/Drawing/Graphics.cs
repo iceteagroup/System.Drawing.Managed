@@ -328,6 +328,7 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	private float textEnhancedContrast;
 	private int canvasOpens;
 	private int canvasDrawings;
+	private Engine.Raster.PictureCanvas? lastCanvas;
 
 	private TextLayoutMode? textLayoutMode;
 

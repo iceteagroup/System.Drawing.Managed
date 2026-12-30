@@ -413,6 +413,18 @@ public class PictureTests : GpuTest
 			Assert.NotNull(b.Raster.Remote);
 			Assert.Equal(255, b.GetPixel(i, 10).R);
 		}
+
+		using SolidBrush glass = new(Color.FromArgb(40, 0, 0, 255));
+		for (int i = 0; i < 20; i++)
+		{
+			for (int k = 0; k < 4; k++)
+			{
+				g.FillRectangle(glass, 0, 0, Width, Height);
+			}
+
+			Assert.NotNull(b.Raster.Remote);
+			_ = b.GetPixel(0, 0);
+		}
 	}
 
 	[Fact]

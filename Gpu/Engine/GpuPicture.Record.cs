@@ -303,6 +303,7 @@ internal sealed unsafe partial class GpuPicture
 		}
 
 		now.Bounds = Union(now.Bounds, bounds);
+		this.painted += area;
 
 		// What the coverage blends. An opaque colour replaces the pixels and is blended over them alike.
 		GpuReadMode mode = this.gamma ? (this.copy ? GpuReadMode.GammaCopy : GpuReadMode.Gamma) : this.copy && !this.opaque ? GpuReadMode.Copy : GpuReadMode.None;

@@ -36,6 +36,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	// Whether all pixels were zero when they moved out: there is nothing to upload.
 	private bool blank;
 	private volatile bool closed = true;
+	private long painted;
 
 	/// <summary>Initializes a new instance of the <see cref="GpuPicture"/> class, and takes the pixels.</summary>
 	public GpuPicture(GpuEngine engine, GpuDevice gpu, PixelBuffer buffer)
@@ -53,6 +54,9 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 
 	/// <inheritdoc/>
 	public override Rectangle Bounds => this.whole;
+
+	/// <inheritdoc/>
+	public override long PaintedPixels => this.painted;
 
 	/// <inheritdoc/>
 	public override void Fetch()

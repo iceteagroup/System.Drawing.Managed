@@ -457,8 +457,8 @@ public sealed partial class Graphics
 	private PictureCanvas? OpenCanvas(Engine.PixelAccelerator accelerator, PixelBuffer buffer, RasterClip? clip)
 	{
 		// Pixels that something keeps reading while they are drawn would be copied back and forth: they stay in memory.
-		// Drawings between the copies are worth them.
-		const int MaxOpens = 4, WorthACopy = 16;
+		// Many drawings between the copies, or large ones, are worth them.
+		const int MaxOpens = 4, ManyDrawings = 16, ManyTimes = 3;
 		if (this.bandTop != 0 || this.canvasOpens > MaxOpens)
 		{
 			return null;
@@ -469,8 +469,10 @@ public sealed partial class Graphics
 		PictureCanvas? canvas = accelerator.TryOpen(buffer, clip is null ? area : Rectangle.Intersect(area, clip.Bounds), this.Acceleration);
 		if (open && canvas is not null)
 		{
-			this.canvasOpens = this.canvasDrawings >= WorthACopy ? 1 : this.canvasOpens + 1;
+			bool worth = this.canvasDrawings >= ManyDrawings || this.lastCanvas?.PaintedPixels >= ManyTimes * (long)buffer.Width * buffer.Height;
+			this.canvasOpens = worth ? 1 : this.canvasOpens + 1;
 			this.canvasDrawings = 0;
+			this.lastCanvas = canvas;
 		}
 
 		this.canvasDrawings++;
