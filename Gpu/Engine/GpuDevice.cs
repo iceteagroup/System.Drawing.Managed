@@ -72,7 +72,7 @@ internal sealed unsafe partial class GpuDevice
 			// wgpu aborts the process unless the structure is aligned to 8 bytes, which locals are not in 32 bit.
 			byte* memory = stackalloc byte[sizeof(InstanceExtras) + 8];
 			InstanceExtras* extras = (InstanceExtras*)(((nuint)memory + 7) & ~(nuint)7);
-			*extras = new InstanceExtras { SType = 0x00030004, Backends = instanceBackend };
+			*extras = new InstanceExtras { SType = 0x00030004, Backends = instanceBackend, Dx12Swapchain = SwapchainFromVisual };
 			InstanceDescriptor settings = new() { Next = extras };
 			instance = wgpuCreateInstance(&settings);
 			if (instance == 0)

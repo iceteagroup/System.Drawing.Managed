@@ -54,6 +54,10 @@ internal abstract class PictureCanvas : RemotePixels, IShapeCanvas
 	/// <param name="glyph">The glyph.</param>
 	public abstract void Text(in TextMask glyph);
 
+	/// <summary>Multiplies the pixels by the alpha of a mask of the same size, when the GPU holds that too or it is blank.</summary>
+	/// <returns><see langword="false"/> when nothing changed.</returns>
+	public abstract bool TryKeepInside(PixelBuffer mask);
+
 	/// <inheritdoc/>
 	public abstract void End();
 }

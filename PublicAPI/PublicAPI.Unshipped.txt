@@ -126,6 +126,7 @@ System.Drawing.Imaging.PresentResult.Shown = 1 -> System.Drawing.Imaging.Present
 System.Drawing.Imaging.WindowPresenter
 System.Drawing.Imaging.WindowPresenter.Dispose() -> void
 System.Drawing.Imaging.WindowPresenter.TryPresent(System.Drawing.Bitmap! bitmap) -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.WindowPresenter.TryPresent(System.Drawing.Bitmap! bitmap, System.Drawing.Rectangle area) -> System.Drawing.Imaging.PresentResult
 System.Drawing.Markup.MarkupDocument
 System.Drawing.Markup.MarkupDocument.Append(string! text) -> void
 System.Drawing.Markup.MarkupDocument.Draw(System.Drawing.Graphics! graphics, System.Drawing.PointF location) -> void

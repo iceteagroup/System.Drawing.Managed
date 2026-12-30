@@ -2,7 +2,7 @@
 
 namespace System.Drawing.Imaging;
 
-/// <summary>What <see cref="WindowPresenter.TryPresent"/> did.</summary>
+/// <summary>What <see cref="WindowPresenter.TryPresent(Bitmap)"/> did.</summary>
 public enum PresentResult
 {
 	/// <summary>Nothing: read the pixels of the bitmap and show them as without a GPU.</summary>

@@ -7,4 +7,6 @@ internal enum WindowTargetKind
 {
 	MetalLayer,
 	X11Window,
+	Win32Window,
+	WaylandSurface,
 }

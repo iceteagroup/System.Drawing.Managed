@@ -11,9 +11,13 @@ internal sealed unsafe partial class GpuDevice
 	/// <summary>Creates the surface of a window, or returns 0.</summary>
 	public static nint CreateSurface(in WindowTarget target)
 	{
-		SurfaceSource source = target.Kind == WindowTargetKind.MetalLayer
-			? new SurfaceSource { SType = 4, First = target.Handle }
-			: new SurfaceSource { SType = 6, First = target.Display, Second = (ulong)target.Handle };
+		SurfaceSource source = target.Kind switch
+		{
+			WindowTargetKind.MetalLayer => new SurfaceSource { SType = 4, First = target.Handle },
+			WindowTargetKind.X11Window => new SurfaceSource { SType = 6, First = target.Display, Second = (ulong)target.Handle },
+			WindowTargetKind.WaylandSurface => new SurfaceSource { SType = 7, First = target.Display, Second = (ulong)target.Handle },
+			_ => new SurfaceSource { SType = 5, First = target.Display, Second = (ulong)target.Handle },
+		};
 		SurfaceDescriptor descriptor = new() { Next = &source };
 		return wgpuInstanceCreateSurface(instance, &descriptor);
 	}
@@ -74,10 +78,10 @@ internal sealed unsafe partial class GpuDevice
 		}
 	}
 
-	/// <summary>Copies a picture to a configured surface of its size.</summary>
+	/// <summary>Copies an area of a picture to a configured surface of its size.</summary>
 	/// <returns>What happened; <see langword="null"/> when the surface has to be configured again.</returns>
 	/// <exception cref="GpuException">The device failed.</exception>
-	public SurfaceResult? Present(nint surface, GpuTexture picture)
+	public SurfaceResult? Present(nint surface, GpuTexture picture, Rectangle area)
 	{
 		SurfaceTexture next = default;
 		wgpuSurfaceGetCurrentTexture(surface, &next);
@@ -104,7 +108,7 @@ internal sealed unsafe partial class GpuDevice
 			}
 
 			this.Begin();
-			this.Copy(picture, next.Texture, new Rectangle(0, 0, picture.Width, picture.Height), Point.Empty);
+			this.Copy(picture, next.Texture, area, Point.Empty);
 			this.Submit();
 			_ = wgpuSurfacePresent(surface);
 			ThrowIfFailed();
