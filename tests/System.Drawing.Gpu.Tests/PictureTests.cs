@@ -609,7 +609,7 @@ public class PictureTests : GpuTest
 			Color[] colors = new Color[128];
 			for (int i = 0; i < points.Length; i++)
 			{
-				double angle = 2 * Math.PI * Math.Min(0.99999, i / 127.0);
+				double angle = 2 * Math.PI * i / 128;
 				points[i] = new PointF((float)(150 * Math.Cos(angle)), (float)(150 * Math.Sin(angle)));
 				int step = Math.Min(i, 127 - i);
 				colors[i] = Color.FromArgb(255 - step, 255 - (4 * step), 4 * step, 128);
@@ -626,7 +626,7 @@ public class PictureTests : GpuTest
 			g.TranslateTransform(190, 150);
 			g.RotateTransform(33);
 			g.ScaleTransform(1, 0.8F);
-			g.FillRectangle(sweep, -110, -110, 220, 220);
+			g.FillRectangle(sweep, -100, -100, 200, 200);
 			sweep.CenterPoint = new PointF(40, 30);
 			g.FillEllipse(sweep, -140, -140, 280, 280);
 		},
