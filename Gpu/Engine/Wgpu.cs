@@ -90,6 +90,59 @@ internal static unsafe class Wgpu
 		public fixed ulong Rest[32];
 	}
 
+	/// <summary>WGPUSurfaceSourceMetalLayer (a layer) and WGPUSurfaceSourceXlibWindow (a display and a window).</summary>
+	[StructLayout(LayoutKind.Sequential)]
+	public struct SurfaceSource
+	{
+		public nint Next;
+		public int SType;
+		public nint First;
+		public ulong Second;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct SurfaceDescriptor
+	{
+		public SurfaceSource* Next;
+		public StringView Label;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct SurfaceCapabilities
+	{
+		public nint Next;
+		public ulong Usages;
+		public nuint FormatCount;
+		public int* Formats;
+		public nuint PresentModeCount;
+		public int* PresentModes;
+		public nuint AlphaModeCount;
+		public int* AlphaModes;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct SurfaceConfiguration
+	{
+		public nint Next;
+		public nint Device;
+		public int Format;
+		public ulong Usage;
+		public uint Width;
+		public uint Height;
+		public nuint ViewFormatCount;
+		public nint ViewFormats;
+		public int AlphaMode;
+		public int PresentMode;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct SurfaceTexture
+	{
+		public nint Next;
+		public nint Texture;
+		public int Status;
+	}
+
 	[StructLayout(LayoutKind.Sequential)]
 	public struct CallbackInfo
 	{
@@ -563,4 +616,25 @@ internal static unsafe class Wgpu
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern void wgpuDeviceDestroy(nint device);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern nint wgpuInstanceCreateSurface(nint instance, SurfaceDescriptor* descriptor);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern int wgpuSurfaceGetCapabilities(nint surface, nint adapter, SurfaceCapabilities* capabilities);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuSurfaceCapabilitiesFreeMembers(SurfaceCapabilities capabilities);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuSurfaceConfigure(nint surface, SurfaceConfiguration* configuration);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuSurfaceGetCurrentTexture(nint surface, SurfaceTexture* texture);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern int wgpuSurfacePresent(nint surface);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuSurfaceRelease(nint surface);
 }

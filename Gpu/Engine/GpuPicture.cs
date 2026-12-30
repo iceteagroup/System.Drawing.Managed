@@ -52,6 +52,11 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	/// <summary>Gets the device.</summary>
 	public GpuDevice Device => this.gpu;
 
+	/// <summary>
+	/// Gets or sets a value indicating whether only the results of single operations are here (<see cref="GpuMode.Auto"/>).
+	/// </summary>
+	public bool IsKept { get; set; }
+
 	/// <inheritdoc/>
 	public override Rectangle Bounds => this.whole;
 
@@ -69,12 +74,18 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 				return;
 			}
 
-			if (usable)
+			// Without the device the memory keeps the pixels from before.
+			bool changed = !this.dirty.IsEmpty || !this.recording.IsEmpty;
+			if (!(usable && this.engine.Run(this.FetchPixels)) && changed)
 			{
-				this.engine.Run(this.FetchPixels);
+				this.buffer.PixelsLost = true;
 			}
 
-			// Without the device the memory keeps the pixels from before.
+			if (this.IsKept)
+			{
+				this.buffer.KeptReads++;
+			}
+
 			this.Close();
 			this.buffer.MoveIn();
 		}
@@ -105,6 +116,70 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 				this.engine.Exit();
 			}
 		}
+	}
+
+	/// <inheritdoc/>
+	public override bool TryMove(Rectangle area, int dx, int dy)
+	{
+		area = Rectangle.Intersect(area, this.whole);
+		Rectangle target = Rectangle.Intersect(area, new Rectangle(area.X + dx, area.Y + dy, area.Width, area.Height));
+		if (!this.engine.Take(this.gpu))
+		{
+			return false;
+		}
+
+		try
+		{
+			return !this.closed && (target.Width <= 0 || target.Height <= 0 || this.engine.Run(() =>
+			{
+				this.Draw(area);
+				this.Own();
+				GpuTexture copy = this.gpu.Rent(this.whole.Width, this.whole.Height);
+				this.gpu.Begin();
+				this.gpu.Copy(this.texture!, copy, area);
+				this.gpu.Copy(copy, this.texture!, new Rectangle(target.X - dx, target.Y - dy, target.Width, target.Height), target.Location);
+				this.gpu.Submit();
+				this.gpu.Return(copy);
+				this.dirty = Union(this.dirty, target);
+			}));
+		}
+		finally
+		{
+			this.engine.Exit();
+		}
+	}
+
+	/// <summary>Shows the picture in a window.</summary>
+	/// <returns><see langword="false"/> when the window does not have it.</returns>
+	public bool Show(GpuSurface surface)
+	{
+		if (!this.engine.Take(this.gpu))
+		{
+			// The device is gone: the bitmap then says what it lost.
+			this.Fetch();
+			return false;
+		}
+
+		bool shown = false, works;
+		try
+		{
+			works = this.closed || this.engine.Run(() =>
+			{
+				this.Draw(this.whole);
+				shown = surface.Show(this.gpu, this.texture!);
+			});
+		}
+		finally
+		{
+			this.engine.Exit();
+		}
+
+		if (!works)
+		{
+			this.Fetch();
+		}
+
+		return shown;
 	}
 
 	/// <summary>Blurs the pixels of an area.</summary>
@@ -141,6 +216,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 				result.Reset(this.gpu);
 				result.Return();
 				this.dirty = Union(this.dirty, area);
+				this.engine.Count();
 			});
 		}
 		finally
@@ -251,11 +327,11 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 			this.gpu.Draw(this.texture, now, this.noAlpha);
 			this.gpu.Submit();
 			this.dirty = Union(this.dirty, now.Bounds);
+			this.engine.Count();
 		}
 
 		now.Reset(this.gpu);
 		this.ResetLevels();
-		this.engine.Count();
 	}
 
 	/// <summary>Makes sure no other drawing reads the texture before it changes.</summary>

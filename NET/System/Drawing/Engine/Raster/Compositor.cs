@@ -127,8 +127,12 @@ internal sealed partial class Compositor
 	public void Return()
 	{
 		this.target = null!;
-		this.DropEffects();
-		this.Canvas = null;
+		if (DrawingExtras.Used)
+		{
+			this.DropEffects();
+			this.Canvas = null;
+		}
+
 		this.paint = null;
 		this.Clip = null;
 		this.CompositingMode = default;

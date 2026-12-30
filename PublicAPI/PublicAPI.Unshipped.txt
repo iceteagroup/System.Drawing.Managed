@@ -1,4 +1,6 @@
 #nullable enable
+static System.Drawing.Imaging.WindowPresenter.CanPresent(System.Drawing.Bitmap! bitmap) -> bool
+static System.Drawing.Imaging.WindowPresenter.TryMovePixels(System.Drawing.Bitmap! bitmap, System.Drawing.Rectangle area, int dx, int dy) -> bool
 System.Drawing.Barcodes.Barcode
 System.Drawing.Barcodes.Barcode.Columns.get -> int
 System.Drawing.Barcodes.Barcode.Draw(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, System.Drawing.Barcodes.BarcodeStyle? style = null) -> void
@@ -116,6 +118,13 @@ System.Drawing.Graphics.DrawHtml(string? html, System.Drawing.Font! font, System
 System.Drawing.Graphics.DrawMarkdown(string? text, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> void
 System.Drawing.Graphics.MeasureHtml(string? html, System.Drawing.Font! font, float width, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.SizeF
 System.Drawing.Graphics.MeasureMarkdown(string? text, System.Drawing.Font! font, float width, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.SizeF
+System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.PresentResult.InMemory = 0 -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.PresentResult.PixelsLost = 2 -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.PresentResult.Shown = 1 -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.WindowPresenter
+System.Drawing.Imaging.WindowPresenter.Dispose() -> void
+System.Drawing.Imaging.WindowPresenter.TryPresent(System.Drawing.Bitmap! bitmap) -> System.Drawing.Imaging.PresentResult
 System.Drawing.Markup.MarkupDocument
 System.Drawing.Markup.MarkupDocument.Append(string! text) -> void
 System.Drawing.Markup.MarkupDocument.Draw(System.Drawing.Graphics! graphics, System.Drawing.PointF location) -> void

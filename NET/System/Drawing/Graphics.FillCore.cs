@@ -440,6 +440,17 @@ public sealed partial class Graphics
 		compositor.CompositingQuality = (EngineCompositingQuality)this.CompositingQuality;
 		compositor.BoxFilter = this.UseBoxFilter;
 		compositor.Clip = this.GetRasterClip(pixelCenter, buffer);
+		if (Engine.DrawingExtras.Used)
+		{
+			this.SetExtras(compositor, buffer, effects);
+		}
+
+		return compositor;
+	}
+
+	/// <summary>Sets the canvas of the GPU package and the effects.</summary>
+	private void SetExtras(Compositor compositor, PixelBuffer buffer, ShapeEffects effects)
+	{
 		if (Engine.PixelAccelerator.Current is { } accelerator)
 		{
 			compositor.Canvas = this.OpenCanvas(accelerator, buffer, compositor.Clip);
@@ -449,8 +460,6 @@ public sealed partial class Graphics
 		{
 			this.SetEffects(compositor, effects);
 		}
-
-		return compositor;
 	}
 
 	/// <summary>Returns the canvas of the GPU package that draws instead of the memory of the image, if any.</summary>
@@ -486,7 +495,7 @@ public sealed partial class Graphics
 	/// </summary>
 	private void FinishCanvas()
 	{
-		if (this.compositor?.Target is { IsExternal: true, Remote: { } remote })
+		if (Engine.DrawingExtras.Used && this.compositor?.Target is { IsExternal: true, Remote: { } remote })
 		{
 			remote.Fetch();
 		}

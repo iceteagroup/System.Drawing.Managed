@@ -33,6 +33,7 @@ internal sealed unsafe partial class GpuDevice
 	private readonly nint queue;
 	private readonly Limits limits;
 	private readonly Dictionary<string, (nint Pipeline, nint Layout)> pipelines = new();
+	private nint adapter;
 	private readonly Dictionary<string, (nint Handle, ulong Size)> buffers = new();
 	private readonly List<nint> groups = new();
 	private readonly Timer trimmer;
@@ -93,9 +94,10 @@ internal sealed unsafe partial class GpuDevice
 		{
 			return Open(adapter, api, allowSoftware);
 		}
-		finally
+		catch
 		{
 			wgpuAdapterRelease(adapter);
+			throw;
 		}
 	}
 
@@ -127,6 +129,7 @@ internal sealed unsafe partial class GpuDevice
 		string driver = info.Description.ToString();
 		return new GpuDevice(device, $"{name} ({api})", limits)
 		{
+			adapter = adapter,
 			Identity = $"{name} ({api})\t{(driver.Length == 0 ? GpuSpeedCache.WindowsDrivers() : driver)}\t{info.VendorId:x4}:{info.DeviceId:x4}",
 		};
 	}
@@ -160,6 +163,7 @@ internal sealed unsafe partial class GpuDevice
 		wgpuQueueRelease(this.queue);
 		_ = wgpuDevicePoll(this.device, 0, null);
 		wgpuDeviceRelease(this.device);
+		wgpuAdapterRelease(this.adapter);
 	}
 
 	/// <summary>Starts recording an operation.</summary>

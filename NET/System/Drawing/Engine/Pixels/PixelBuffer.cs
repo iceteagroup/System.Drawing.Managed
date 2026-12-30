@@ -136,6 +136,20 @@ internal sealed unsafe class PixelBuffer
 	/// <summary>Gets where the pixels are while they are not in the memory of the buffer, or <see langword="null"/>.</summary>
 	public RemotePixels? Remote => Volatile.Read(ref this.remote);
 
+	/// <summary>
+	/// Gets or sets a value indicating whether <see cref="Remote"/> failed and the memory has older pixels than were drawn.
+	/// </summary>
+	public bool PixelsLost { get; set; }
+
+	/// <summary>Gets or sets a value indicating whether a window shows the pixels (<see cref="Imaging.WindowPresenter"/>).</summary>
+	public bool IsPresented { get; set; }
+
+	/// <summary>
+	/// Gets or sets how often something read the result of a single operation that <see cref="Remote"/> kept, since a window
+	/// last showed it: then keeping it only delays the copy.
+	/// </summary>
+	public int KeptReads { get; set; }
+
 	/// <summary>Gets a value indicating whether nothing has touched the pixels: they are all zero, and have no memory yet.</summary>
 	public bool IsBlank => this.blank;
 
@@ -200,16 +214,7 @@ internal sealed unsafe class PixelBuffer
 			return d.AsSpan(y * this.Stride, length);
 		}
 
-		if (this.pointer == null)
-		{
-			d = this.Home();
-			if (this.pointer == null)
-			{
-				return d.AsSpan(y * this.Stride, length);
-			}
-		}
-
-		return new Span<byte>(this.pointer + ((nint)y * this.Stride), length);
+		return this.pointer != null ? new Span<byte>(this.pointer + ((nint)y * this.Stride), length) : this.FetchedSpan().Slice(y * this.Stride, length);
 	}
 
 	/// <summary>

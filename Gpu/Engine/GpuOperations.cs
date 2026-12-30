@@ -53,10 +53,13 @@ internal static unsafe class GpuOperations
 	}
 
 	/// <summary>Returns the shaders a blur needs.</summary>
-	public static string[] Shaders(in BlurJob job)
+	public static string[] Shaders(in BlurJob job) => Shaders(job.Deviation, job.Alpha != null);
+
+	/// <summary>Returns the shaders a blur needs.</summary>
+	public static string[] Shaders(float deviation, bool alphaOnly)
 	{
-		string name = job.Alpha == null ? "blur" : "blur-alpha";
-		bool even = (BoxSize(job.Deviation) & 1) == 0;
+		string name = alphaOnly ? "blur-alpha" : "blur";
+		bool even = (BoxSize(deviation) & 1) == 0;
 		return new[] { BlurShader(name, rows: false, even), BlurShader(name, rows: true, even) };
 	}
 

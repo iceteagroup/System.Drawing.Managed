@@ -133,10 +133,16 @@ internal sealed unsafe partial class GpuDevice
 	}
 
 	/// <summary>Records a copy between two textures, of the same pixels.</summary>
-	public void Copy(GpuTexture from, GpuTexture to, Rectangle area)
+	public void Copy(GpuTexture from, GpuTexture to, Rectangle area) => this.Copy(from, to, area, area.Location);
+
+	/// <summary>Records a copy between two textures.</summary>
+	public void Copy(GpuTexture from, GpuTexture to, Rectangle area, Point place) => this.Copy(from, to.Handle, area, place);
+
+	/// <summary>Records a copy to a texture that is not a <see cref="GpuTexture"/>.</summary>
+	public void Copy(GpuTexture from, nint to, Rectangle area, Point place)
 	{
 		TexturePlace source = new() { Texture = from.Handle, X = (uint)area.X, Y = (uint)area.Y };
-		TexturePlace target = new() { Texture = to.Handle, X = (uint)area.X, Y = (uint)area.Y };
+		TexturePlace target = new() { Texture = to, X = (uint)place.X, Y = (uint)place.Y };
 		Extent extent = new() { Width = (uint)area.Width, Height = (uint)area.Height, Depth = 1 };
 		wgpuCommandEncoderCopyTextureToTexture(this.encoder, &source, &target, &extent);
 	}

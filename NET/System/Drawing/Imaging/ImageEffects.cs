@@ -96,8 +96,7 @@ namespace System.Drawing.Imaging
 				return;
 			}
 
-			if (PixelAccelerator.Current is { } remote && bitmap.Raster is { Remote: not null } buffer
-				&& remote.TryBlurRemote(buffer, r, deviation, (BlurEdge)edgeMode, null))
+			if (PixelAccelerator.Current is { } remote && remote.TryBlurRemote(bitmap.WritableRaster, r, deviation, (BlurEdge)edgeMode, null, acceleration))
 			{
 				return;
 			}
@@ -194,7 +193,7 @@ namespace System.Drawing.Imaging
 			// Blur the coverage and colour it.
 			uint premultiplied = ColorMath.Premultiply(unchecked((uint)color.ToArgb()));
 			if (PixelAccelerator.Current is { } remote && layer.Raster is { Remote: not null } buffer
-				&& remote.TryBlurRemote(buffer, new Rectangle(0, 0, region.Width, region.Height), deviation, BlurEdge.Transparent, premultiplied))
+				&& remote.TryBlurRemote(buffer, new Rectangle(0, 0, region.Width, region.Height), deviation, BlurEdge.Transparent, premultiplied, graphics.Acceleration))
 			{
 				DrawShadow(graphics, layer, region);
 				return;

@@ -57,6 +57,21 @@ internal sealed partial class Compositor
 
 		if (PixelAccelerator.Current is { } accelerator && !sampler.ReadsFrom(this.target))
 		{
+			if ((this.target.Remote is not null || this.target.IsPresented) && accelerator.TryKeep(this.target, sampler, bounds, acceleration) is { } canvas)
+			{
+				this.Canvas = canvas;
+				try
+				{
+					this.Rasterize(polygon, antialias, pixelCenter);
+				}
+				finally
+				{
+					this.Canvas = null;
+				}
+
+				return;
+			}
+
 			if (!this.TryFillAccelerated(accelerator, polygon, sampler, bounds, acceleration, antialias, pixelCenter, out AcceleratorTiming timing))
 			{
 				this.SetSource(sampler);

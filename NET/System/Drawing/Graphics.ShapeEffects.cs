@@ -39,6 +39,7 @@ public sealed partial class Graphics
 		{
 			this.ThrowIfDisposed();
 			this.additiveBlending = value;
+			Engine.DrawingExtras.Used |= value;
 		}
 	}
 
@@ -72,6 +73,7 @@ public sealed partial class Graphics
 			}
 
 			this.blurRadius = value;
+			Engine.DrawingExtras.Used |= value > 0;
 		}
 	}
 
@@ -79,7 +81,7 @@ public sealed partial class Graphics
 	/// Gets a value indicating whether <see cref="TryFillShape"/> and the like are worth a call: only the GPU package
 	/// calculates shapes.
 	/// </summary>
-	private bool CanCalculateShapes => Engine.PixelAccelerator.Current is not null && this.recorder is null && this.Antialias;
+	private bool CanCalculateShapes => Engine.DrawingExtras.Used && Engine.PixelAccelerator.Current is not null && this.recorder is null && this.Antialias;
 
 	private void SetEffects(Compositor compositor, ShapeEffects effects)
 	{

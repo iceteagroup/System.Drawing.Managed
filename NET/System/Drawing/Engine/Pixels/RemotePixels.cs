@@ -14,6 +14,10 @@ internal abstract class RemotePixels
 	/// </summary>
 	public abstract void Fetch();
 
+	/// <summary>Moves the pixels of an area within it.</summary>
+	/// <returns><see langword="false"/> when nothing changed.</returns>
+	public abstract bool TryMove(Rectangle area, int dx, int dy);
+
 	/// <summary>Forgets the pixels: the buffer is no longer used.</summary>
 	public abstract void Drop();
 }

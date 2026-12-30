@@ -41,6 +41,7 @@ internal sealed class GpuEngine : PixelAccelerator
 	private volatile bool allCompiled;
 	private int busy;
 	private long completed;
+	private int kept;
 	private int starting;
 	private Thread? starter;
 	private Thread? compiler;
@@ -219,6 +220,12 @@ internal sealed class GpuEngine : PixelAccelerator
 			return null;
 		}
 
+		return this.Picture(buffer, area);
+	}
+
+	/// <summary>Returns the picture of a bitmap, and takes its pixels to the GPU when they are not there.</summary>
+	private GpuPicture? Picture(PixelBuffer buffer, Rectangle area)
+	{
 		GpuDevice? gpu = this.device;
 		bool ready = this.state == State.Ready && gpu != null;
 		if (buffer.Remote is GpuPicture open)
@@ -283,8 +290,70 @@ internal sealed class GpuEngine : PixelAccelerator
 	}
 
 	/// <inheritdoc/>
-	public override bool TryBlurRemote(PixelBuffer buffer, Rectangle area, float deviation, BlurEdge edge, uint? tint)
-		=> GpuOperations.Supports(deviation) && buffer.Remote is GpuPicture picture && picture.Blur(area, deviation, edge, tint);
+	public override PictureCanvas? TryKeep(PixelBuffer buffer, ImageSampler sampler, Rectangle region, AcceleratorMode mode)
+		=> this.Allows(mode) && GpuOperations.Supports(sampler, region, out _, out GpuWork work) ? this.Keep(buffer, work, mode, new Rectangle(0, 0, buffer.Width, buffer.Height)) : null;
+
+	/// <summary>
+	/// Returns the picture for one operation that Auto gives to the GPU, or <see langword="null"/> when it does not, or the
+	/// result is better copied to memory at once.
+	/// </summary>
+	private GpuPicture? Keep(PixelBuffer buffer, in GpuWork work, AcceleratorMode mode, Rectangle area)
+	{
+		// Every 16th operation is measured as always, so that the choice stays right. One whose results are read again and
+		// again is not kept, except once in a while.
+		const int Measured = 16, MaxReads = 4, Retry = 64;
+		if (measureOnGpu != null || this.state != State.Ready || buffer.IsExternal || (work.Pixels < MinimumPixels && !ForceForTests)
+			|| (mode == AcceleratorMode.Default ? this.mode : mode) != AcceleratorMode.Auto
+			|| (this.speed is { } known && !known.GpuWins(work, out _)))
+		{
+			return null;
+		}
+
+		if (buffer.Remote is null)
+		{
+			// Without a window the shaders of pictures are not worth compiling.
+			if (!buffer.IsPresented && this.device is not { HasPictures: true } && !ForceForTests)
+			{
+				return null;
+			}
+
+			if (buffer.KeptReads >= MaxReads)
+			{
+				buffer.KeptReads = buffer.KeptReads >= Retry ? MaxReads - 1 : buffer.KeptReads + 1;
+				return null;
+			}
+
+			if (this.speed is not null && (Interlocked.Increment(ref this.kept) % Measured) == 0)
+			{
+				return null;
+			}
+		}
+
+		GpuPicture? picture = this.Picture(buffer, area);
+		picture?.IsKept = true;
+		return picture;
+	}
+
+	/// <inheritdoc/>
+	public override bool TryBlurRemote(PixelBuffer buffer, Rectangle area, float deviation, BlurEdge edge, uint? tint, AcceleratorMode mode)
+	{
+		if (!GpuOperations.Supports(deviation))
+		{
+			return false;
+		}
+
+		GpuPicture? picture = buffer.Remote as GpuPicture;
+		if (picture is null && tint is null && this.Allows(mode)
+			&& (ForceForTests || this.device?.HasPipelines(GpuOperations.Shaders(deviation, alphaOnly: false))) == true)
+		{
+			picture = this.Keep(buffer, GpuWork.Blur(area.Size, shadow: false), mode, area);
+		}
+
+		return picture is not null && picture.Blur(area, deviation, edge, tint);
+	}
+
+	/// <inheritdoc/>
+	public override WindowSurface CreateSurface(in WindowTarget target) => new GpuSurface(this, target);
 
 	/// <summary>Takes a device for a picture, after the operations of other threads.</summary>
 	/// <returns><see langword="false"/> when the device is gone: nothing is held then.</returns>

@@ -124,8 +124,9 @@ public sealed partial class Graphics
 	/// <param name="rect">The rectangle, in world coordinates.</param>
 	private void FillRectangleCore(Brush brush, RectangleF rect)
 	{
-		if ((this.blurRadius > 0F && this.CanCalculateShapes && this.TryFillShape(brush, rect, SizeF.Empty)) || this.TryFillAxisRectangle(brush, rect)
-			|| (this.CanCalculateShapes && this.TryFillShape(brush, rect, SizeF.Empty)))
+		bool calculated = this.CanCalculateShapes;
+		if ((calculated && this.blurRadius > 0F && this.TryFillShape(brush, rect, SizeF.Empty)) || this.TryFillAxisRectangle(brush, rect)
+			|| (calculated && this.TryFillShape(brush, rect, SizeF.Empty)))
 		{
 			return;
 		}
