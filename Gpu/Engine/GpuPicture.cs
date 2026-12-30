@@ -341,22 +341,40 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 			return;
 		}
 
-		byte* pixels = this.gpu.Map(this.texture!, area, out int pitch);
-		Span<byte> home = this.buffer.HomeSpan;
-		for (int y = 0; y < area.Height; y++)
+		// The copy of a large picture is worth several threads.
+		const int BandRows = 64;
+		nint pixels = (nint)this.gpu.Map(this.texture!, area, out int pitch);
+		fixed (byte* p = this.buffer.HomeSpan)
 		{
-			ReadOnlySpan<uint> from = new(pixels + ((long)y * pitch), area.Width);
+			nint home = (nint)p;
+			int length = this.buffer.HomeSpan.Length;
+			ParallelRows.For(
+				0,
+				(area.Height + BandRows - 1) / BandRows,
+				(long)area.Width * BandRows / 2,
+				band => this.CopyHome(pixels, pitch, new Span<byte>((void*)home, length), area, band * BandRows, Math.Min((band + 1) * BandRows, area.Height)));
+		}
+
+		this.gpu.Unmap();
+	}
+
+	/// <summary>Copies rows of the changed area into the memory of the buffer.</summary>
+	private void CopyHome(nint pixels, int pitch, Span<byte> home, Rectangle area, int from, int end)
+	{
+		for (int y = from; y < end; y++)
+		{
+			ReadOnlySpan<uint> row = new((byte*)pixels + ((long)y * pitch), area.Width);
 			Span<uint> to = MemoryMarshal.Cast<byte, uint>(this.HomeRow(home, area.Y + y).Slice(area.X * 4, area.Width * 4));
 			switch (this.buffer.Layout)
 			{
 				case PixelLayout.Format32bppPArgb:
-					from.CopyTo(to);
+					row.CopyTo(to);
 					break;
 				case PixelLayout.Format32bppRgb:
 					for (int x = 0; x < to.Length; x++)
 					{
 						// The unused byte of the pixels nothing changed stays.
-						uint c = from[x] | 0xFF000000u;
+						uint c = row[x] | 0xFF000000u;
 						if (c != (to[x] | 0xFF000000u))
 						{
 							to[x] = c;
@@ -368,7 +386,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 					for (int x = 0; x < to.Length; x++)
 					{
 						// The colours of transparent pixels have more bits in memory: those nothing changed stay.
-						uint c = from[x];
+						uint c = row[x];
 						if (c != to[x] && c != PixelMath.Premultiply(to[x]))
 						{
 							to[x] = PixelMath.Unpremultiply(c);
@@ -378,8 +396,6 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 					break;
 			}
 		}
-
-		this.gpu.Unmap();
 	}
 
 	private Span<byte> HomeRow(Span<byte> home, int y) => home.Slice(y * this.buffer.Stride, this.buffer.Width * 4);

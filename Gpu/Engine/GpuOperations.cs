@@ -298,10 +298,13 @@ internal static unsafe class GpuOperations
 
 		float factor = (rows ? 1f / (1 << shift) : 1f) / product;
 		int near = even ? half - 1 : half;
-		int[] parameters = { lines, length, edge == BlurEdge.Duplicate ? 1 : 0, shift, half, near, half, 0, near, half, half, 0, Bits(factor), 0, 0, 0 };
+
+		// Whole words of the results of blur-alpha.
+		int segment = Math.Max(64, ((3 * d) + 3) & ~3);
+		int[] parameters = { lines, length, edge == BlurEdge.Duplicate ? 1 : 0, shift, half, near, half, 0, near, half, half, 0, Bits(factor), segment, 0, 0 };
 		gpu.Upload("blur-" + id, parameters, uniform: true);
-		int perGroup = shader == "blur" ? 64 : 4 * 64;
-		gpu.Dispatch(BlurShader(shader, rows, even), (uint)((lines + perGroup - 1) / perGroup), 1, "blur-" + id, source, result);
+		int perGroup = shader == "blur" ? 32 : 4 * 32;
+		gpu.Dispatch(BlurShader(shader, rows, even), (uint)((lines + perGroup - 1) / perGroup), (uint)((length + (2 * segment) - 1) / (2 * segment)), "blur-" + id, source, result);
 	}
 
 	/// <summary>

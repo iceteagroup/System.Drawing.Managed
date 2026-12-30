@@ -1,11 +1,13 @@
-// One axis of SDM's three box blurs (GaussianBlur.cs), one invocation per line, all three boxes in one sweep.
+// One axis of SDM's three box blurs (GaussianBlur.cs), one invocation per segment of a line, all three boxes in one sweep.
 // A box is a running sum: next = last + (the value entering) - (the value leaving). The second box reads the first at
 // two places and the third reads the second at two, so four sums of the first box, two of the second and one of the
 // third run side by side, each at its own distance, and no intermediate line is stored. Every box ends at the edges of
 // the line (its outside is transparent, or its first and last value repeated), as in SDM.
+// A segment in the middle of a line starts early enough for all sums to be complete at its first pixel: more work, but
+// far more of it at the same time, which GPUs need.
 // The integer sums are exact modulo 2^32 and the final one fits, so the only rounding is the division.
 // The result is stored transposed: the second pass (the rows) also runs down memory its workgroup shares.
-struct Params { lines: u32, length: i32, duplicate: u32, shift: u32, left: vec4<i32>, right: vec4<i32>, factor: f32 }
+struct Params { lines: u32, length: i32, duplicate: u32, shift: u32, left: vec4<i32>, right: vec4<i32>, factor: f32, segment: i32 }
 
 @group(0) @binding(0) var<uniform> p: Params;
 @group(0) @binding(1) var<storage, read> source: array<u32>;
@@ -30,6 +32,11 @@ fn load(line: u32, i: i32) -> vec4<i32> {
 	return vec4<i32>(i32(c & 0xffu), i32((c >> 8u) & 0xffu), i32((c >> 16u) & 0xffu), i32(c >> 24u)) << vec4<u32>(p.shift);
 }
 
+fn loadFrom(line: u32, i: i32, nothing: i32) -> vec4<i32> {
+	if (i < nothing) { return vec4<i32>(0); }
+	return load(line, i);
+}
+
 // The value of a box at pixel i from the one before, its first value and the change.
 fn next(last: vec4<i32>, i: i32, first: vec4<i32>, change: vec4<i32>) -> vec4<i32> {
 	if (i > 0 && i < p.length) { return last + change; }
@@ -38,7 +45,10 @@ fn next(last: vec4<i32>, i: i32, first: vec4<i32>, change: vec4<i32>) -> vec4<i3
 	return select(last, first, i < 0);
 }
 
-fn blur(line: u32) {
+fn blur(line: u32, index: u32) {
+	let start = i32(index) * p.segment;
+	let end = min(start + p.segment, p.length);
+	if (start >= end) { return; }
 	// The first values of the first and second box.
 	var a0 = vec4<i32>(0);
 	for (var k = -p.left.x; k <= p.right.x; k++) { a0 += load(line, k); }
@@ -60,17 +70,32 @@ fn blur(line: u32) {
 	var b1 = b0 * outside;
 	var b2 = b1;
 	var c = b1 * e;
-	for (var i = -reach; i < p.length; i++) {
-		let x0 = load(line, i + reach);
-		let x1 = load(line, i + reach - d);
-		let x2 = load(line, i + reach - 2 * d);
+	var first = -reach;
+	var nothing = -0x40000000;
+	let all = 2 * d + e;
+	if (start - all > all) {
+		// The values before are taken as zero, and have left the boxes when the segment begins.
+		first = start - all;
+		nothing = first + reach;
+		a1 = vec4<i32>(0);
+		a2 = a1;
+		a3 = a1;
+		a4 = a1;
+		b1 = a1;
+		b2 = a1;
+		c = a1;
+	}
+	for (var i = first; i < end; i++) {
+		let x0 = loadFrom(line, i + reach, nothing);
+		let x1 = loadFrom(line, i + reach - d, nothing);
+		let x2 = loadFrom(line, i + reach - 2 * d, nothing);
 		var x3 = x1;
 		var x4 = x2;
 		if (EVEN) {
-			x3 = load(line, i + reach - e);
-			x4 = load(line, i + reach - e - d);
+			x3 = loadFrom(line, i + reach - e, nothing);
+			x4 = loadFrom(line, i + reach - e - d, nothing);
 		}
-		let x5 = load(line, i + reach - e - 2 * d);
+		let x5 = loadFrom(line, i + reach - e - 2 * d, nothing);
 		let j1 = i + p.right.z;
 		let j2 = j1 - e;
 		a1 = next(a1, j1 + p.right.y, a0, x0 - x1);
@@ -80,7 +105,7 @@ fn blur(line: u32) {
 		b1 = next(b1, j1, b0, a1 - a2);
 		b2 = next(b2, j2, b0, a3 - a4);
 		c += b1 - b2;
-		if (i >= 0) {
+		if (i >= start) {
 			store(line, u32(i), vec4<u32>(vec4<f32>(bitcast<vec4<u32>>(c)) * p.factor + 0.5));
 		}
 	}

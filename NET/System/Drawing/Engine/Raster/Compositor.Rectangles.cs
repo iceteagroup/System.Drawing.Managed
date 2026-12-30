@@ -281,7 +281,7 @@ internal sealed partial class Compositor
 				long pixels = (long)length * (y1 - y0);
 				if (pixels <= int.MaxValue)
 				{
-					MemoryMarshal.Cast<byte, uint>(data.Slice((y0 - this.originY) * stride, (int)pixels * 4)).Fill(value);
+					FillStretch(MemoryMarshal.Cast<byte, uint>(data.Slice((y0 - this.originY) * stride, (int)pixels * 4)), value);
 					return;
 				}
 			}
@@ -308,6 +308,48 @@ internal sealed partial class Compositor
 		{
 			this.ClipRun(y, x, length, coverage);
 		}
+	}
+
+	/// <summary>
+	/// Fills many rows at once. Optimized from the first call on: the runtime can use a slow, instrumented version of
+	/// <see cref="Span{T}.Fill"/> for the first half second of a process.
+	/// </summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization | MethodImplOptions.NoInlining)]
+	private static void FillStretch(Span<uint> pixels, uint value)
+	{
+#if NET
+		ref uint start = ref MemoryMarshal.GetReference(pixels);
+		nuint i = 0, length = (nuint)pixels.Length;
+		if (Vector256.IsHardwareAccelerated && length >= 32)
+		{
+			Vector256<uint> v = Vector256.Create(value);
+			for (; i <= length - 32; i += 32)
+			{
+				v.StoreUnsafe(ref start, i);
+				v.StoreUnsafe(ref start, i + 8);
+				v.StoreUnsafe(ref start, i + 16);
+				v.StoreUnsafe(ref start, i + 24);
+			}
+		}
+		else if (Vector128.IsHardwareAccelerated && length >= 16)
+		{
+			Vector128<uint> v = Vector128.Create(value);
+			for (; i <= length - 16; i += 16)
+			{
+				v.StoreUnsafe(ref start, i);
+				v.StoreUnsafe(ref start, i + 4);
+				v.StoreUnsafe(ref start, i + 8);
+				v.StoreUnsafe(ref start, i + 12);
+			}
+		}
+
+		for (; i < length; i++)
+		{
+			Unsafe.Add(ref start, i) = value;
+		}
+#else
+		pixels.Fill(value);
+#endif
 	}
 
 	/// <summary>Writes <paramref name="value"/> into <paramref name="length"/> pixels (the last vector may overlap the previous one).</summary>

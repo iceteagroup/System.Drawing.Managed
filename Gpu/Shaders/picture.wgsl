@@ -99,7 +99,12 @@ fn sample(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	let first = vec2<i32>(floor(r - radius)) + 1;
 	let last = vec2<i32>(floor(r + radius));
 	var total = vec2<f32>(0.0);
-	for (var i = first.x; i <= last.x; i++) { total.x += weight(p.a.z, (f32(i) - r.x) / p.scale.x); }
+	var across: array<f32, 36>;
+	for (var i = first.x; i <= last.x; i++) {
+		let w = weight(p.a.z, (f32(i) - r.x) / p.scale.x);
+		across[i - first.x] = w;
+		total.x += w;
+	}
 	for (var j = first.y; j <= last.y; j++) { total.y += weight(p.a.z, (f32(j) - r.y) / p.scale.y); }
 	total = select(vec2<f32>(1.0), total, p.scale > vec2<f32>(1.0));
 	var sum = vec4<f32>(0.0);
@@ -108,7 +113,7 @@ fn sample(p: Paint, x: vec2<i32>) -> vec4<f32> {
 		if (wy == 0.0) { continue; }
 		var row = vec4<f32>(0.0);
 		for (var i = first.x; i <= last.x; i++) {
-			row += texel(p, t + vec2<i32>(i, j)) * weight(p.a.z, (f32(i) - r.x) / p.scale.x);
+			row += texel(p, t + vec2<i32>(i, j)) * across[i - first.x];
 		}
 		sum += row * wy;
 	}
