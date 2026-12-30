@@ -204,6 +204,7 @@ public class SharedObjectTests
 		using Font font = new(family, 12f);
 		using Bitmap bitmap = new(1, 1);
 		float lineSpacing = family.GetLineSpacing(FontStyle.Bold);
+		bool italic = family.IsStyleAvailable(FontStyle.Italic);
 		SizeF size;
 		using (Graphics g = Graphics.FromImage(bitmap))
 		{
@@ -218,7 +219,7 @@ public class SharedObjectTests
 			{
 				Assert.Equal(lineSpacing, family.GetLineSpacing(FontStyle.Bold));
 				Assert.Equal(size, g.MeasureString(WorkloadInputs.Texts[2], font));
-				Assert.True(family.IsStyleAvailable(FontStyle.Italic) || !family.IsStyleAvailable(FontStyle.Italic));
+				Assert.Equal(italic, family.IsStyleAvailable(FontStyle.Italic));
 			}
 		});
 	}

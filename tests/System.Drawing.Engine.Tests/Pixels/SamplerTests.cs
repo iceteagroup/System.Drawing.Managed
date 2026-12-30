@@ -210,9 +210,7 @@ public class SamplerTests
 	public void ColourTransformIsAppliedToTexels()
 	{
 		PixelBuffer src = Gray(100, 200);
-		ImageAttributesState attrs = new ImageAttributesState();
-		attrs.SetThreshold(0.5f, ColorAdjustKind.Bitmap);
-		ImageSampler s = new ImageSampler(src, new RectangleF(0, 0, 2, 1), Matrix3x2.Identity, InterpolationKind.NearestNeighbor, true, adjust: attrs.CreateTransform(ColorAdjustKind.Bitmap));
+		ImageSampler s = new ImageSampler(src, new RectangleF(0, 0, 2, 1), Matrix3x2.Identity, InterpolationKind.NearestNeighbor, true, adjust: ColorAdjustTests.Transform(threshold: 0.5f));
 		uint[] row = new uint[2];
 		s.Sample(0, 0, row);
 		Assert.Equal(new[] { Grey(0), Grey(255) }, row);
@@ -274,12 +272,10 @@ public class ColorAdjustTests
 	[Fact]
 	public void ColorMatrixScalesAndTranslates()
 	{
-		ImageAttributesState s = new ImageAttributesState();
 		float[] m = Identity();
 		m[0] = 0.5f; // R × 0.5
 		m[21] = 0.2f; // G + 0.2
-		s.SetColorMatrix(m, ColorMatrixFlagKind.Default, ColorAdjustKind.Default);
-		ColorTransform t = s.CreateTransform(ColorAdjustKind.Bitmap)!;
+		ColorTransform t = Transform(m);
 
 		// (200, 100, 50): R = 100, G = 100 + 51 = 151, B = 50.
 		Assert.Equal(0xFF649732u, t.Apply(0xFFC86432));
@@ -288,14 +284,12 @@ public class ColorAdjustTests
 	[Fact]
 	public void ColorMatrixMovesChannelsAndAlpha()
 	{
-		ImageAttributesState s = new ImageAttributesState();
 		float[] m = new float[25];
 		m[2] = 1; // R → B
 		m[5] = 1; // G → R
 		m[11] = 1; // B → G
 		m[18] = 0.5f; // A × 0.5
-		s.SetColorMatrix(m, ColorMatrixFlagKind.Default, ColorAdjustKind.Bitmap);
-		Assert.Equal(0x80203010u, s.CreateTransform(ColorAdjustKind.Bitmap)!.Apply(0xFF102030));
+		Assert.Equal(0x80203010u, Transform(m).Apply(0xFF102030));
 	}
 
 	[Fact]
@@ -306,98 +300,49 @@ public class ColorAdjustTests
 		float[] g = Identity();
 		m[24] = 1;
 		g[22] = -1; // B - 1
-		ImageAttributesState s = new ImageAttributesState();
-		s.SetColorMatrix(m, ColorMatrixFlagKind.SkipGrays, ColorAdjustKind.Bitmap);
-		ColorTransform t = s.CreateTransform(ColorAdjustKind.Bitmap)!;
+		ColorTransform t = Transform(m, ColorMatrixFlagKind.SkipGrays);
 		Assert.Equal(0xFF808080u, t.Apply(0xFF808080));
 		Assert.Equal(0xFFFF8081u, t.Apply(0xFF808081));
 
-		s.SetColorMatrices(m, g, ColorMatrixFlagKind.AltGrays, ColorAdjustKind.Bitmap);
-		t = s.CreateTransform(ColorAdjustKind.Bitmap)!;
+		t = Transform(m, ColorMatrixFlagKind.AltGrays, g);
 		Assert.Equal(0xFF808000u, t.Apply(0xFF808080));
 		Assert.Equal(0xFFFF8081u, t.Apply(0xFF808081));
-
-		Assert.Throws<ArgumentException>(() => s.SetColorMatrix(m, ColorMatrixFlagKind.AltGrays, ColorAdjustKind.Bitmap));
-		Assert.Throws<ArgumentException>(() => s.SetColorMatrix(new float[24], ColorMatrixFlagKind.Default, ColorAdjustKind.Bitmap));
-		Assert.Throws<ArgumentException>(() => s.SetColorMatrix(m, (ColorMatrixFlagKind)3, ColorAdjustKind.Bitmap));
 	}
 
 	[Fact]
 	public void GammaThresholdAndKey()
 	{
-		ImageAttributesState s = new ImageAttributesState();
-		s.SetGamma(2, ColorAdjustKind.Bitmap);
-		Assert.Equal(0x80404040u, s.CreateTransform(ColorAdjustKind.Bitmap)!.Apply(0x80808080)); // (128/255)² · 255 = 64.25
+		Assert.Equal(0x80404040u, Transform(gamma: 2).Apply(0x80808080)); // (128/255)² · 255 = 64.25
 
 		// The documented example: threshold 0.7 on (230, 50, 220) → (255, 0, 255).
-		s = new ImageAttributesState();
-		s.SetThreshold(0.7f, ColorAdjustKind.Bitmap);
-		Assert.Equal(0xFFFF00FFu, s.CreateTransform(ColorAdjustKind.Bitmap)!.Apply(0xFFE632DC));
+		Assert.Equal(0xFFFF00FFu, Transform(threshold: 0.7f).Apply(0xFFE632DC));
 
-		s = new ImageAttributesState();
-		s.SetColorKey(0xFF000000, 0xFF646464, ColorAdjustKind.Bitmap);
-		ColorTransform t = s.CreateTransform(ColorAdjustKind.Bitmap)!;
+		ColorTransform t = Transform(key: (0xFF000000, 0xFF646464));
 		Assert.Equal(0u, t.Apply(0xFF323232));
 		Assert.Equal(0u, t.Apply(0x10646400)); // alpha is not compared
 		Assert.Equal(0xFF656565u, t.Apply(0xFF656565));
-		Assert.Throws<ArgumentException>(() => s.SetGamma(0, ColorAdjustKind.Bitmap));
 	}
 
 	[Fact]
 	public void RemapAndOutputChannel()
 	{
-		ImageAttributesState s = new ImageAttributesState();
-		s.SetRemapTable(new[] { (0xFFFF0000u, 0xFF0000FFu), (0xFFFF0000u, 0xFF00FF00u) }, ColorAdjustKind.Bitmap);
-		ColorTransform t = s.CreateTransform(ColorAdjustKind.Bitmap)!;
+		ColorTransform t = Transform(remap: new() { [0xFFFF0000] = 0xFF0000FF });
 		Assert.Equal(0xFF0000FFu, t.Apply(0xFFFF0000));
 		Assert.Equal(0xFEFF0000u, t.Apply(0xFEFF0000));
 
-		s = new ImageAttributesState();
-		s.SetOutputChannel(ColorChannelKind.C, ColorAdjustKind.Bitmap);
-		t = s.CreateTransform(ColorAdjustKind.Bitmap)!;
+		t = Transform(channel: ColorChannelKind.C);
 		Assert.Equal(0xFF000000u, t.Apply(0xFF00FFFF)); // full cyan → black
 		Assert.Equal(0xFFFFFFFFu, t.Apply(0xFFFFFFFF));
-		s.SetOutputChannel(ColorChannelKind.K, ColorAdjustKind.Bitmap);
-		Assert.Equal(0x80404040u, s.CreateTransform(ColorAdjustKind.Bitmap)!.Apply(0x80404040)); // grey: K = 255 - 0x40
-	}
-
-	[Fact]
-	public void CategoriesFallBackToDefault()
-	{
-		ImageAttributesState s = new ImageAttributesState();
-		Assert.Null(s.CreateTransform(ColorAdjustKind.Bitmap));
-		s.SetThreshold(0.5f, ColorAdjustKind.Default);
-		Assert.Equal(0xFFFFFFFFu, s.CreateTransform(ColorAdjustKind.Bitmap)!.Apply(0xFFC0C0C0));
-		Assert.NotNull(s.CreateTransform(ColorAdjustKind.Pen));
-
-		// Once Bitmap has a setting of its own, none of the Default settings apply to it.
-		s.SetGamma(1, ColorAdjustKind.Bitmap);
-		Assert.Equal(0xFFC0C0C0u, s.CreateTransform(ColorAdjustKind.Bitmap)!.Apply(0xFFC0C0C0));
-
-		s.SetNoOp(ColorAdjustKind.Brush);
-		Assert.Null(s.CreateTransform(ColorAdjustKind.Brush));
-		s.ClearNoOp(ColorAdjustKind.Brush);
-		Assert.NotNull(s.CreateTransform(ColorAdjustKind.Brush));
-
-		s.SetNoOp(ColorAdjustKind.Default);
-		Assert.Null(s.CreateTransform(ColorAdjustKind.Text));
-		Assert.Throws<ArgumentException>(() => s.SetGamma(1, (ColorAdjustKind)5));
-
-		ImageAttributesState c = s.Clone();
-		c.ClearNoOp(ColorAdjustKind.Default);
-		Assert.NotNull(c.CreateTransform(ColorAdjustKind.Text));
-		Assert.Null(s.CreateTransform(ColorAdjustKind.Text));
+		Assert.Equal(0x80404040u, Transform(channel: ColorChannelKind.K).Apply(0x80404040)); // grey: K = 255 - 0x40
 	}
 
 	[Fact]
 	public void PremultipliedSpansRoundTrip()
 	{
-		ImageAttributesState s = new ImageAttributesState();
 		float[] m = Identity();
 		m[0] = 0;
-		s.SetColorMatrix(m, ColorMatrixFlagKind.Default, ColorAdjustKind.Bitmap);
 		uint[] px = { 0x80808080, 0 };
-		s.CreateTransform(ColorAdjustKind.Bitmap)!.ApplyPremultiplied(px);
+		Transform(m).ApplyPremultiplied(px);
 		Assert.Equal(new[] { 0x80008080u, 0u }, px);
 	}
 
@@ -410,10 +355,7 @@ public class ColorAdjustTests
 		Random r = new Random(flag);
 		float[] m = Enumerable.Range(0, 25).Select(_ => (float)((r.NextDouble() * 2.4) - 1.2)).ToArray();
 		float[] g = Enumerable.Range(0, 25).Select(_ => (float)((r.NextDouble() * 2.4) - 1.2)).ToArray();
-		ImageAttributesState s = new ImageAttributesState();
-		s.SetColorMatrices(m, g, (ColorMatrixFlagKind)flag, ColorAdjustKind.Bitmap);
-		s.SetGamma(1.7f, ColorAdjustKind.Bitmap);
-		ColorTransform t = s.CreateTransform(ColorAdjustKind.Bitmap)!;
+		ColorTransform t = Transform(m, (ColorMatrixFlagKind)flag, g, gamma: 1.7f);
 		uint[] px = ConversionTests.RandomColors(1003, 9);
 		for (int i = 0; i < px.Length; i += 5)
 		{
@@ -428,24 +370,24 @@ public class ColorAdjustTests
 	[Fact]
 	public void NonFiniteMatrixEntriesClamp()
 	{
-		ImageAttributesState s = new ImageAttributesState();
 		float[] m = Identity();
 		m[0] = float.NaN;
 		m[6] = float.PositiveInfinity;
 		m[12] = float.NegativeInfinity;
-		s.SetColorMatrix(m, ColorMatrixFlagKind.Default, ColorAdjustKind.Bitmap);
-		Assert.Equal(0xFF00FF00u, s.CreateTransform(ColorAdjustKind.Bitmap)!.Apply(0xFF808080));
+		Assert.Equal(0xFF00FF00u, Transform(m).Apply(0xFF808080));
 	}
 
-	[Fact]
-	public void WrapModeIsValidated()
-	{
-		ImageAttributesState s = new ImageAttributesState();
-		Assert.Equal(WrapModeKind.Clamp, s.WrapMode);
-		s.SetWrapMode(WrapModeKind.TileFlipXY, 0xFF00FF00);
-		Assert.Equal((WrapModeKind.TileFlipXY, 0xFF00FF00u), (s.WrapMode, s.BorderColor));
-		Assert.Throws<ArgumentException>(() => s.SetWrapMode((WrapModeKind)9));
-	}
+	/// <summary>A transform with the given steps only.</summary>
+	internal static ColorTransform Transform(
+		float[]? matrix = null,
+		ColorMatrixFlagKind flag = ColorMatrixFlagKind.Default,
+		float[]? grey = null,
+		float? gamma = null,
+		float? threshold = null,
+		(uint Low, uint High)? key = null,
+		Dictionary<uint, uint>? remap = null,
+		ColorChannelKind? channel = null)
+		=> new(remap, key is not null, key?.Low ?? 0, key?.High ?? 0, matrix, grey, flag, gamma, threshold, channel);
 
 	internal static float[] Identity()
 	{

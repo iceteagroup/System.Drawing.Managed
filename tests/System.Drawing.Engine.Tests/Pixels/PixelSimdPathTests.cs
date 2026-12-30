@@ -377,17 +377,7 @@ public class PixelSimdPathTests
 
 		foreach (ColorMatrixFlagKind flag in new[] { ColorMatrixFlagKind.Default, ColorMatrixFlagKind.SkipGrays, ColorMatrixFlagKind.AltGrays })
 		{
-			var state = new ImageAttributesState();
-			if (flag == ColorMatrixFlagKind.AltGrays)
-			{
-				state.SetColorMatrices(matrix, grey, flag, ColorAdjustKind.Bitmap);
-			}
-			else
-			{
-				state.SetColorMatrix(matrix, flag, ColorAdjustKind.Bitmap);
-			}
-
-			ColorTransform transform = state.CreateTransform(ColorAdjustKind.Bitmap)!;
+			ColorTransform transform = ColorAdjustTests.Transform(matrix, flag, flag == ColorMatrixFlagKind.AltGrays ? grey : null);
 			SimdPaths.AssertSame(
 				() =>
 				{
@@ -422,9 +412,7 @@ public class PixelSimdPathTests
 
 		foreach (float[] matrix in matrices)
 		{
-			var state = new ImageAttributesState();
-			state.SetColorMatrix(matrix, ColorMatrixFlagKind.Default, ColorAdjustKind.Bitmap);
-			ColorTransform transform = state.CreateTransform(ColorAdjustKind.Bitmap)!;
+			ColorTransform transform = ColorAdjustTests.Transform(matrix);
 			uint[] expected = colours.Select(c => FloatMatrix(c, matrix)).ToArray();
 			string what = "matrix " + string.Join(",", matrix);
 			foreach (int n in Lengths.Append(colours.Length))
@@ -464,9 +452,7 @@ public class PixelSimdPathTests
 	{
 		// The texels of a colour-adjusted DrawImage at whole pixels: convert, adjust, premultiply.
 		var random = new Random(37);
-		var state = new ImageAttributesState();
-		state.SetColorMatrix(new[] { 1f, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0.6f, 0, 0, 0, 0, 0, 1 }, ColorMatrixFlagKind.Default, ColorAdjustKind.Bitmap);
-		ColorTransform transform = state.CreateTransform(ColorAdjustKind.Bitmap)!;
+		ColorTransform transform = ColorAdjustTests.Transform(new[] { 1f, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0.6f, 0, 0, 0, 0, 0, 1 });
 		foreach (PixelLayout layout in new[] { PixelLayout.Format32bppPArgb, PixelLayout.Format32bppArgb, PixelLayout.Format24bppRgb, PixelLayout.Format32bppRgb })
 		{
 			foreach (int n in Lengths)
@@ -510,13 +496,7 @@ public class PixelSimdPathTests
 		foreach (float opacity in new[] { 0f, 0.003f, 0.25f, 0.6f, 0.85f, 1f, 1.5f })
 		{
 			float[] matrix = { 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, opacity, 0, 0, 0, 0, 0, 1 };
-			var state = new ImageAttributesState();
-			state.SetColorMatrix(matrix, ColorMatrixFlagKind.Default, ColorAdjustKind.Bitmap);
-			if (state.CreateTransform(ColorAdjustKind.Bitmap) is not { } transform)
-			{
-				continue;
-			}
-
+			ColorTransform transform = ColorAdjustTests.Transform(matrix);
 			var buffer = new PixelBuffer(1003, 1, PixelLayout.Format32bppPArgb);
 			Span<uint> px = MemoryMarshal.Cast<byte, uint>(buffer.Row(0));
 			for (int i = 0; i < px.Length;)
