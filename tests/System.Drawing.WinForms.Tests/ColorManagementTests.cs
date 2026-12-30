@@ -96,7 +96,7 @@ public sealed class ColorManagementTests : IDisposable
 		this.Compare(file + " Image.FromFile(true)", (Bitmap)lazy, expected, 0);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void HeicCicpColorsAreConverted()
 	{
 		// HEIC is decoded by the system (libheif, WIC, AImageDecoder; ImageIO converts the colors itself).
@@ -108,8 +108,7 @@ public sealed class ColorManagementTests : IDisposable
 		}
 		catch (ArgumentException e) when (e.InnerException is NotSupportedException)
 		{
-			System.Drawing.Engine.Tests.SystemCodecs.Unavailable("HEIC", e.InnerException.Message, this.output);
-			return;
+			throw System.Drawing.Engine.Tests.SystemCodecs.Unavailable("HEIC", e.InnerException.Message);
 		}
 
 		using (plain)

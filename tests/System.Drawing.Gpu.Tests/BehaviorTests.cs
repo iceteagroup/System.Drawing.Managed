@@ -107,13 +107,13 @@ public class BehaviorTests : GpuTest
 		Assert.Throws<ArgumentNullException>("bitmap", () => GpuAcceleration.GaussianBlur(null!, Rectangle.Empty, 3, BlurEdgeMode.Transparent, GpuMode.Auto));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ASoftwareRendererIsNoGpu()
 	{
 		Start();
 		if (!GpuAcceleration.Status.Contains("llvmpipe") && !GpuAcceleration.Status.Contains("Basic Render"))
 		{
-			return;
+			throw new SkipException("This system has a GPU, not a software renderer.");
 		}
 
 		GpuEngine.Instance.ResetForTests();

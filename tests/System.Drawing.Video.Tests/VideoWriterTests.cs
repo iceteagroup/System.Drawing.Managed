@@ -437,12 +437,12 @@ public class VideoWriterTests
 	}
 
 	/// <summary>Another program plays all parts of a long video, not only the first.</summary>
-	[Fact]
+	[SkippableFact]
 	public void FfmpegReadsALongVideo()
 	{
 		if (Run("ffprobe", "-version") is null || Run("ffmpeg", "-version") is null)
 		{
-			return;
+			throw new SkipException("ffmpeg is not installed.");
 		}
 
 		string directory = Path.Combine(Path.GetTempPath(), "sdm-video-" + Guid.NewGuid().ToString("N"));
@@ -481,12 +481,12 @@ public class VideoWriterTests
 	/// What another program makes of the file: ffprobe reads the streams and counts the frames, ffmpeg decodes them. The
 	/// test does nothing on a machine without them.
 	/// </summary>
-	[Fact]
+	[SkippableFact]
 	public void FfmpegReadsTheFile()
 	{
 		if (Run("ffprobe", "-version") is null || Run("ffmpeg", "-version") is null)
 		{
-			return;
+			throw new SkipException("ffmpeg is not installed.");
 		}
 
 		string directory = Path.Combine(Path.GetTempPath(), "sdm-video-" + Guid.NewGuid().ToString("N"));
@@ -537,12 +537,12 @@ public class VideoWriterTests
 	}
 
 	/// <summary>A held picture plays for its whole time in another program.</summary>
-	[Fact]
+	[SkippableFact]
 	public void FfmpegHoldsAHeldPicture()
 	{
 		if (Run("ffprobe", "-version") is null || Run("ffmpeg", "-version") is null)
 		{
-			return;
+			throw new SkipException("ffmpeg is not installed.");
 		}
 
 		string directory = Path.Combine(Path.GetTempPath(), "sdm-video-" + Guid.NewGuid().ToString("N"));

@@ -118,13 +118,13 @@ public class ColorLayerTests
 		Assert.Equal(0u, Pixel(target, 18, 34));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void NotoColorEmojiIsAColorFont()
 	{
 		OpenTypeFace? noto = TestFonts.Load("NotoColorEmoji.ttf");
 		if (noto is null)
 		{
-			return;
+			throw new SkipException("Noto Color Emoji is not installed.");
 		}
 
 		var face = new LayoutFace(noto, false, false);

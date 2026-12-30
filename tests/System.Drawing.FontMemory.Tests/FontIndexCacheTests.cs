@@ -62,14 +62,13 @@ public sealed class FontIndexCacheTests : IDisposable
 		Assert.Equal(scanned.FamilyNames, cached.FamilyNames);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void OnlyAddedAndChangedFilesAreRead()
 	{
 		string[] fonts = SmallFonts(4);
 		if (fonts.Length < 4)
 		{
-			this.output.WriteLine("Skipped: fewer than 4 font files installed");
-			return;
+			throw new SkipException("Fewer than 4 font files installed");
 		}
 
 		string dir = Path.Combine(this.directory, "fonts");
@@ -104,7 +103,7 @@ public sealed class FontIndexCacheTests : IDisposable
 		Assert.Equal(Describe(EngineSystemFonts.Build([dir], [], parallel: false, cachePath: null)), Describe(this.Build(dir, out _)));
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[InlineData("garbage")]
 	[InlineData("truncated")]
 	[InlineData("empty")]
@@ -113,8 +112,7 @@ public sealed class FontIndexCacheTests : IDisposable
 		string[] fonts = SmallFonts(3);
 		if (fonts.Length == 0)
 		{
-			this.output.WriteLine("Skipped: no font files installed");
-			return;
+			throw new SkipException("No font files installed");
 		}
 
 		string dir = Path.Combine(this.directory, "fonts");
@@ -139,14 +137,13 @@ public sealed class FontIndexCacheTests : IDisposable
 		Assert.Equal(0, read);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ConcurrentWritersLeaveAValidCache()
 	{
 		string[] fonts = SmallFonts(8);
 		if (fonts.Length == 0)
 		{
-			this.output.WriteLine("Skipped: no font files installed");
-			return;
+			throw new SkipException("No font files installed");
 		}
 
 		string dir = Path.Combine(this.directory, "fonts");
@@ -172,14 +169,13 @@ public sealed class FontIndexCacheTests : IDisposable
 		Assert.Single(Directory.GetFiles(Path.GetDirectoryName(this.CachePath)!));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void InstanceCoordinatesAndMissingMetricsRoundTrip()
 	{
 		string? file = SmallFonts(1).FirstOrDefault();
 		if (file is null)
 		{
-			this.output.WriteLine("Skipped: no font files installed");
-			return;
+			throw new SkipException("No font files installed");
 		}
 
 		FontFaceInfo face = FontInfoReader.ReadFile(file)[0];

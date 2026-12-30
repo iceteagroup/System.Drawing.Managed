@@ -22,7 +22,7 @@ public class CupsBackendTests(ITestOutputHelper output)
 {
 	private static readonly string? RequiredQueue = Environment.GetEnvironmentVariable("SDM_CUPS_TEST_QUEUE");
 
-	[Fact]
+	[SkippableFact]
 	public void NativeBackend_IsCupsWhenLibcupsLoads()
 	{
 		if (OperatingSystem.IsWindows())
@@ -34,8 +34,7 @@ public class CupsBackendTests(ITestOutputHelper output)
 		if (backend is null)
 		{
 			Assert.Null(RequiredQueue);
-			output.WriteLine("libcups is not installed: no native backend.");
-			return;
+			throw new SkipException("libcups is not installed: no native backend.");
 		}
 
 		Assert.Equal("CupsPrintingBackend", backend.GetType().Name);
@@ -45,13 +44,10 @@ public class CupsBackendTests(ITestOutputHelper output)
 		Assert.Null(PrintingBackend.Current);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void Queue_ListsThePrinterAndItsCapabilities()
 	{
-		if (GetQueue() is not (string queue, PrintingBackend backend))
-		{
-			return;
-		}
+		(string queue, PrintingBackend backend) = GetQueue();
 
 		TestUtil.WithBackend(backend, () =>
 		{
@@ -84,13 +80,10 @@ public class CupsBackendTests(ITestOutputHelper output)
 		});
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void PrintToFile_WritesThePdfOfTheJob()
 	{
-		if (GetQueue() is not (string queue, PrintingBackend backend))
-		{
-			return;
-		}
+		(string queue, PrintingBackend backend) = GetQueue();
 
 		string file = Path.Combine(Path.GetTempPath(), $"sdm-cups-{Guid.NewGuid():N}.pdf");
 		try
@@ -124,13 +117,10 @@ public class CupsBackendTests(ITestOutputHelper output)
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void Print_SendsOnePdfJob_ToTheQueue()
 	{
-		if (GetQueue() is not (string queue, PrintingBackend backend))
-		{
-			return;
-		}
+		(string queue, PrintingBackend backend) = GetQueue();
 
 		string directory = Environment.GetEnvironmentVariable("SDM_CUPS_PDF_DIR")
 			?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PDF");
@@ -231,11 +221,11 @@ public class CupsBackendTests(ITestOutputHelper output)
 
 	/// <summary>Returns the test queue and the CUPS backend, or <see langword="null"/> to skip.</summary>
 	/// <returns>The queue and backend.</returns>
-	private (string Queue, PrintingBackend Backend)? GetQueue()
+	private static (string Queue, PrintingBackend Backend) GetQueue()
 	{
 		if (OperatingSystem.IsWindows())
 		{
-			return null;
+			throw new SkipException("Windows has no CUPS.");
 		}
 
 		PrintingBackend? backend = PrintingBackend.CreateNative();
@@ -243,8 +233,7 @@ public class CupsBackendTests(ITestOutputHelper output)
 		if (backend is null || !backend.GetInstalledPrinters().Contains(queue))
 		{
 			Assert.True(RequiredQueue is null, $"SDM_CUPS_TEST_QUEUE={RequiredQueue} but CUPS has no such queue");
-			output.WriteLine($"No CUPS queue '{queue}': skipped.");
-			return null;
+			throw new SkipException($"No CUPS queue '{queue}'.");
 		}
 
 		return (queue, backend);

@@ -67,13 +67,13 @@ public class ColorLayerTextTests
 		Assert.InRange(c.G, 110, 145);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void EmojiFallBackToTheColorEmojiFont()
 	{
 		// Liberation Sans is bundled; the emoji come from Noto Color Emoji (CBDT) by fallback, when it is installed.
 		if (!File.Exists("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"))
 		{
-			return;
+			throw new SkipException("Noto Color Emoji is not installed.");
 		}
 
 		using Bitmap bitmap = new(80, 80, PixelFormat.Format32bppArgb);

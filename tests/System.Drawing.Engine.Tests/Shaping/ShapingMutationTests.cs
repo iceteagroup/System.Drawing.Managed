@@ -34,7 +34,7 @@ public class ShapingMutationTests
 		this.output = output;
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[InlineData("FreeSerif.ttf", 120)]
 	[InlineData("DejaVuSans.ttf", 150)]
 	[InlineData("FreeSans.ttf", 80)]
@@ -43,7 +43,7 @@ public class ShapingMutationTests
 		string? path = TestFonts.Find(font);
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		byte[] original = File.ReadAllBytes(path);

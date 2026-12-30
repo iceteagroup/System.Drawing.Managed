@@ -88,7 +88,7 @@ public class HintingTests
 	/// Hinted advances equal the vendor's <c>hdmx</c> widths. Runs where Arial is installed (Windows, or Linux with the
 	/// Microsoft core fonts): no font of the repository or of the Linux test machines has an <c>hdmx</c> table.
 	/// </summary>
-	[Theory]
+	[SkippableTheory]
 	[InlineData("arial.ttf", "Arial.ttf", 0.99)]
 	[InlineData("arialbd.ttf", "Arial_Bold.ttf", 0.99)]
 	[InlineData("arialn.ttf", "arialn.ttf", 0.99)]
@@ -97,7 +97,7 @@ public class HintingTests
 		OpenTypeFace? face = LoadInstalledArial(file, coreFontsFile);
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		long total = 0, equal = 0;
@@ -134,7 +134,7 @@ public class HintingTests
 	}
 
 	/// <summary>Every glyph of the installed instructed fonts hints without failing (or fails cleanly) and quickly.</summary>
-	[Theory]
+	[SkippableTheory]
 	[InlineData("LiberationSans-Regular.ttf")]
 	[InlineData("LiberationSerif-Bold.ttf")]
 	[InlineData("DejaVuSans.ttf")]
@@ -148,7 +148,7 @@ public class HintingTests
 		OpenTypeFace? face = TestFonts.Load(file);
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		long failedBefore = HintingFace.FailedGlyphs;
@@ -298,7 +298,7 @@ public class HintingTests
 	/// The hinted outlines of "ag" are the same on a face that hinted nothing before and on one that first hinted other
 	/// glyphs (at the same and other sizes, in both modes): hinting never depends on glyph order.
 	/// </summary>
-	[Theory]
+	[SkippableTheory]
 	[InlineData("Arial.ttf", false)]
 	[InlineData("ArialBold.ttf", false)]
 	[InlineData("LiberationSans-Regular.ttf", true)]
@@ -308,7 +308,7 @@ public class HintingTests
 		string? path = installed ? TestFonts.Find(file) : RepositoryFont(file);
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		float[] sizes = [9, 12, 16, 27];
@@ -351,13 +351,13 @@ public class HintingTests
 	}
 
 	/// <summary>Many threads hint the same face at once: every result equals the single-threaded one.</summary>
-	[Fact]
+	[SkippableFact]
 	public void ConcurrentHintingIsDeterministic()
 	{
 		OpenTypeFace? face = LoadRepositoryFont("LiberationSans-Regular.ttf");
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		int[] glyphs = Enumerable.Range(0, 140).Select(i => (i * 7) % face.GlyphCount).ToArray();
@@ -396,7 +396,7 @@ public class HintingTests
 	}
 
 	/// <summary>Mutated instructed fonts: hinting never throws and never hangs.</summary>
-	[Theory]
+	[SkippableTheory]
 	[InlineData("LiberationSans-Regular.ttf", 120)]
 	[InlineData("LiberationSans-BoldItalic.ttf", 120)]
 	[InlineData("DejaVuSans.ttf", 80)]
@@ -407,7 +407,7 @@ public class HintingTests
 		string? path = RepositoryFont(file) ?? TestFonts.Find(file);
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		byte[] original = File.ReadAllBytes(path);

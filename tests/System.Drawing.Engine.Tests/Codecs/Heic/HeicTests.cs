@@ -24,7 +24,7 @@ public class HeicTests
 
 	public HeicTests(ITestOutputHelper output) => this.output = output;
 
-	[Theory]
+	[SkippableTheory]
 	[InlineData("small.heic", false)]
 	[InlineData("alpha.heic", true)]
 	public void TheSystemDecoderDecodesHeic(string name, bool alpha)
@@ -39,8 +39,7 @@ public class HeicTests
 		}
 		catch (NotSupportedException e)
 		{
-			SystemCodecs.Unavailable("HEIC", e.Message, this.output);
-			return;
+			throw SystemCodecs.Unavailable("HEIC", e.Message);
 		}
 
 		PixelBuffer pixels = image.Frames[0].Pixels;

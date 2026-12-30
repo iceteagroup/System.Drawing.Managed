@@ -28,12 +28,12 @@ public class CodecBenchmarks
 		this.output = output;
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void PngRgba1920x1080()
 	{
 		if (!this.Enabled())
 		{
-			return;
+			throw new SkipException("Set SDM_BENCHMARKS=1 to run the benchmark.");
 		}
 
 		PixelBuffer image = Photo(PixelLayout.Format32bppArgb);
@@ -53,12 +53,12 @@ public class CodecBenchmarks
 		Assert.True(PixelTestHelper.SamePixels(image, PngDecoder.Decode(png).Frames[0].Pixels));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void Bmp24bpp1920x1080()
 	{
 		if (!this.Enabled())
 		{
-			return;
+			throw new SkipException("Set SDM_BENCHMARKS=1 to run the benchmark.");
 		}
 
 		PixelBuffer image = Photo(PixelLayout.Format24bppRgb);

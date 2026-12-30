@@ -56,7 +56,7 @@ public sealed class IndexMetricsTests
 		Assert.True(compared > 0 || !index.Faces.Any());
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void FamilyMetricsAndFontHeightLoadNoFile()
 	{
 		// Every font file of the OS in a collection of its own (lazily loaded, as installed fonts).
@@ -75,8 +75,7 @@ public sealed class IndexMetricsTests
 		FontFamily[] families = collection.Families;
 		if (families.Length == 0)
 		{
-			this.output.WriteLine("Skipped: no font files installed");
-			return;
+			throw new SkipException("No font files installed");
 		}
 
 		foreach (FontFamily family in families)

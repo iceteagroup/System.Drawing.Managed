@@ -1,13 +1,12 @@
 // Copyright (c) Ice Tea Group LLC.
 
-using Xunit.Abstractions;
 using Xunit.Sdk;
 
 namespace System.Drawing.Engine.Tests;
 
 /// <summary>
 /// The codecs of the operating system (HEIC: libheif with an HEVC plugin on Linux, WIC with the HEIF and HEVC extensions
-/// on Windows). A test that needs one returns early where the system has none, unless the environment variable
+/// on Windows). A test that needs one is skipped where the system has none, unless the environment variable
 /// <see cref="RequireVariable"/> is <c>true</c> (CI installs the codecs): then a missing codec fails the test.
 /// Shared by the test projects that decode through the system.
 /// </summary>
@@ -21,19 +20,13 @@ public static class SystemCodecs
 		=> string.Equals(Environment.GetEnvironmentVariable(RequireVariable)?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 
 	/// <summary>
-	/// Reports that a system codec is not available: fails the test when the codecs are required, else writes the reason
-	/// to the test output so that the caller can return.
+	/// The exception for a system codec that is not available: it fails the test when the codecs are required, else it
+	/// reports the test as skipped.
 	/// </summary>
 	/// <param name="codec">The codec, such as "HEIC".</param>
 	/// <param name="reason">The message of the <see cref="NotSupportedException"/>.</param>
-	/// <param name="output">The test output.</param>
-	public static void Unavailable(string codec, string reason, ITestOutputHelper output)
-	{
-		if (Required)
-		{
-			throw new XunitException($"{RequireVariable} is set but no system {codec} decoder is available: {reason}");
-		}
-
-		output.WriteLine($"No {codec} decoder on this system: {reason}");
-	}
+	public static Exception Unavailable(string codec, string reason)
+		=> Required
+			? new XunitException($"{RequireVariable} is set but no system {codec} decoder is available: {reason}")
+			: new Xunit.SkipException($"No {codec} decoder on this system: {reason}");
 }

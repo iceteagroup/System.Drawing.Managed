@@ -173,14 +173,14 @@ public class MutationTests
 		FontInfoReader.ReadMemory(data);
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[MemberData(nameof(Inputs))]
 	public void MutatedFontsOnlyThrowExpectedExceptions(string name, int mutations)
 	{
 		byte[]? original = Load(name);
 		if (original is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Exercise(original);
