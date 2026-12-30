@@ -84,6 +84,25 @@ internal static class GaussianBlur
 	}
 
 	/// <summary>
+	/// Blurs a coverage, one byte per pixel, as <see cref="BlurAlpha"/> blurs alpha: zero outside <paramref name="area"/>.
+	/// </summary>
+	/// <param name="coverage">The rows.</param>
+	/// <param name="stride">The bytes from one row to the next.</param>
+	/// <param name="area">The area to blur.</param>
+	/// <param name="deviation">The standard deviation in pixels.</param>
+	/// <param name="result">The blurred coverage, in rows <c>area.Width</c> bytes apart.</param>
+	public static void BlurCoverage(Span<byte> coverage, int stride, Rectangle area, float deviation, Span<byte> result)
+	{
+		if (result.Length < area.Width * area.Height)
+		{
+			throw new ArgumentException("The buffer is too short.", nameof(result));
+		}
+
+		BlurPlan plan = BlurPlan.Create(deviation);
+		Blur(coverage, stride, area, plan, plan, BlurEdge.Transparent, channels: 1, alphaOut: result, pixelBytes: 1);
+	}
+
+	/// <summary>
 	/// One box over a line of <paramref name="n"/> pixels of <paramref name="channels"/> (4 or 1) integers:
 	/// <c>dst[i] = sum of src[i - left .. i + right]</c>, then <c>(int)(sum × factor + 0.5f)</c> unless
 	/// <paramref name="factor"/> is 0. <paramref name="edge"/> gives the values outside the line.
@@ -466,9 +485,9 @@ internal static class GaussianBlur
 	/// strip together; the rows are blurred in blocks transposed so that a row of pixels becomes a column (the same
 	/// vector passes), and the result is rounded to bytes on the way back.
 	/// </summary>
-	private static unsafe void Blur(Span<byte> data, int stride, Rectangle area, BlurPlan px, BlurPlan py, BlurEdge edge, int channels, Span<byte> alphaOut)
+	private static unsafe void Blur(Span<byte> data, int stride, Rectangle area, BlurPlan px, BlurPlan py, BlurEdge edge, int channels, Span<byte> alphaOut, int pixelBytes = 4)
 	{
-		if (area.Left < 0 || area.Top < 0 || stride < area.Right * 4 || ((long)(area.Bottom - 1) * stride) + ((long)area.Right * 4) > data.Length)
+		if (area.Left < 0 || area.Top < 0 || stride < area.Right * pixelBytes || ((long)(area.Bottom - 1) * stride) + ((long)area.Right * pixelBytes) > data.Length)
 		{
 			throw new ArgumentOutOfRangeException(nameof(area));
 		}
@@ -493,7 +512,7 @@ internal static class GaussianBlur
 					fixed (ushort* planePtr = plane)
 					{
 						// The loop bodies may run on other threads: they get the addresses as integers.
-						nint pixels = (nint)(pixelsPtr + ((long)area.Top * stride) + (area.Left * 4));
+						nint pixels = (nint)(pixelsPtr + ((long)area.Top * stride) + (area.Left * pixelBytes));
 						nint alpha = (nint)alphaPtr;
 						nint middle = (nint)planePtr;
 
@@ -502,7 +521,7 @@ internal static class GaussianBlur
 							fixed (int* work = scratch)
 							{
 								int c0 = c * Lanes;
-								var reader = new BlurSweep.PixelRows((byte*)pixels, stride, c0, Math.Min(Lanes, rowInts - c0), channels);
+								var reader = new BlurSweep.PixelRows((byte*)pixels, stride, c0, Math.Min(Lanes, rowInts - c0), channels, pixelBytes);
 								var writer = new BlurSweep.PlaneRows((ushort*)middle + ((long)c * h * Lanes));
 								BlurSweep.Run(reader, writer, h, py, duplicate, 1f, work);
 							}

@@ -24,6 +24,8 @@ public sealed class GraphicsContainer : MarshalByRefObject
 	private readonly PixelOffsetMode pixelOffsetMode;
 	private readonly bool strictPixelOffset;
 	private readonly bool crispRoundedRectangles;
+	private readonly bool additiveBlending;
+	private readonly float blurRadius;
 	private readonly bool? fractionalGridFitAdvances;
 	private readonly TextSubpixelOrder textSubpixelOrder;
 	private readonly float textGamma;
@@ -57,6 +59,8 @@ public sealed class GraphicsContainer : MarshalByRefObject
 		this.pixelOffsetMode = graphics.PixelOffsetMode;
 		this.strictPixelOffset = graphics.StrictPixelOffset;
 		this.crispRoundedRectangles = graphics.CrispRoundedRectangles;
+		this.additiveBlending = graphics.AdditiveBlending;
+		this.blurRadius = graphics.BlurRadius;
 		this.fractionalGridFitAdvances = graphics.FractionalGridFitAdvancesOverride;
 		this.textSubpixelOrder = graphics.TextSubpixelOrder;
 		this.textGamma = graphics.TextGamma;
@@ -99,6 +103,8 @@ public sealed class GraphicsContainer : MarshalByRefObject
 		graphics.PixelOffsetMode = this.pixelOffsetMode;
 		graphics.StrictPixelOffset = this.strictPixelOffset;
 		graphics.CrispRoundedRectangles = this.crispRoundedRectangles;
+		graphics.AdditiveBlending = this.additiveBlending;
+		graphics.BlurRadius = this.blurRadius;
 		graphics.FractionalGridFitAdvancesOverride = this.fractionalGridFitAdvances;
 		graphics.TextSubpixelOrder = this.textSubpixelOrder;
 		graphics.TextGamma = this.textGamma;

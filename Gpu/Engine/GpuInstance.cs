@@ -18,6 +18,15 @@ internal enum GpuProgram
 
 	/// <summary>Works the pixels out from those before.</summary>
 	Read,
+
+	/// <summary>Blends any colours through the coverage of a shape the GPU calculates.</summary>
+	Shape,
+
+	/// <summary><see cref="Blend"/>, but the colours are added.</summary>
+	AddBlend,
+
+	/// <summary><see cref="Shape"/>, but the colours are added.</summary>
+	AddShape,
 }
 
 /// <summary>The kinds of <see cref="GpuPaint"/>.</summary>
@@ -30,6 +39,7 @@ internal enum GpuPaintKind : uint
 	CopyPicture,
 	SamplePicture,
 	Tint,
+	Radial,
 }
 
 /// <summary>What <see cref="GpuProgram.Read"/> does.</summary>
@@ -42,12 +52,28 @@ internal enum GpuReadMode
 	Text,
 }
 
+/// <summary>The kinds of <see cref="GpuShape"/>.</summary>
+internal enum GpuShapeKind : uint
+{
+	/// <summary>A box with round corners.</summary>
+	Box,
+
+	/// <summary>A blurred circle: a table of its coverage from the centre outwards.</summary>
+	Circle,
+
+	/// <summary>A blurred coverage in the texture of <see cref="GpuBlur"/>.</summary>
+	Blurred,
+}
+
 /// <summary>A rectangle of a picture, with one coverage or the offset of a coverage per pixel.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpuInstance
 {
 	/// <summary>The flag of a single coverage.</summary>
 	public const uint Constant = 0x80000000u;
+
+	/// <summary>The flags of the offset of a <see cref="GpuShape"/> in the data, in words.</summary>
+	public const uint Shape = 0xC0000000u;
 
 	public uint Position;
 	public uint Size;
@@ -91,6 +117,57 @@ internal struct GpuPaint
 	public int AnchorY;
 	public float ScaleX;
 	public float ScaleY;
+}
+
+/// <summary>A shape in the data, as picture.wgsl reads it.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct GpuShape
+{
+	/// <summary>The centre in device pixels; of a blurred coverage what to add to the pixels, in texels.</summary>
+	public System.Numerics.Vector2 Center;
+	public System.Numerics.Vector2 Axis;
+	public System.Numerics.Vector2 Half;
+	public System.Numerics.Vector2 Radii;
+	public System.Numerics.Vector2 HoleRadii;
+	public float Line;
+	public float Deviation;
+	public GpuShapeKind Kind;
+
+	/// <summary>The offset of the table of a circle, in words.</summary>
+	public uint Table;
+
+	/// <summary>The entries of the table per pixel, or the texels of a blurred coverage per pixel.</summary>
+	public float Scale;
+	public uint Unused;
+}
+
+/// <summary>A coverage to blur before the shapes are drawn, as soften.wgsl declares it.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct GpuBlur
+{
+	// The texels of the result.
+	public uint X;
+	public uint Y;
+	public uint Width;
+	public uint Height;
+
+	// The coverage in the data: its first byte and its size. It is zero outside.
+	public uint Offset;
+	public int SourceWidth;
+	public int SourceHeight;
+
+	// The pixels per texel.
+	public int Reduction;
+
+	// The first pixel of the result in the coverage.
+	public int OriginX;
+	public int OriginY;
+
+	// The standard deviation in texels.
+	public float Deviation;
+
+	// Of the first blur: the size of the texture, 16 bits each.
+	public uint Texture;
 }
 
 /// <summary>Instances one program draws.</summary>

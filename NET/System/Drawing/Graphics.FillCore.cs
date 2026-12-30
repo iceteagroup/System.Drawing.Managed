@@ -340,6 +340,7 @@ public sealed partial class Graphics
 			return;
 		}
 
+		bool held = this.HoldEffects(compositor);
 		Rectangle target = compositor.Window;
 		for (int band = 0; band < scans.BandCount; band++)
 		{
@@ -361,6 +362,8 @@ public sealed partial class Graphics
 				}
 			}
 		}
+
+		this.ReleaseEffects(held);
 	}
 
 	/// <summary>Fills device-space figures with a brush.</summary>
@@ -413,7 +416,9 @@ public sealed partial class Graphics
 	/// Returns the compositor bound to the image's pixels, with this graphics' compositing settings and the clip
 	/// converted to scans with <paramref name="pixelCenter"/>.
 	/// </summary>
-	private Compositor GetCompositor(float pixelCenter)
+	/// <param name="pixelCenter">The pixel centre offset.</param>
+	/// <param name="effects">Which of <see cref="BlurRadius"/> and <see cref="AdditiveBlending"/> apply.</param>
+	private Compositor GetCompositor(float pixelCenter, ShapeEffects effects = ShapeEffects.All)
 	{
 		this.ThrowIfDisposed();
 		PixelBuffer buffer = this.image.GetDrawingBuffer();
@@ -438,6 +443,11 @@ public sealed partial class Graphics
 		if (Engine.PixelAccelerator.Current is { } accelerator)
 		{
 			compositor.Canvas = this.OpenCanvas(accelerator, buffer, compositor.Clip);
+		}
+
+		if (this.additiveBlending || this.blurRadius > 0F || compositor.HasEffects)
+		{
+			this.SetEffects(compositor, effects);
 		}
 
 		return compositor;

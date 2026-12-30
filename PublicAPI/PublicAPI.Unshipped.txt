@@ -106,6 +106,10 @@ System.Drawing.Font.LineHeight.get -> float
 System.Drawing.Font.LineHeight.init -> void
 System.Drawing.Font.Weight.get -> int
 System.Drawing.Font.Weight.init -> void
+System.Drawing.Graphics.AdditiveBlending.get -> bool
+System.Drawing.Graphics.AdditiveBlending.set -> void
+System.Drawing.Graphics.BlurRadius.get -> float
+System.Drawing.Graphics.BlurRadius.set -> void
 System.Drawing.Graphics.CrispRoundedRectangles.get -> bool
 System.Drawing.Graphics.CrispRoundedRectangles.set -> void
 System.Drawing.Graphics.DrawHtml(string? html, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> void

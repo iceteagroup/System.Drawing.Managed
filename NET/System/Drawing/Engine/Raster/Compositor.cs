@@ -127,6 +127,7 @@ internal sealed partial class Compositor
 	public void Return()
 	{
 		this.target = null!;
+		this.DropEffects();
 		this.Canvas = null;
 		this.paint = null;
 		this.Clip = null;
@@ -415,7 +416,7 @@ internal sealed partial class Compositor
 
 	private Rectangle DrawBounds()
 	{
-		Rectangle bounds = this.Window;
+		Rectangle bounds = this.Canvas is { } canvas ? canvas.Bounds : this.Window;
 		return this.Clip == null ? bounds : Rectangle.Intersect(bounds, this.Clip.Bounds);
 	}
 

@@ -16,12 +16,15 @@ internal sealed partial class Compositor
 	/// <summary>
 	/// Gets or sets the canvas that draws instead of the memory of <see cref="Target"/>, or <see langword="null"/>.
 	/// </summary>
-	public PictureCanvas? Canvas { get; set; }
+	public IShapeCanvas? Canvas { get; set; }
 
-	private void BeginCanvas(PictureCanvas canvas)
-		=> canvas.Begin(this.paint, this.solid, this.opaque, this.copy, this.gamma);
+	private void BeginCanvas(IShapeCanvas canvas)
+	{
+		bool blend = !this.additive;
+		canvas.Begin(this.paint, this.solid, blend && this.opaque, blend && this.copy, blend && this.gamma, this.additive);
+	}
 
-	private void FillCanvas(PictureCanvas canvas, Polylines figures, FillRule fillRule, Rectangle bounds, bool antialias, float pixelCenter)
+	private void FillCanvas(IShapeCanvas canvas, Polylines figures, FillRule fillRule, Rectangle bounds, bool antialias, float pixelCenter)
 	{
 		this.BeginCanvas(canvas);
 		var sink = new CanvasSink(this, canvas);
@@ -37,14 +40,14 @@ internal sealed partial class Compositor
 		canvas.End();
 	}
 
-	private void FillCanvas(PictureCanvas canvas, int x, int y, int width, int height)
+	private void FillCanvas(IShapeCanvas canvas, int x, int y, int width, int height)
 	{
 		this.BeginCanvas(canvas);
 		this.CanvasFill(canvas, x, y, width, height, 255);
 		canvas.End();
 	}
 
-	private void FillCanvas(PictureCanvas canvas, Polygon polygon, bool antialias, float pixelCenter)
+	private void FillCanvas(IShapeCanvas canvas, Polygon polygon, bool antialias, float pixelCenter)
 	{
 		this.BeginCanvas(canvas);
 		var sink = new CanvasSink(this, canvas);
@@ -53,7 +56,7 @@ internal sealed partial class Compositor
 	}
 
 	/// <summary>The rectangle of <see cref="FillBoxRectangle"/>: the products of its sample columns and rows.</summary>
-	private void FillCanvasBox(PictureCanvas canvas, int left, int right, int countLeft, int countRight, int fullFirst, int fullLast, long firstRow, long lastRow, double top, double bottom, float pixelCenter)
+	private void FillCanvasBox(IShapeCanvas canvas, int left, int right, int countLeft, int countRight, int fullFirst, int fullLast, long firstRow, long lastRow, double top, double bottom, float pixelCenter)
 	{
 		this.BeginCanvas(canvas);
 		for (long row = firstRow; row <= lastRow; row++)
@@ -103,7 +106,7 @@ internal sealed partial class Compositor
 	}
 
 	/// <summary>Adds a rectangle inside the target through the clip.</summary>
-	private void CanvasFill(PictureCanvas canvas, int x, int y, int width, int height, byte coverage)
+	private void CanvasFill(IShapeCanvas canvas, int x, int y, int width, int height, byte coverage)
 	{
 		if (width <= 0 || height <= 0 || coverage == 0)
 		{
@@ -149,10 +152,11 @@ internal sealed partial class Compositor
 	}
 
 	/// <summary>Adds a run through the clip, as <see cref="ClipRun"/> blends it.</summary>
-	private void CanvasRun(PictureCanvas canvas, int y, int x, int length, byte coverage)
+	private void CanvasRun(IShapeCanvas canvas, int y, int x, int length, byte coverage)
 	{
-		int x0 = Math.Max(x, 0), x1 = (int)Math.Min((long)x + length, this.target.Width);
-		if (coverage == 0 || y < 0 || y >= this.target.Height || x0 >= x1)
+		Rectangle bounds = canvas.Bounds;
+		int x0 = Math.Max(x, bounds.X), x1 = (int)Math.Min((long)x + length, bounds.Right);
+		if (coverage == 0 || y < bounds.Y || y >= bounds.Bottom || x0 >= x1)
 		{
 			return;
 		}
@@ -196,10 +200,11 @@ internal sealed partial class Compositor
 	}
 
 	/// <summary>Adds a span through the clip, as <see cref="ClipSpan"/> blends it.</summary>
-	private void CanvasSpan(PictureCanvas canvas, int y, int x, ReadOnlySpan<byte> coverage)
+	private void CanvasSpan(IShapeCanvas canvas, int y, int x, ReadOnlySpan<byte> coverage)
 	{
-		int x0 = Math.Max(x, 0), x1 = (int)Math.Min((long)x + coverage.Length, this.target.Width);
-		if (y < 0 || y >= this.target.Height || x0 >= x1)
+		Rectangle bounds = canvas.Bounds;
+		int x0 = Math.Max(x, bounds.X), x1 = (int)Math.Min((long)x + coverage.Length, bounds.Right);
+		if (y < bounds.Y || y >= bounds.Bottom || x0 >= x1)
 		{
 			return;
 		}
@@ -244,7 +249,7 @@ internal sealed partial class Compositor
 	}
 
 	/// <summary>Adds a coverage mask through the clip, as <see cref="BlendMask"/> blends it.</summary>
-	private void CanvasMask(PictureCanvas canvas, int x, int y, ReadOnlySpan<byte> coverage, int width, int height)
+	private void CanvasMask(IShapeCanvas canvas, int x, int y, ReadOnlySpan<byte> coverage, int width, int height)
 	{
 		if (width <= 0 || height <= 0)
 		{
@@ -364,9 +369,9 @@ internal sealed partial class Compositor
 	private readonly struct CanvasSink : ICoverageSink
 	{
 		private readonly Compositor compositor;
-		private readonly PictureCanvas canvas;
+		private readonly IShapeCanvas canvas;
 
-		public CanvasSink(Compositor compositor, PictureCanvas canvas)
+		public CanvasSink(Compositor compositor, IShapeCanvas canvas)
 		{
 			this.compositor = compositor;
 			this.canvas = canvas;

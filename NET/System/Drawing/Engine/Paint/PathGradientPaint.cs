@@ -102,7 +102,11 @@ internal sealed class PathGradientPaint : IPaintSource
 		this.tileH = bounds.Height;
 
 		// Colour setup.
-		if (description.InterpolationColors is { } colors)
+		if (description.ColorTable is { } known)
+		{
+			this.colorTable = known;
+		}
+		else if (description.InterpolationColors is { } colors)
 		{
 			this.colorTable = new uint[TableSize + 1];
 			GradientRamp.FromColorBlend(colors, this.gamma).Fill(this.colorTable, 0, 1f / TableSize);
@@ -141,6 +145,7 @@ internal sealed class PathGradientPaint : IPaintSource
 			}
 		}
 
+		description.ColorTable = this.colorTable;
 		PaintAffine toDevice = PaintAffine.From(description.Transform).Then(PaintAffine.From(worldToDevice));
 		this.valid = toDevice.TryInvert(out this.toBrush)
 			&& (!this.tiled || (this.tileW > 0 && this.tileH > 0));
@@ -149,6 +154,55 @@ internal sealed class PathGradientPaint : IPaintSource
 	/// <inheritdoc/>
 	/// <remarks>Always false: the brush is transparent outside its boundary.</remarks>
 	public bool IsOpaque => false;
+
+	/// <summary>
+	/// Describes the gradient of an ellipse: the colour depends on the distance from the centre point, relative to that of
+	/// the edge in the same direction.
+	/// </summary>
+	/// <param name="colors">The premultiplied colours from the edge to the centre, 1025 of them.</param>
+	/// <param name="toCircle">The matrix from device pixels to a circle of radius 1; it has no translation.</param>
+	/// <param name="centerX">The centre point in device pixels, where the first pixel is from 0 to 1.</param>
+	/// <param name="centerY">See <paramref name="centerX"/>.</param>
+	/// <param name="focus">The centre point in the circle: (0, 0) in its middle.</param>
+	/// <returns><see langword="false"/> for all other gradients.</returns>
+	internal bool TryDescribeRadial(out uint[] colors, out Matrix3x2 toCircle, out double centerX, out double centerY, out Vector2 focus)
+	{
+		colors = this.colorTable!;
+		toCircle = default;
+		centerX = centerY = 0;
+		focus = default;
+		double det = (this.toBrush.M11 * this.toBrush.M22) - (this.toBrush.M12 * this.toBrush.M21);
+		double rx = this.tileW / 2, ry = this.tileH / 2;
+		if (this.colorTable is null || !this.valid || this.tiled || this.focusX != 0 || this.focusY != 0 || this.sectorCount < 8 || det == 0 || !(rx > 0 && ry > 0))
+		{
+			return false;
+		}
+
+		// The boundary is a polygon: it may be off the ellipse by half a pixel, or by what nobody sees in a large one.
+		double pixel = Math.Sqrt(Math.Abs(det) / (rx * ry)), tolerance = Math.Max(0.015, Math.Min(0.5 * pixel, 0.1));
+		focus = new Vector2((float)((this.cx - this.tileX - rx) / rx), (float)((this.cy - this.tileY - ry) / ry));
+		if (!(focus.Length() < 0.95F))
+		{
+			return false;
+		}
+
+		for (int i = 0; i < this.sectorCount; i++)
+		{
+			if (Off(this.e1x[i] / rx, this.e1y[i] / ry, focus) || Off((this.e1x[i] + this.e2x[i]) / (2 * rx), (this.e1y[i] + this.e2y[i]) / (2 * ry), focus))
+			{
+				return false;
+			}
+		}
+
+		PaintAffine m = this.toBrush;
+		toCircle = new Matrix3x2((float)(m.M11 / rx), (float)(m.M12 / ry), (float)(m.M21 / rx), (float)(m.M22 / ry), 0, 0);
+		double x = this.cx - m.X(0, 0), y = this.cy - m.Y(0, 0);
+		centerX = (((x * m.M22) - (y * m.M21)) / det) + 0.5 - this.pixelOffset;
+		centerY = (((y * m.M11) - (x * m.M12)) / det) + 0.5 - this.pixelOffset;
+		return true;
+
+		bool Off(double px, double py, Vector2 from) => Math.Abs(Math.Sqrt(((px + from.X) * (px + from.X)) + ((py + from.Y) * (py + from.Y))) - 1) > tolerance;
+	}
 
 	/// <inheritdoc/>
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]

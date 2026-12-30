@@ -38,6 +38,9 @@ internal static unsafe class Wgpu
 	// WGPUTextureFormat_BGRA8Unorm
 	public const int Bgra8 = 0x1B;
 
+	// WGPUTextureFormat_R8Unorm
+	public const int R8 = 1;
+
 	[StructLayout(LayoutKind.Sequential)]
 	public struct StringView
 	{
@@ -348,6 +351,23 @@ internal static unsafe class Wgpu
 	}
 
 	[StructLayout(LayoutKind.Sequential)]
+	public struct SamplerDescriptor
+	{
+		public nint Next;
+		public StringView Label;
+		public int AddressU;
+		public int AddressV;
+		public int AddressW;
+		public int MagFilter;
+		public int MinFilter;
+		public int MipmapFilter;
+		public float LodMin;
+		public float LodMax;
+		public int Compare;
+		public ushort Anisotropy;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
 	public struct TexturePlace
 	{
 		public nint Texture;
@@ -378,6 +398,12 @@ internal static unsafe class Wgpu
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern nint wgpuDeviceCreateTexture(nint device, TextureDescriptor* descriptor);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern nint wgpuDeviceCreateSampler(nint device, SamplerDescriptor* descriptor);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuSamplerRelease(nint sampler);
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern nint wgpuTextureCreateView(nint texture, nint descriptor);

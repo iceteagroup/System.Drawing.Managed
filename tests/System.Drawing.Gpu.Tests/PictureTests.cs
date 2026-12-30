@@ -42,6 +42,22 @@ public class PictureTests : GpuTest
 			g.FillEllipse(translucent, 200, 130, 150, 160);
 			g.DrawRectangle(Pens.Black, 5, 5, 380, 280);
 		},
+		["paths"] = g =>
+		{
+			g.Clear(Color.White);
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using SolidBrush translucent = new(Color.FromArgb(120, 30, 90, 200));
+			using Pen pen = new(Color.FromArgb(200, 180, 20, 40), 3.3F);
+			using GraphicsPath path = new();
+			path.AddEllipse(20, 30, 250, 200);
+			path.AddRectangle(new Rectangle(130, 60, 200, 200));
+			g.FillPath(translucent, path);
+			g.DrawPath(pen, path);
+			g.DrawPath(Pens.Black, path);
+			pen.DashStyle = DashStyle.Dash;
+			g.DrawLine(pen, 3, 290, 390, 7);
+			g.FillPie(translucent, 200, 100, 180, 180, 30, 250);
+		},
 		["hairlines"] = g =>
 		{
 			g.SmoothingMode = SmoothingMode.HighQuality;
@@ -224,11 +240,23 @@ public class PictureTests : GpuTest
 
 	[Theory]
 	[MemberData(nameof(Names))]
-	public void Drawing(string name) => ComparePictures(PixelFormat.Format32bppPArgb, Drawings[name], 2);
+	public void Drawing(string name) => Compare(name, null);
 
 	[Theory]
 	[MemberData(nameof(Names))]
-	public void DrawingOverPixels(string name) => ComparePictures(PixelFormat.Format32bppPArgb, Drawings[name], 2, () => Picture(Width, Height));
+	public void DrawingOverPixels(string name) => Compare(name, () => Picture(Width, Height));
+
+	// Antialiased ellipses and lines are calculated by the GPU.
+	private static void Compare(string name, Func<Bitmap>? start)
+	{
+		if (name is "shapes" or "hairlines" or "soft clip" or "layers")
+		{
+			AssertClose(PixelFormat.Format32bppPArgb, (_, g) => Drawings[name](g), start);
+			return;
+		}
+
+		ComparePictures(PixelFormat.Format32bppPArgb, Drawings[name], 2, start);
+	}
 
 	[Theory]
 	[InlineData(PixelFormat.Format32bppRgb)]
@@ -237,7 +265,7 @@ public class PictureTests : GpuTest
 	{
 		foreach (Action<Graphics> draw in Drawings.Values)
 		{
-			ComparePictures(format, draw, 3);
+			AssertClose(format, (_, g) => draw(g), null);
 		}
 	}
 
@@ -427,29 +455,186 @@ public class PictureTests : GpuTest
 		});
 	}
 
+	private static readonly Dictionary<string, Action<Graphics>> Calculated = new()
+	{
+		["ellipses"] = g =>
+		{
+			g.Clear(Color.White);
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using SolidBrush brush = new(Color.FromArgb(180, 30, 90, 200));
+			using Pen pen = new(Color.DarkRed, 5);
+			g.FillEllipse(brush, 20.3F, 30.8F, 250, 200);
+			g.FillEllipse(Brushes.Orange, 280, 20, 90, 90);
+			g.DrawEllipse(pen, 40, 40, 320, 220);
+			g.TranslateTransform(200, 150);
+			g.RotateTransform(30);
+			g.FillEllipse(brush, -120, -30, 240, 60);
+			g.DrawEllipse(Pens.Black, -130, -40, 260, 80);
+			g.ScaleTransform(3, 1);
+			g.FillEllipse(brush, 10, 40, 20, 50);
+		},
+		["dots"] = g =>
+		{
+			g.Clear(Color.Black);
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			for (int i = 0; i < 400; i++)
+			{
+				float r = 0.3F + ((i % 20) * 0.2F);
+				g.FillEllipse(Brushes.White, 10 + ((i % 20) * 19.3F), 8 + ((i / 20) * 14.7F), r, r);
+			}
+		},
+		["rounded rectangles"] = g =>
+		{
+			g.Clear(Color.Beige);
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using SolidBrush brush = new(Color.FromArgb(180, 30, 90, 200));
+			using Pen pen = new(Color.DarkRed, 4);
+			g.FillRoundedRectangle(brush, new RectangleF(20.5F, 20, 200, 150), new SizeF(40, 40));
+			g.DrawRoundedRectangle(pen, new RectangleF(240, 20, 120, 100), new SizeF(30, 50));
+			g.DrawRectangle(pen, 40, 200, 100, 60);
+			g.RotateTransform(-10);
+			g.FillRectangle(brush, 100, 200, 200, 70);
+			g.DrawRectangle(Pens.Black, 100, 200, 200, 70);
+			pen.LineJoin = LineJoin.Round;
+			g.DrawRectangle(pen, 120, 220, 160, 30);
+		},
+		["lines"] = g =>
+		{
+			g.Clear(Color.White);
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			LineCap[] caps = [LineCap.Flat, LineCap.Round, LineCap.Square];
+			for (int i = 0; i < 24; i++)
+			{
+				using Pen pen = new(Color.FromArgb(200, i * 10, 40, 90), 0.5F + (i * 0.7F)) { StartCap = caps[i % 3], EndCap = caps[i % 3] };
+				g.DrawLine(pen, 20 + (i * 15), 20, 390 - (i * 9), 280);
+			}
+		},
+		["glows"] = g =>
+		{
+			g.Clear(Color.Black);
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using Pen pen = new(Color.Cyan, 6) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+			float[] radii = [1, 3, 5, 9, 17, 34];
+			for (int i = 0; i < radii.Length; i++)
+			{
+				g.BlurRadius = radii[i];
+				g.FillEllipse(Brushes.Orange, 10 + (i * 65), 10, 50, 50);
+				g.FillRectangle(Brushes.LightGreen, 10 + (i * 65), 80, 50, 40);
+				g.DrawLine(pen, 10 + (i * 65), 140, 60 + (i * 65), 170);
+				g.FillRoundedRectangle(Brushes.Violet, new RectangleF(10 + (i * 65), 190, 50, 40), new SizeF(20, 20));
+				g.DrawEllipse(pen, 10 + (i * 65), 245, 50, 40);
+			}
+		},
+		["glowing paths"] = g =>
+		{
+			g.Clear(Color.Black);
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using Pen pen = new(Color.Cyan, 6);
+			using Font font = new("DejaVu Sans", 30);
+			float[] radii = [1, 3, 5, 9, 17, 34];
+			for (int i = 0; i < radii.Length; i++)
+			{
+				g.BlurRadius = radii[i];
+				g.DrawLines(pen, new PointF[] { new(-20, 20 + (i * 45)), new(80, 60 + (i * 45)), new(150, 20 + (i * 45)), new(210, 40 + (i * 45)) });
+				g.DrawString("glow", font, Brushes.Orange, 250, 5 + (i * 45));
+			}
+		},
+		["added glows"] = g =>
+		{
+			g.Clear(Color.FromArgb(10, 20, 60));
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			g.AdditiveBlending = true;
+			g.ScaleTransform(2, 2);
+			using SolidBrush brush = new(Color.FromArgb(120, 255, 90, 30));
+			using Pen pen = new(Color.FromArgb(160, 30, 200, 255), 3);
+			using Font font = new("DejaVu Sans", 20);
+			for (int i = 0; i < 8; i++)
+			{
+				g.BlurRadius = i % 3 * 4;
+				g.FillEllipse(brush, 10 + (i * 17), 20 + (i * 6), 40, 40);
+				g.DrawBezier(pen, 0, 10 * i, 60, 150, 120, -20, 200, 140 - (10 * i));
+				g.DrawString("add", font, brush, 10 + (i * 15), 100);
+			}
+		},
+		["clipped glows"] = g =>
+		{
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using Region region = new(new Rectangle(20, 20, 200, 100));
+			region.Union(new Rectangle(150, 80, 230, 200));
+			region.Exclude(new Rectangle(100, 60, 90, 90));
+			g.Clip = region;
+			g.BlurRadius = 12;
+			g.FillEllipse(Brushes.Navy, 30, 30, 340, 240);
+			g.FillPie(Brushes.Red, 60, -60, 200, 200, 20, 100);
+			g.BlurRadius = 0;
+			g.FillEllipse(Brushes.Gold, 130, 70, 100, 100);
+		},
+		["radial gradients"] = g =>
+		{
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using GraphicsPath path = new();
+			path.AddEllipse(-100, -100, 200, 200);
+			using PathGradientBrush radial = new(path) { CenterColor = Color.Yellow, SurroundColors = new[] { Color.FromArgb(0, 255, 0, 0) } };
+			g.TranslateTransform(120, 120);
+			g.FillEllipse(radial, -100, -100, 200, 200);
+			g.TranslateTransform(140, 40);
+			g.RotateTransform(20);
+			g.ScaleTransform(1, 0.5F);
+			radial.InterpolationColors = new ColorBlend(3) { Colors = new[] { Color.FromArgb(0, 0, 0, 255), Color.Lime, Color.White }, Positions = new[] { 0, 0.4F, 1 } };
+			g.FillRectangle(radial, -120, -120, 240, 240);
+		},
+	};
+
+	public static TheoryData<string> CalculatedNames()
+	{
+		TheoryData<string> data = new();
+		foreach (string name in Calculated.Keys)
+		{
+			data.Add(name);
+		}
+
+		return data;
+	}
+
+	/// <summary>The edges are those of a formula, not of samples: they differ, but few and not by much.</summary>
+	[Theory]
+	[MemberData(nameof(CalculatedNames))]
+	public void CalculatedShapesAreClose(string name)
+	{
+		foreach (PixelFormat format in new[] { PixelFormat.Format32bppPArgb, PixelFormat.Format32bppArgb, PixelFormat.Format32bppRgb })
+		{
+			AssertClose(format, (_, g) => Calculated[name](g), null);
+		}
+	}
+
+	// Edges may differ: the CPU counts samples, the GPU calculates the area. "hairlines" consists of little else.
+	private static void AssertClose(PixelFormat format, Action<Bitmap, Graphics> draw, Func<Bitmap>? start)
+	{
+		(uint[] a, uint[] b) = DrawBoth(format, draw, start);
+		long sum = 0;
+		int over = 0, worst = 0, where = 0;
+		for (int i = 0; i < a.Length; i++)
+		{
+			int difference = Difference(a[i], b[i]);
+			sum += difference;
+			over += difference > 24 ? 1 : 0;
+			(worst, where) = difference > worst ? (difference, i) : (worst, where);
+		}
+
+		string report = $"{format}: mean {sum / (double)a.Length:0.000}, {over} pixels over 24, the most {worst} at ({where % Width}, {where / Width}): CPU {a[where]:x8}, GPU {b[where]:x8}";
+		Assert.True(sum < 4 * a.Length && over < a.Length / 20 && worst < 90, report);
+	}
+
 	private static void ComparePictures(PixelFormat format, Action<Graphics> draw, int tolerance, Func<Bitmap>? start = null)
 		=> ComparePictures(format, (_, g) => draw(g), tolerance, start);
 
 	private static void ComparePictures(PixelFormat format, Action<Bitmap, Graphics> draw, int tolerance, Func<Bitmap>? start = null)
 	{
-		Start();
-		GpuAcceleration.Mode = GpuMode.Off;
-		using Bitmap cpu = Draw();
-		Assert.Null(cpu.Raster.Remote);
-		GpuAcceleration.Mode = GpuMode.Full;
-		using Bitmap gpu = Draw();
-		Assert.NotNull(gpu.Raster.Remote);
-		uint[] a = Pixels(cpu), b = Pixels(gpu);
-		Assert.StartsWith("Ready", GpuAcceleration.Status, StringComparison.Ordinal);
+		(uint[] a, uint[] b) = DrawBoth(format, draw, start);
 		int worst = 0, where = 0, over = 0;
 		for (int i = 0; i < a.Length; i++)
 		{
-			int difference = 0;
-			for (int shift = 0; shift < 32; shift += 8)
-			{
-				difference = Math.Max(difference, Math.Abs((int)((a[i] >> shift) & 255) - (int)((b[i] >> shift) & 255)));
-			}
-
+			int difference = Difference(a[i], b[i]);
 			over += difference > tolerance ? 1 : 0;
 			(worst, where) = difference > worst ? (difference, i) : (worst, where);
 		}
@@ -458,6 +643,31 @@ public class PictureTests : GpuTest
 		{
 			Assert.Fail($"{over} pixels differ, the most ({where % Width}, {where / Width}): CPU {a[where]:x8}, GPU {b[where]:x8}");
 		}
+	}
+
+	private static int Difference(uint a, uint b)
+	{
+		int difference = 0;
+		for (int shift = 0; shift < 32; shift += 8)
+		{
+			difference = Math.Max(difference, Math.Abs((int)((a >> shift) & 255) - (int)((b >> shift) & 255)));
+		}
+
+		return difference;
+	}
+
+	private static (uint[] Cpu, uint[] Gpu) DrawBoth(PixelFormat format, Action<Bitmap, Graphics> draw, Func<Bitmap>? start)
+	{
+		Start();
+		GpuAcceleration.Mode = GpuMode.Off;
+		using Bitmap cpu = Draw();
+		Assert.Null(cpu.Raster.Remote);
+		GpuAcceleration.Mode = GpuMode.Full;
+		using Bitmap gpu = Draw();
+		Assert.NotNull(gpu.Raster.Remote);
+		(uint[], uint[]) pixels = (Pixels(cpu), Pixels(gpu));
+		Assert.StartsWith("Ready", GpuAcceleration.Status, StringComparison.Ordinal);
+		return pixels;
 
 		Bitmap Draw()
 		{

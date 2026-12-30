@@ -52,6 +52,9 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	public GpuDevice Device => this.gpu;
 
 	/// <inheritdoc/>
+	public override Rectangle Bounds => this.whole;
+
+	/// <inheritdoc/>
 	public override void Fetch()
 	{
 		bool usable = this.engine.Take(this.gpu);

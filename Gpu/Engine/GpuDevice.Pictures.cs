@@ -12,12 +12,16 @@ namespace System.Drawing.Gpu;
 internal sealed unsafe partial class GpuDevice
 {
 	private const int MaxFreeTextures = 8;
-	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead" };
+	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape" };
+	private static readonly string[] SoftenPrograms = { "fsReduce", "fsSoftenX", "fsSoftenY" };
 
 	private readonly List<GpuTexture> free = new();
 	private readonly Dictionary<(GpuProgram Program, GpuTexture? Image), nint> bound = new();
 	private readonly (nint Pipeline, nint Layout)[] programs = new (nint, nint)[Programs.Length];
+	private readonly (nint Pipeline, nint Layout)[] softening = new (nint, nint)[SoftenPrograms.Length];
+	private readonly GpuTexture?[] softened = new GpuTexture?[2];
 	private GpuTexture? noImage;
+	private nint sampler;
 
 	/// <summary>Gets the largest width and height of a picture.</summary>
 	public int MaxTextureSize
@@ -29,6 +33,9 @@ internal sealed unsafe partial class GpuDevice
 			return (int)Math.Min(known.A[1], 65535);
 		}
 	}
+
+	/// <summary>Gets the largest width and height of the texture of the blurs.</summary>
+	public int BlurTextureSize => Math.Min(4096, this.MaxTextureSize);
 
 	/// <summary>Gets a value indicating whether <see cref="CompilePictures"/> is done.</summary>
 	public bool HasPictures => this.programs[Programs.Length - 1].Pipeline != 0;
@@ -43,38 +50,32 @@ internal sealed unsafe partial class GpuDevice
 		}
 
 		this.Pipeline("load");
-		byte[] code = Encoding.UTF8.GetBytes(Resource("picture.wgsl"));
-		byte[] vertex = Encoding.UTF8.GetBytes("vs");
-		fixed (byte* c = code, vs = vertex)
+		SamplerDescriptor linear = new() { AddressU = 1, AddressV = 1, AddressW = 1, MagFilter = 2, MinFilter = 2, MipmapFilter = 1, LodMax = 32, Anisotropy = 1 };
+		this.sampler = this.sampler != 0 ? this.sampler : wgpuDeviceCreateSampler(this.device, &linear);
+		nint soften = this.Module("soften.wgsl");
+		for (int i = 0; i < SoftenPrograms.Length; i++)
 		{
-			WgslSource source = new() { SType = 2, Code = new StringView { Data = c, Length = (nuint)code.Length } };
-			ModuleDescriptor description = new() { Next = &source };
-			nint module = wgpuDeviceCreateShaderModule(this.device, &description);
-			ThrowIfFailed();
-			for (int i = 0; i < Programs.Length; i++)
-			{
-				byte[] fragment = Encoding.UTF8.GetBytes(Programs[i]);
-				fixed (byte* fs = fragment)
-				{
-					// Premultiplied: one × the source + (1 - its alpha) × the target.
-					BlendState blend = new() { ColorOperation = 1, ColorSource = 2, ColorDestination = 6, AlphaOperation = 1, AlphaSource = 2, AlphaDestination = 6 };
-					ColorTargetState target = new() { Format = Bgra8, Blend = (GpuProgram)i is GpuProgram.Blend or GpuProgram.Plain ? &blend : null, WriteMask = 15 };
-					FragmentState stage = new() { Module = module, EntryPoint = new StringView { Data = fs, Length = (nuint)fragment.Length }, TargetCount = 1, Targets = &target };
-					RenderPipelineDescriptor descriptor = new()
-					{
-						Vertex = new VertexState { Module = module, EntryPoint = new StringView { Data = vs, Length = (nuint)vertex.Length } },
-						Primitive = new PrimitiveState { Topology = 5, FrontFace = 1, CullMode = 1 },
-						Multisample = new MultisampleState { Count = 1, Mask = uint.MaxValue },
-						Fragment = &stage,
-					};
-					nint pipeline = wgpuDeviceCreateRenderPipeline(this.device, &descriptor);
-					ThrowIfFailed();
-					this.programs[i] = (pipeline, wgpuRenderPipelineGetBindGroupLayout(pipeline, 0));
-				}
-			}
-
-			wgpuShaderModuleRelease(module);
+			this.softening[i] = this.RenderPipeline(soften, SoftenPrograms[i], R8, null);
 		}
+
+		wgpuShaderModuleRelease(soften);
+		nint module = this.Module("picture.wgsl");
+
+		// Premultiplied: one × the source + (1 - its alpha) × the target, or + the target.
+		BlendState over = new() { ColorOperation = 1, ColorSource = 2, ColorDestination = 6, AlphaOperation = 1, AlphaSource = 2, AlphaDestination = 6 };
+		BlendState add = new() { ColorOperation = 1, ColorSource = 2, ColorDestination = 2, AlphaOperation = 1, AlphaSource = 2, AlphaDestination = 2 };
+		for (int i = 0; i < Programs.Length; i++)
+		{
+			BlendState* blend = (GpuProgram)i switch
+			{
+				GpuProgram.Replace or GpuProgram.Read => null,
+				GpuProgram.AddBlend or GpuProgram.AddShape => &add,
+				_ => &over,
+			};
+			this.programs[i] = this.RenderPipeline(module, Programs[i], Bgra8, blend);
+		}
+
+		wgpuShaderModuleRelease(module);
 	}
 
 	/// <summary>Returns a texture with undefined contents and one reference.</summary>
@@ -93,18 +94,7 @@ internal sealed unsafe partial class GpuDevice
 			}
 		}
 
-		TextureDescriptor descriptor = new()
-		{
-			Usage = TextureCopySrc | TextureCopyDst | TextureBinding | RenderAttachment,
-			Dimension = 2,
-			Size = new Extent { Width = (uint)width, Height = (uint)height, Depth = 1 },
-			Format = Bgra8,
-			MipLevels = 1,
-			Samples = 1,
-		};
-		nint handle = wgpuDeviceCreateTexture(this.device, &descriptor);
-		ThrowIfFailed();
-		return new GpuTexture(handle, width, height).Share();
+		return this.CreateTexture(width, height, Bgra8, TextureCopySrc | TextureCopyDst | TextureBinding | RenderAttachment);
 	}
 
 	/// <summary>Removes a reference and keeps the texture for the next picture after the last one. Any thread may call it.</summary>
@@ -191,6 +181,11 @@ internal sealed unsafe partial class GpuDevice
 			}
 		}
 
+		if (recording.Blurs.Count > 0)
+		{
+			this.Soften(recording, dataBuffer ?? "data");
+		}
+
 		GpuTexture? before = null;
 		uint? clear = recording.Clear;
 		if (clear is not null && count == 0)
@@ -244,7 +239,15 @@ internal sealed unsafe partial class GpuDevice
 					wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, 0);
 				}
 
-				wgpuRenderPassEncoderDraw(pass, 4, (uint)draw.Count, 0, (uint)draw.First);
+				// Shapes in a row that need nothing else are one draw.
+				int end = draw.First + draw.Count;
+				while (from + 1 < to && draws[levels[from + 1]] is var after && after.First == end && after.Program == program && after.Image == draw.Image)
+				{
+					end += after.Count;
+					from++;
+				}
+
+				wgpuRenderPassEncoderDraw(pass, 4, (uint)(end - draw.First), 0, (uint)draw.First);
 			}
 
 			this.EndPass(pass);
@@ -321,6 +324,107 @@ internal sealed unsafe partial class GpuDevice
 		return order;
 	}
 
+	/// <summary>
+	/// Records the blurs of a recording into a texture: every coverage is reduced, then its rows are blurred, then its
+	/// columns, all coverages at once.
+	/// </summary>
+	private void Soften(GpuRecording recording, string data)
+	{
+		int width = this.BlurTextureSize, height = 256;
+		while (height < recording.BlurRows)
+		{
+			height *= 2;
+		}
+
+		for (int i = 0; i < this.softened.Length; i++)
+		{
+			if (this.softened[i] is null || this.softened[i]!.Height < height)
+			{
+				this.softened[i]?.Free();
+				this.softened[i] = this.CreateTexture(width, Math.Min(height, width), R8, TextureBinding | RenderAttachment);
+			}
+		}
+
+		recording.Blurs.Items[0].Texture = (uint)this.softened[0]!.Width | ((uint)this.softened[0]!.Height << 16);
+		this.UploadList("blurs", recording.Blurs.Items, recording.Blurs.Count);
+		BindGroupEntry* entries = stackalloc BindGroupEntry[3];
+		for (int i = 0; i < SoftenPrograms.Length; i++)
+		{
+			(nint blurs, ulong size) = this.buffers["blurs"];
+			entries[0] = new BindGroupEntry { Binding = 0, Buffer = blurs, Size = size };
+			int count = 2;
+			if (i == 0)
+			{
+				(nint coverage, ulong bytes) = this.buffers[data];
+				entries[1] = new BindGroupEntry { Binding = 1, Buffer = coverage, Size = bytes };
+			}
+			else
+			{
+				entries[1] = new BindGroupEntry { Binding = 2, TextureView = this.softened[(i + 1) % 2]!.View };
+				entries[2] = new BindGroupEntry { Binding = 3, Sampler = this.sampler };
+				count = 3;
+			}
+
+			BindGroupDescriptor descriptor = new() { Layout = this.softening[i].Layout, Count = (nuint)count, Entries = entries };
+			nint group = wgpuDeviceCreateBindGroup(this.device, &descriptor);
+			this.groups.Add(group);
+			nint pass = this.BeginPass(this.softened[i % 2]!, 0);
+			wgpuRenderPassEncoderSetPipeline(pass, this.softening[i].Pipeline);
+			wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, 0);
+			wgpuRenderPassEncoderDraw(pass, 4, (uint)recording.Blurs.Count, 0, 0);
+			this.EndPass(pass);
+		}
+	}
+
+	private nint Module(string file)
+	{
+		byte[] code = Encoding.UTF8.GetBytes(Resource(file));
+		fixed (byte* c = code)
+		{
+			WgslSource source = new() { SType = 2, Code = new StringView { Data = c, Length = (nuint)code.Length } };
+			ModuleDescriptor description = new() { Next = &source };
+			nint module = wgpuDeviceCreateShaderModule(this.device, &description);
+			ThrowIfFailed();
+			return module;
+		}
+	}
+
+	private (nint Pipeline, nint Layout) RenderPipeline(nint module, string program, int format, BlendState* blend)
+	{
+		byte[] vertex = Encoding.UTF8.GetBytes("vs"), fragment = Encoding.UTF8.GetBytes(program);
+		fixed (byte* vs = vertex, fs = fragment)
+		{
+			ColorTargetState target = new() { Format = format, Blend = blend, WriteMask = 15 };
+			FragmentState stage = new() { Module = module, EntryPoint = new StringView { Data = fs, Length = (nuint)fragment.Length }, TargetCount = 1, Targets = &target };
+			RenderPipelineDescriptor descriptor = new()
+			{
+				Vertex = new VertexState { Module = module, EntryPoint = new StringView { Data = vs, Length = (nuint)vertex.Length } },
+				Primitive = new PrimitiveState { Topology = 5, FrontFace = 1, CullMode = 1 },
+				Multisample = new MultisampleState { Count = 1, Mask = uint.MaxValue },
+				Fragment = &stage,
+			};
+			nint pipeline = wgpuDeviceCreateRenderPipeline(this.device, &descriptor);
+			ThrowIfFailed();
+			return (pipeline, wgpuRenderPipelineGetBindGroupLayout(pipeline, 0));
+		}
+	}
+
+	private GpuTexture CreateTexture(int width, int height, int format, ulong usage)
+	{
+		TextureDescriptor descriptor = new()
+		{
+			Usage = usage,
+			Dimension = 2,
+			Size = new Extent { Width = (uint)width, Height = (uint)height, Depth = 1 },
+			Format = format,
+			MipLevels = 1,
+			Samples = 1,
+		};
+		nint handle = wgpuDeviceCreateTexture(this.device, &descriptor);
+		ThrowIfFailed();
+		return new GpuTexture(handle, width, height).Share();
+	}
+
 	private void UploadList<T>(string buffer, T[] items, int count)
 		where T : unmanaged
 	{
@@ -349,7 +453,7 @@ internal sealed unsafe partial class GpuDevice
 			return known;
 		}
 
-		BindGroupEntry* entries = stackalloc BindGroupEntry[6];
+		BindGroupEntry* entries = stackalloc BindGroupEntry[7];
 		string[] names = { "globals", "instances", "paints", data };
 		for (int i = 0; i < names.Length; i++)
 		{
@@ -362,6 +466,11 @@ internal sealed unsafe partial class GpuDevice
 		if (program == GpuProgram.Read)
 		{
 			entries[count++] = new BindGroupEntry { Binding = 5, TextureView = before!.View };
+		}
+		else if (program is GpuProgram.Shape or GpuProgram.AddShape)
+		{
+			entries[count++] = new BindGroupEntry { Binding = 6, TextureView = (this.softened[0] ?? (this.noImage ??= this.Rent(1, 1))).View };
+			entries[count++] = new BindGroupEntry { Binding = 7, Sampler = this.sampler };
 		}
 
 		BindGroupDescriptor descriptor = new() { Layout = this.programs[(int)program].Layout, Count = (nuint)count, Entries = entries };
@@ -410,6 +519,12 @@ internal sealed unsafe partial class GpuDevice
 
 	private void ReleaseTextures()
 	{
+		for (int i = 0; i < this.softened.Length; i++)
+		{
+			this.softened[i]?.Free();
+			this.softened[i] = null;
+		}
+
 		lock (this.free)
 		{
 			foreach (GpuTexture texture in this.free)
@@ -425,12 +540,23 @@ internal sealed unsafe partial class GpuDevice
 	{
 		this.ReleaseTextures();
 		this.noImage?.Free();
-		foreach ((nint pipeline, nint layout) in this.programs)
+		if (this.sampler != 0)
 		{
-			if (pipeline != 0)
+			wgpuSamplerRelease(this.sampler);
+		}
+
+		Release(this.programs);
+		Release(this.softening);
+
+		static void Release((nint Pipeline, nint Layout)[] all)
+		{
+			foreach ((nint pipeline, nint layout) in all)
 			{
-				wgpuBindGroupLayoutRelease(layout);
-				wgpuRenderPipelineRelease(pipeline);
+				if (pipeline != 0)
+				{
+					wgpuBindGroupLayoutRelease(layout);
+					wgpuRenderPipelineRelease(pipeline);
+				}
 			}
 		}
 	}

@@ -110,6 +110,12 @@ internal sealed class PathGradientDescription
 		}
 	}
 
+	/// <summary>
+	/// Gets or sets the colours by blend position that <see cref="PathGradientPaint"/> calculated, for the next paint with
+	/// the same colours; <see langword="null"/> before, or when there is no such table.
+	/// </summary>
+	internal uint[]? ColorTable { get; set; }
+
 	/// <summary>Gets or sets the straight ARGB centre colour.</summary>
 	/// <remarks>Default opaque black. GDI+ parity: unverified (default CenterColor of a new PathGradientBrush).</remarks>
 	public uint CenterColor { get; set; } = 0xFF000000u;

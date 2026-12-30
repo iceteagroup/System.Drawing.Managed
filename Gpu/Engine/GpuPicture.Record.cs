@@ -30,6 +30,10 @@ internal sealed unsafe partial class GpuPicture
 	private bool opaque;
 	private bool copy;
 	private bool gamma;
+	private bool additive;
+
+	// What the rectangles get instead of a coverage: the offset of a shape in the data, with its flags, or 0.
+	private uint shape;
 	private int first;
 	private GpuTexture? snapshot;
 
@@ -49,7 +53,7 @@ internal sealed unsafe partial class GpuPicture
 	private bool hasLevels;
 
 	/// <inheritdoc/>
-	public override void Begin(IPaintSource? paint, uint solid, bool opaque, bool copy, bool gamma)
+	public override void Begin(IPaintSource? paint, uint solid, bool opaque, bool copy, bool gamma, bool additive)
 	{
 		if (this.closed)
 		{
@@ -68,6 +72,8 @@ internal sealed unsafe partial class GpuPicture
 		this.opaque = opaque;
 		this.copy = copy;
 		this.gamma = gamma;
+		this.additive = additive;
+		this.shape = 0;
 		if (paint is ICopyPaintSource pixels && pixels.TryGetSource(out PixelBuffer source, out _, out _) && ReferenceEquals(source, this.buffer))
 		{
 			// The bitmap is drawn into itself: from the pixels before.
@@ -82,10 +88,11 @@ internal sealed unsafe partial class GpuPicture
 	public override void Fill(int x, int y, int width, int height, byte coverage)
 	{
 		GpuList<GpuInstance> all = this.recording.Instances;
+		uint value = this.shape != 0 ? this.shape : GpuInstance.Constant | coverage;
 		if (all.Count > this.first)
 		{
 			ref GpuInstance last = ref all.Items[all.Count - 1];
-			if (last.Coverage == (GpuInstance.Constant | coverage) && (last.Size & 0xFFFF) == (uint)width
+			if (last.Coverage == value && (last.Size & 0xFFFF) == (uint)width
 				&& last.Position + (last.Size & 0xFFFF0000u) == ((uint)x | ((uint)y << 16)))
 			{
 				last.Size += (uint)height << 16;
@@ -93,7 +100,7 @@ internal sealed unsafe partial class GpuPicture
 			}
 		}
 
-		all.Add(new GpuInstance(x, y, width, height, 0, GpuInstance.Constant | coverage));
+		all.Add(new GpuInstance(x, y, width, height, 0, value));
 	}
 
 	/// <inheritdoc/>
@@ -341,6 +348,8 @@ internal sealed unsafe partial class GpuPicture
 			bool full = instance.Coverage == (GpuInstance.Constant | 255);
 			GpuProgram program = mode switch
 			{
+				_ when (instance.Coverage & GpuInstance.Shape) == GpuInstance.Shape => this.additive ? GpuProgram.AddShape : GpuProgram.Shape,
+				_ when this.additive => GpuProgram.AddBlend,
 				_ when full && this.copy && !this.opaque => GpuProgram.Replace,
 				GpuReadMode.None => Blended(instance, simple),
 				_ when full && this.opaque => Blended(instance, simple),
@@ -367,6 +376,18 @@ internal sealed unsafe partial class GpuPicture
 			=> simple && (instance.Coverage & GpuInstance.Constant) != 0 && instance.Area >= PlainPixels ? GpuProgram.Plain : GpuProgram.Blend;
 	}
 
+	private uint Table(uint[] colors)
+	{
+		if (!this.recording.Tables.TryGetValue(colors, out uint table))
+		{
+			table = this.recording.AddColors(colors.Length, out Span<uint> to);
+			colors.CopyTo(to);
+			this.recording.Tables.Add(colors, table);
+		}
+
+		return table;
+	}
+
 	/// <summary>Describes a paint that has a shader.</summary>
 	/// <param name="description">Receives the paint.</param>
 	/// <param name="image">Receives a reference to the picture it reads.</param>
@@ -376,19 +397,29 @@ internal sealed unsafe partial class GpuPicture
 		switch (this.paint)
 		{
 			case LinearGradientPaint gradient when gradient.TryDescribe(out uint[] colors, out int shift, out double stepX, out double stepY):
-				if (!this.recording.Tables.TryGetValue(colors, out uint table))
-				{
-					table = this.recording.AddColors(colors.Length, out Span<uint> to);
-					colors.CopyTo(to);
-					this.recording.Tables.Add(colors, table);
-				}
-
 				description.Kind = GpuPaintKind.Gradient;
-				description.Offset = table;
+				description.Offset = this.Table(colors);
 				description.Stride = (uint)shift;
 				description.A0 = (int)Phase(gradient.PositionAt(0, 0));
 				description.A1 = (int)Phase(stepX);
 				description.A2 = (int)Phase(stepY);
+				return true;
+
+			case PathGradientPaint gradient when gradient.TryDescribeRadial(out uint[] colors, out System.Numerics.Matrix3x2 toCircle, out double centerX, out double centerY, out System.Numerics.Vector2 focus):
+				description.Kind = GpuPaintKind.Radial;
+				description.Offset = this.Table(colors);
+				description.M11 = toCircle.M11;
+				description.M12 = toCircle.M12;
+				description.M21 = toCircle.M21;
+				description.M22 = toCircle.M22;
+
+				// The shader calculates with small numbers.
+				description.AnchorX = (int)Math.Max(-1e9, Math.Min(1e9, Math.Floor(centerX)));
+				description.AnchorY = (int)Math.Max(-1e9, Math.Min(1e9, Math.Floor(centerY)));
+				description.FractionX = (float)(centerX - description.AnchorX);
+				description.FractionY = (float)(centerY - description.AnchorY);
+				description.ScaleX = focus.X;
+				description.ScaleY = focus.Y;
 				return true;
 
 			case ICopyPaintSource pixels when pixels.TryGetSource(out PixelBuffer source, out int dx, out int dy):

@@ -21,6 +21,14 @@ internal sealed class GpuRecording
 
 	public GpuList<GpuDraw> Draws { get; } = new();
 
+	public GpuList<GpuBlur> Blurs { get; } = new();
+
+	/// <summary>Gets or sets the rows of the texture that <see cref="Blurs"/> take.</summary>
+	public int BlurRows { get; set; }
+
+	/// <summary>Gets or sets where the next blur goes: right of the last one, or below this row of blurs.</summary>
+	public Point NextBlur { get; set; }
+
 	/// <summary>Gets the offsets of the tables in <see cref="Data"/>.</summary>
 	public Dictionary<object, uint> Tables { get; } = new();
 
@@ -90,6 +98,9 @@ internal sealed class GpuRecording
 		this.Paints.Count = 0;
 		this.Data.Count = 0;
 		this.Draws.Count = 0;
+		this.Blurs.Count = 0;
+		this.BlurRows = 0;
+		this.NextBlur = Point.Empty;
 		this.Tables.Clear();
 		this.Bounds = Rectangle.Empty;
 		this.Clear = null;

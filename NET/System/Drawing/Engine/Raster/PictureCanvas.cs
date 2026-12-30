@@ -14,27 +14,44 @@ namespace System.Drawing.Engine.Raster;
 /// Between <see cref="Begin"/> and <see cref="End"/> the coverage of one shape arrives, inside the target and with no
 /// pixel twice. The canvas draws the shapes in the order they came.
 /// </remarks>
-internal abstract class PictureCanvas : RemotePixels
+internal abstract class PictureCanvas : RemotePixels, IShapeCanvas
 {
-	/// <summary>Starts a shape.</summary>
-	/// <param name="paint">The colours, or <see langword="null"/> for a solid colour. Not used after <see cref="End"/>.</param>
-	/// <param name="solid">The solid colour, premultiplied.</param>
-	/// <param name="opaque">Whether every colour is opaque.</param>
-	/// <param name="copy">Whether the colours replace the pixels instead of being blended over them.</param>
-	/// <param name="gamma">Whether to blend in linear light (<see cref="GammaMath"/>).</param>
-	public abstract void Begin(IPaintSource? paint, uint solid, bool opaque, bool copy, bool gamma);
+	/// <inheritdoc/>
+	public abstract Rectangle Bounds { get; }
 
-	/// <summary>Adds a rectangle with one coverage.</summary>
+	/// <inheritdoc/>
+	public abstract void Begin(IPaintSource? paint, uint solid, bool opaque, bool copy, bool gamma, bool additive);
+
+	/// <inheritdoc/>
 	public abstract void Fill(int x, int y, int width, int height, byte coverage);
 
-	/// <summary>Adds a rectangle with a coverage for every pixel, in rows <paramref name="stride"/> bytes apart.</summary>
+	/// <inheritdoc/>
 	public abstract void Mask(int x, int y, int width, int height, ReadOnlySpan<byte> coverage, int stride);
+
+	/// <summary>
+	/// Makes the next rectangles of the shape, up to <see cref="EndShape"/>, those the GPU calculates the coverage of
+	/// <paramref name="shape"/> in. The shape neither replaces pixels nor blends in linear light.
+	/// </summary>
+	public abstract void BeginShape(in CanvasShape shape);
+
+	/// <summary>
+	/// Makes the next rectangles of the shape, up to <see cref="EndShape"/>, those the GPU blurs a coverage in.
+	/// </summary>
+	/// <param name="area">The device pixels of the coverage; it is zero outside.</param>
+	/// <param name="coverage">The coverage, from the first pixel of the area.</param>
+	/// <param name="stride">The bytes between two rows.</param>
+	/// <param name="deviation">The standard deviation in pixels.</param>
+	/// <returns><see langword="false"/> when it is too large for the GPU.</returns>
+	public abstract bool BeginBlur(Rectangle area, ReadOnlySpan<byte> coverage, int stride, float deviation);
+
+	/// <summary>Makes the next rectangles have the coverage they are given.</summary>
+	public abstract void EndShape();
 
 	/// <summary>Adds a glyph to blend by channel (<see cref="Compositor.BlendTextMask"/>); its colour is solid.</summary>
 	/// <param name="glyph">The glyph.</param>
 	public abstract void Text(in TextMask glyph);
 
-	/// <summary>Completes the shape.</summary>
+	/// <inheritdoc/>
 	public abstract void End();
 }
 

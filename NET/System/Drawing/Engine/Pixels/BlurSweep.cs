@@ -551,10 +551,11 @@ internal static unsafe class BlurSweep
 		/// <param name="from">The first value of the strip in a row.</param>
 		/// <param name="length">The values of the strip (the other lanes are zero).</param>
 		/// <param name="channels">4 for all channels, 1 for alpha.</param>
-		public PixelRows(byte* pixels, int stride, int from, int length, int channels)
+		/// <param name="pixelBytes">4 for pixels, 1 for rows that hold only the alpha.</param>
+		public PixelRows(byte* pixels, int stride, int from, int length, int channels, int pixelBytes = 4)
 		{
-			this.step = channels == 4 ? 1 : 4;
-			this.first = channels == 4 ? pixels + from : pixels + ((long)from * 4) + 3;
+			this.step = channels == pixelBytes ? 1 : 4;
+			this.first = channels == pixelBytes ? pixels + from : pixels + ((long)from * 4) + 3;
 			this.stride = stride;
 			this.length = length;
 		}
