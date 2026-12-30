@@ -390,8 +390,17 @@ namespace System.Drawing.Imaging
 		/// An element of <see cref="Imaging.ColorAdjustType" /> that specifies the category for which the output channel
 		/// color-profile file is set.
 		/// </param>
+		/// <remarks>
+		/// The profile is not read and does not change the colors: the output channels are always those without a profile,
+		/// and a missing file is not reported. As in GDI+, a category with a profile no longer uses the settings of
+		/// <see cref="ColorAdjustType.Default"/>.
+		/// </remarks>
 		public void SetOutputChannelColorProfile(string colorProfileFilename, ColorAdjustType type)
-			=> this.GetCategory(type).OutputChannelProfile = colorProfileFilename;
+		{
+			// System.Drawing does the same: it throws for a null, empty or invalid path.
+			_ = IO.Path.GetFullPath(colorProfileFilename);
+			this.GetCategory(type).OutputChannelProfile = colorProfileFilename;
+		}
 
 		/// <summary>
 		/// Clears the output channel color profile setting for the default category.
@@ -645,7 +654,12 @@ namespace System.Drawing.Imaging
 				remap = [];
 				foreach (ColorMap map in table)
 				{
-					remap[unchecked((uint)map.OldColor.ToArgb())] = unchecked((uint)map.NewColor.ToArgb());
+					// GDI+ uses the first pair of a color that is in the table twice.
+					uint old = unchecked((uint)map.OldColor.ToArgb());
+					if (!remap.ContainsKey(old))
+					{
+						remap.Add(old, unchecked((uint)map.NewColor.ToArgb()));
+					}
 				}
 			}
 
