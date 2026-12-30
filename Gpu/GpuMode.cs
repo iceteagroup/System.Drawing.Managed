@@ -22,8 +22,9 @@ public enum GpuMode
 
 	/// <summary>
 	/// As <see cref="Auto"/>, and the drawing itself goes to the GPU: the shapes, texts and images of a large bitmap are
-	/// drawn there together, and its pixels come back when something reads them. Nothing is measured, and
-	/// many pictures take longer than on the CPU: use it only where your application gets faster.
+	/// drawn there together, and its pixels come back when something reads them. Nothing is measured:
+	/// many shapes and glows get faster, a text that is read back after every frame does not. Use it where your
+	/// application gains.
 	/// </summary>
 	Full,
 }

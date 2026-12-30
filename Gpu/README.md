@@ -93,10 +93,11 @@ colours, gradients, blending, images and blurs, for all shapes of a picture toge
 a layer, is not copied back at all. A `Bitmap` over your own memory (`scan0`) is complete after `Graphics.Flush` and
 `Graphics.Dispose`.
 
-It is never chosen for you, because it does not measure, and it is often slower than the CPU. On an Apple M1, with the
-pixels read back after every frame, large rotated photos took a third to half of the CPU's time, and hundreds of
-translucent shapes at 4K 14 % less; a window with text, gradients, an enlarged photo and shadows took longer. Time your
-application with both settings. These stay on the CPU:
+It is never chosen for you, because it does not measure. On an Apple M1 at 1920 x 1080 it drew 15 animated games and
+effects in less time than the CPU, all of them, from 1.3 to 15 times as fast: many shapes, glows and gradients, kept on the
+GPU. With the pixels read back after every frame, windows full of text, enlarged photos and shadows took longer than on
+the CPU, and large rotated photos half to a third of the time. Time your application with both settings. These stay on the
+CPU:
 
 - Bitmaps with a clip or a size below 65,536 pixels (256 x 256), and bitmaps above 16 million pixels.
 - Pixel formats other than `Format32bppPArgb`, `Format32bppArgb` and `Format32bppRgb`.
@@ -108,6 +109,25 @@ edges of the shapes that the GPU draws itself can differ by more: it calculates 
 counts samples. If the GPU fails,
 what it has drawn since the pixels were last read is lost, as when a window loses its surface: the bitmap has the pixels
 from before, and from then on the CPU draws.
+
+## Up to the screen
+
+A toolkit that shows a `Bitmap` in a window can leave its pixels on the GPU all the way (`System.Drawing.Imaging`):
+
+```csharp
+using WindowPresenter presenter = WindowPresenter.ForMetalLayer(layer, opaque: true);
+if (presenter.TryPresent(bitmap) != PresentResult.Shown)
+{
+    // The pixels are in memory: show them as without a GPU.
+}
+```
+
+`WindowPresenter` is part of SystemDrawing-NT, so the toolkit needs no reference to this package: without it nothing is
+ever `Shown`. `TryMovePixels` scrolls a part of the bitmap there. `PixelsLost` means that the GPU failed and the bitmap
+has to be drawn again. It works on a `CAMetalLayer` of macOS and a window of X11.
+
+`GpuMode.Auto` still decides for every operation. The result of a blur, or of an image drawn on a bitmap that a window
+shows, then stays on the GPU until something reads it; where that happens every time, it is copied at once, as before.
 
 ## Settings
 
@@ -209,10 +229,11 @@ prints the times with and without the package.
 | `Engine/GpuSpeedCache.cs` | The file with the measurements |
 | `Engine/GpuOperations.cs`, `Shaders/` | The operations and their compute shaders (WGSL) |
 | `Engine/GpuPicture*.cs`, `Engine/GpuRecording.cs`, `Shaders/picture.wgsl`, `Shaders/soften.wgsl` | Whole pictures |
+| `Engine/GpuSurface.cs`, `Engine/GpuDevice.Surfaces.cs` | Windows |
 | `Engine/GpuDevice*.cs`, `Engine/Wgpu.cs` | The device and the native calls |
 
 SDM knows only the internal class `System.Drawing.Engine.PixelAccelerator`. While this package is not in use, that is one
-null check for each operation.
+check for each operation.
 
 ## License
 
