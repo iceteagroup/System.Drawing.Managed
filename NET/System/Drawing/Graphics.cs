@@ -326,6 +326,9 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	private TextSubpixelOrder textSubpixelOrder;
 	private float textGamma = 1F;
 	private float textEnhancedContrast;
+	private int canvasOpens;
+	private int canvasDrawings;
+	private Engine.Raster.PictureCanvas? lastCanvas;
 
 	private TextLayoutMode? textLayoutMode;
 
@@ -854,7 +857,7 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 
 		// GDI+ replaces the pixels inside the clip, whatever the compositing mode; a translucent colour on a format
 		// without alpha gives that colour over black (GDI+ goldens).
-		this.GetCompositor(this.FillPixelCenter).Clear((uint)color.ToArgb());
+		this.GetCompositor(this.FillPixelCenter, ShapeEffects.None).Clear((uint)color.ToArgb());
 	}
 
 	/// <inheritdoc/>
@@ -1564,6 +1567,8 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 			{
 				if (disposing)
 				{
+					this.FinishCanvas();
+
 					// A device context still taken is released (its drawing lands in the image).
 					this.ReleaseDeviceContextOnDispose();
 

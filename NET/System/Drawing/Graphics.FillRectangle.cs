@@ -119,12 +119,19 @@ public sealed partial class Graphics
 		}
 	}
 
+	private bool TryFillRectangle(Brush brush, RectangleF rect)
+	{
+		bool calculated = this.CanCalculateShapes;
+		return (calculated && this.blurRadius > 0F && this.TryFillShape(brush, rect, SizeF.Empty)) || this.TryFillAxisRectangle(brush, rect)
+			|| (calculated && this.TryFillShape(brush, rect, SizeF.Empty));
+	}
+
 	/// <summary>Fills one rectangle: without a path when it stays axis-aligned, else as a path.</summary>
 	/// <param name="brush">The brush.</param>
 	/// <param name="rect">The rectangle, in world coordinates.</param>
 	private void FillRectangleCore(Brush brush, RectangleF rect)
 	{
-		if (this.TryFillAxisRectangle(brush, rect))
+		if (Engine.DrawingExtras.Used ? this.TryFillRectangle(brush, rect) : this.TryFillAxisRectangle(brush, rect))
 		{
 			return;
 		}

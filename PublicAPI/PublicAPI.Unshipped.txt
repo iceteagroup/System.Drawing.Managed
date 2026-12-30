@@ -1,4 +1,6 @@
 #nullable enable
+static System.Drawing.Imaging.WindowPresenter.CanPresent(System.Drawing.Bitmap! bitmap) -> bool
+static System.Drawing.Imaging.WindowPresenter.TryMovePixels(System.Drawing.Bitmap! bitmap, System.Drawing.Rectangle area, int dx, int dy) -> bool
 System.Drawing.Barcodes.Barcode
 System.Drawing.Barcodes.Barcode.Columns.get -> int
 System.Drawing.Barcodes.Barcode.Draw(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, System.Drawing.Barcodes.BarcodeStyle? style = null) -> void
@@ -106,12 +108,24 @@ System.Drawing.Font.LineHeight.get -> float
 System.Drawing.Font.LineHeight.init -> void
 System.Drawing.Font.Weight.get -> int
 System.Drawing.Font.Weight.init -> void
+System.Drawing.Graphics.AdditiveBlending.get -> bool
+System.Drawing.Graphics.AdditiveBlending.set -> void
+System.Drawing.Graphics.BlurRadius.get -> float
+System.Drawing.Graphics.BlurRadius.set -> void
 System.Drawing.Graphics.CrispRoundedRectangles.get -> bool
 System.Drawing.Graphics.CrispRoundedRectangles.set -> void
 System.Drawing.Graphics.DrawHtml(string? html, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> void
 System.Drawing.Graphics.DrawMarkdown(string? text, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> void
 System.Drawing.Graphics.MeasureHtml(string? html, System.Drawing.Font! font, float width, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.SizeF
 System.Drawing.Graphics.MeasureMarkdown(string? text, System.Drawing.Font! font, float width, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.SizeF
+System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.PresentResult.InMemory = 0 -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.PresentResult.NotVisible = 3 -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.PresentResult.PixelsLost = 2 -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.PresentResult.Shown = 1 -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.WindowPresenter
+System.Drawing.Imaging.WindowPresenter.Dispose() -> void
+System.Drawing.Imaging.WindowPresenter.TryPresent(System.Drawing.Bitmap! bitmap) -> System.Drawing.Imaging.PresentResult
 System.Drawing.Markup.MarkupDocument
 System.Drawing.Markup.MarkupDocument.Append(string! text) -> void
 System.Drawing.Markup.MarkupDocument.Draw(System.Drawing.Graphics! graphics, System.Drawing.PointF location) -> void
@@ -277,6 +291,8 @@ static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Dr
 static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CompositingMode(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.CompositingMode value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CompositingQuality(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.CompositingQuality value) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.AdditiveBlending(this System.Drawing.Graphics! graphics, bool value = true) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.BlurRadius(this System.Drawing.Graphics! graphics, float value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CrispRoundedRectangles(this System.Drawing.Graphics! graphics, bool value = true) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CssTextOptions(this System.Drawing.Graphics! graphics, System.Drawing.Text.CssTextOptions? value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points) -> System.Drawing.Graphics!

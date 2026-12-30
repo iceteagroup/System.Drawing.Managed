@@ -30,7 +30,8 @@ this package.
 | `DrawImage`, scaled | `Bicubic` or `HighQualityBicubic`; `HighQualityBilinear` when it reduces | the other interpolation modes, reductions to an eighth or less |
 | `DrawImage`, rotated or skewed | also `Bilinear` | nearest neighbour |
 
-Everything else, such as shapes, text, gradients, SVG and codecs, is not affected. Neither are areas below 65,536 pixels
+Everything else, such as shapes, text, gradients, SVG and codecs, is not affected, unless you ask for
+[whole pictures](#whole-pictures). Neither are areas below 65,536 pixels
 (256 x 256), which take less time than a trip to the GPU, and `DrawImage` calls with a wrap mode that repeats the image.
 
 ## How it decides
@@ -76,6 +77,58 @@ each computer.
 An Apple M1 (Mac mini, macOS 27, .NET 10) is close: its GPU does a 4K bicubic rotation in 21.7 ms, against 30.8 ms on the
 CPU, and the package leaves the rest to the CPU. With saved results the GPU is ready there in 0.03 seconds.
 
+## Whole pictures
+
+`GpuMode.Auto` sends single operations to the GPU, and every one pays for the copies there and back. `GpuMode.Full` also
+sends the drawing itself:
+
+```csharp
+GpuAcceleration.Mode = GpuMode.Full;
+```
+
+The GPU draws antialiased rectangles, rounded rectangles, ellipses and straight lines itself, and their glows
+(`Graphics.BlurRadius`). SDM works out the edges of other paths, the clip and the glyphs on the CPU. The GPU does all
+colours, gradients, blending, images and blurs, for all shapes of a picture together. The pixels stay there until something reads them: `LockBits`,
+`GetPixel`, `Save`, or drawing the bitmap into one that is in memory. A bitmap drawn into another one on the GPU, such as
+a layer, is not copied back at all. A `Bitmap` over your own memory (`scan0`) is complete after `Graphics.Flush` and
+`Graphics.Dispose`.
+
+It is never chosen for you, because it does not measure. On an Apple M1 at 1920 x 1080 it drew 15 animated games and
+effects in less time than the CPU, all of them, from 1.3 to 15 times as fast: many shapes, glows and gradients, kept on the
+GPU. With the pixels read back after every frame, windows full of text, enlarged photos and shadows took longer than on
+the CPU, and large rotated photos half to a third of the time. Time your application with both settings. These stay on the
+CPU:
+
+- Bitmaps with a clip or a size below 65,536 pixels (256 x 256), and bitmaps above 16 million pixels.
+- Pixel formats other than `Format32bppPArgb`, `Format32bppArgb` and `Format32bppRgb`.
+- A bitmap that is read again and again while one `Graphics` draws into it, after the fifth time. Reads after
+  at least 16 drawing calls, or after drawing twice the pixels of the bitmap (glows count more), do not count.
+
+The pixels differ from the CPU's by about 1 of 255 levels for every translucent shape that covers them. The antialiased
+edges of the shapes that the GPU draws itself can differ by more: it calculates the covered area of a pixel, and the CPU
+counts samples. If the GPU fails,
+what it has drawn since the pixels were last read is lost, as when a window loses its surface: the bitmap has the pixels
+from before, and from then on the CPU draws.
+
+## Up to the screen
+
+A toolkit that shows a `Bitmap` in a window can leave its pixels on the GPU all the way (`System.Drawing.Imaging`):
+
+```csharp
+using WindowPresenter presenter = WindowPresenter.ForMetalLayer(layer, opaque: true);
+if (presenter.TryPresent(bitmap) != PresentResult.Shown)
+{
+    // The pixels are in memory: show them as without a GPU.
+}
+```
+
+`WindowPresenter` is part of SystemDrawing-NT, so the toolkit needs no reference to this package: without it nothing is
+ever `Shown`. `TryMovePixels` scrolls a part of the bitmap there. `PixelsLost` means that the GPU failed and the bitmap
+has to be drawn again, and `NotVisible` to present it again when the window can be seen. It works on a `CAMetalLayer` of macOS and a window of X11.
+
+`GpuMode.Auto` still decides for every operation. The result of a blur, or of an image drawn on a bitmap that a window
+shows, then stays on the GPU until something reads it; where that happens every time, it is copied at once, as before.
+
 ## Settings
 
 `GpuAcceleration.Mode` applies to the process, `SetGpuMode` to one `Graphics`:
@@ -94,6 +147,9 @@ g.DrawImage(photo, new Rectangle(0, 0, 3000, 2000));
 | `Default` | `Auto` | the faster one |
 | `Auto` | `Default` or `Auto` | the faster one |
 | `Auto` | `Off` | CPU |
+| `Default` or `Auto` | `Full` | whole pictures on the GPU |
+| `Full` | `Default` or `Full` | whole pictures on the GPU |
+| `Full` | `Auto` | the faster one |
 | `Off` | any | CPU |
 
 `GpuMode.Off` for the process is final, so an application or its administrator can always rule out the GPU.
@@ -106,7 +162,7 @@ GpuAcceleration.GaussianBlur(photo, new Rectangle(0, 0, 3840, 2160), 24, BlurEdg
 
 ### When it starts
 
-Setting `GpuAcceleration.Mode` to `Auto` starts the GPU and the measurement. If only a `Graphics` is set to `Auto`, the
+Setting `GpuAcceleration.Mode` to `Auto` or `Full` starts the GPU and the measurement. If only a `Graphics` is set to one of them, the
 first one does. Either way it happens once in the process, on a background thread: the call returns at once, and the CPU
 does the work until the GPU is ready.
 
@@ -133,7 +189,8 @@ Console.WriteLine(GpuAcceleration.Status);   // The GPU, what it does faster, an
 ## What you can rely on
 
 - **The same pictures.** The shaders run SDM's own algorithms. Their pixels differ from the CPU's by at most 1 of 255
-  levels per channel; edges, clipping and blending are always computed by SDM.
+  levels per channel; edges, clipping and blending are always computed by SDM. (For `GpuMode.Full` see
+  [above](#whole-pictures), also for the next point.)
 - **All or nothing.** The bitmap changes only after the GPU has delivered the complete result. If the driver
   fails or resets halfway, the CPU does that operation from the start, and the GPU stays off for the rest of the process.
 - **Thread-safe.** Any number of threads can draw at the same time.
@@ -171,10 +228,12 @@ prints the times with and without the package.
 | `Engine/GpuSpeed.cs`, `Engine/GpuWork.cs` | The measurements and the choice |
 | `Engine/GpuSpeedCache.cs` | The file with the measurements |
 | `Engine/GpuOperations.cs`, `Shaders/` | The operations and their compute shaders (WGSL) |
-| `Engine/GpuDevice.cs`, `Engine/Wgpu.cs` | The device and the native calls |
+| `Engine/GpuPicture*.cs`, `Engine/GpuRecording.cs`, `Shaders/picture.wgsl`, `Shaders/soften.wgsl` | Whole pictures |
+| `Engine/GpuSurface.cs`, `Engine/GpuDevice.Surfaces.cs` | Windows |
+| `Engine/GpuDevice*.cs`, `Engine/Wgpu.cs` | The device and the native calls |
 
 SDM knows only the internal class `System.Drawing.Engine.PixelAccelerator`. While this package is not in use, that is one
-null check for each large operation.
+check for each operation.
 
 ## License
 

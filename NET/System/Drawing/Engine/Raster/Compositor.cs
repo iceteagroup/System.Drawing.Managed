@@ -127,6 +127,12 @@ internal sealed partial class Compositor
 	public void Return()
 	{
 		this.target = null!;
+		if (DrawingExtras.Used)
+		{
+			this.DropEffects();
+			this.Canvas = null;
+		}
+
 		this.paint = null;
 		this.Clip = null;
 		this.CompositingMode = default;
@@ -225,6 +231,12 @@ internal sealed partial class Compositor
 			return;
 		}
 
+		if (this.Canvas is { } canvas)
+		{
+			this.FillCanvas(canvas, figures, fillRule, bounds, antialias, pixelCenter);
+			return;
+		}
+
 		if (antialias && this.BoxFilter && this.TryGetSolidSink(out SolidSink solidSink))
 		{
 			this.Supersampler().RasterizeApart(figures, fillRule, bounds, pixelCenter, ref solidSink);
@@ -251,6 +263,12 @@ internal sealed partial class Compositor
 	public void FillBands(Polylines bands, float pixelCenter)
 	{
 		Arguments.ThrowIfNull(bands);
+		if (this.Canvas != null)
+		{
+			this.FillFigures(bands, FillRule.NonZero, true, pixelCenter);
+			return;
+		}
+
 		this.Prepare();
 		Rectangle bounds = this.DrawBounds();
 		if (bounds.Width <= 0 || bounds.Height <= 0)
@@ -280,6 +298,15 @@ internal sealed partial class Compositor
 		Rectangle bounds = this.DrawBounds();
 		if (bounds.Width <= 0 || bounds.Height <= 0)
 		{
+			return;
+		}
+
+		if (this.Canvas is { } canvas)
+		{
+			this.BeginCanvas(canvas);
+			var canvasSink = new CanvasSink(this, canvas);
+			(this.hairlineRasterizer ??= new HairlineRasterizer()).Rasterize(lines, bounds, antialias, pixelCenter, ref canvasSink);
+			canvas.End();
 			return;
 		}
 
@@ -353,6 +380,14 @@ internal sealed partial class Compositor
 	public void BlendRun(int y, int x, int length, byte coverage)
 	{
 		this.Prepare();
+		if (this.Canvas is { } canvas)
+		{
+			this.BeginCanvas(canvas);
+			this.CanvasRun(canvas, y, x, length, coverage);
+			canvas.End();
+			return;
+		}
+
 		this.ClipRun(y, x, length, coverage);
 	}
 
@@ -361,6 +396,14 @@ internal sealed partial class Compositor
 	public void BlendSpan(int y, int x, ReadOnlySpan<byte> coverage)
 	{
 		this.Prepare();
+		if (this.Canvas is { } canvas)
+		{
+			this.BeginCanvas(canvas);
+			this.CanvasSpan(canvas, y, x, coverage);
+			canvas.End();
+			return;
+		}
+
 		this.ClipSpan(y, x, coverage);
 	}
 
@@ -377,7 +420,7 @@ internal sealed partial class Compositor
 
 	private Rectangle DrawBounds()
 	{
-		Rectangle bounds = this.Window;
+		Rectangle bounds = this.Canvas is { } canvas ? canvas.Bounds : this.Window;
 		return this.Clip == null ? bounds : Rectangle.Intersect(bounds, this.Clip.Bounds);
 	}
 
@@ -393,6 +436,12 @@ internal sealed partial class Compositor
 
 	private void Rasterize(Polygon polygon, bool antialias, float pixelCenter)
 	{
+		if (this.Canvas is { } canvas)
+		{
+			this.FillCanvas(canvas, polygon, antialias, pixelCenter);
+			return;
+		}
+
 		if (this.TryGetSolidSink(out SolidSink solidSink))
 		{
 			this.Rasterize(polygon, antialias, pixelCenter, ref solidSink);
@@ -451,6 +500,11 @@ internal sealed partial class Compositor
 		}
 
 		var r = Rectangle.FromLTRB((int)l, (int)t, (int)rr, (int)b);
+		if (this.Canvas is { } canvas)
+		{
+			this.FillCanvas(canvas, r.X, r.Y, r.Width, r.Height);
+			return;
+		}
 
 		this.RunRows(r.Top, r.Bottom, r.Left, r.Width, 255);
 	}

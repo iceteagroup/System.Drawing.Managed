@@ -20,6 +20,7 @@ public partial class PathGradientBrush : Brush
 	private Matrix3x2 transform;
 	private WrapMode wrapMode;
 	private GraphicsPath? sourcePath;
+	private ColorTable? colorTable;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="PathGradientBrush" /> class with the specified points.
@@ -400,7 +401,17 @@ public partial class PathGradientBrush : Brush
 		}
 
 		description.Transform = this.transform;
-		return description.CreatePaint(worldToDevice, pixelOffset);
+		ColorTable? known = this.colorTable;
+		bool same = known is not null && known.Center == description.CenterColor && ReferenceEquals(known.Surround, surround)
+			&& ReferenceEquals(known.Blend, this.blend) && ReferenceEquals(known.Interpolation, this.interpolationColors);
+		description.ColorTable = same ? known!.Colors : null;
+		PathGradientPaint paint = description.CreatePaint(worldToDevice, pixelOffset);
+		if (!same && paint.ColorTable is { } colors)
+		{
+			this.colorTable = new ColorTable(description.CenterColor, surround, this.blend, this.interpolationColors, colors);
+		}
+
+		return paint;
 	}
 
 	private static PointF[] ToPointF(Point[] points)
@@ -467,5 +478,19 @@ public partial class PathGradientBrush : Brush
 		using Matrix matrix = new(this.transform);
 		update(matrix);
 		this.transform = matrix.MatrixElements;
+	}
+
+	/// <summary>The table of the last paint and what it was made of: the setters replace these objects.</summary>
+	private sealed class ColorTable(uint center, Color[]? surround, Blend blend, ColorBlend? interpolation, uint[] colors)
+	{
+		public uint Center => center;
+
+		public Color[]? Surround => surround;
+
+		public Blend Blend => blend;
+
+		public ColorBlend? Interpolation => interpolation;
+
+		public uint[] Colors => colors;
 	}
 }

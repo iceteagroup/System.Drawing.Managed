@@ -21,7 +21,7 @@ fn store(line: u32, i: u32, v: vec4<u32>) {
 	block = array<vec4<u32>, 4>();
 }
 
-@compute @workgroup_size(64)
+@compute @workgroup_size(32, 2)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-	if (id.x < lineStride()) { blur(id.x); }
+	if (id.x < lineStride()) { blur(id.x, id.y); }
 }

@@ -60,6 +60,7 @@ public sealed partial class Graphics
 	public void Flush(FlushIntention intention)
 	{
 		this.ThrowIfDisposed();
+		this.FinishCanvas();
 
 		// A graphics of a device context or a window (Windows) copies what was drawn to it.
 		this.FlushDeviceContext();

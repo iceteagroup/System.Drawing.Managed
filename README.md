@@ -1346,6 +1346,26 @@ filled shape, so it also changes with odd pen widths: it no longer reaches past 
 (`Graphics.DefaultCrispRoundedRectangles = true` at startup), or with the AppContext switch
 `System.Drawing.Managed.CrispRoundedRectangles`.
 
+## Glows and additive colors
+
+Two properties of `Graphics` (beyond GDI+, off by default) draw light:
+
+```csharp
+g.AdditiveBlending = true;                    // Colors add up, as light does.
+g.BlurRadius = 6;                             // The standard deviation of the blur, in world units.
+g.DrawLine(wide, 20, 20, 300, 90);            // The glow ...
+g.BlurRadius = 0;
+g.DrawLine(thin, 20, 20, 300, 90);            // ... and the line.
+```
+
+- `BlurRadius` blurs everything that is filled, stroked or written, with any brush. The clip applies after the blur.
+  Images, color glyphs and `Clear` stay sharp.
+- `AdditiveBlending` adds the color to the pixels, at most 255 per channel (`SKBlendMode.Plus` in SkiaSharp,
+  `plus-lighter` in CSS). It applies to shapes, text and images, whatever the `CompositingMode`.
+
+`Save` and `Restore` include both. Metafiles, PDF pages and printers do not support them. Many or large glows are the main
+case for [the GPU package](Gpu/README.md#whole-pictures).
+
 ## Memory
 
 SDM keeps no pools of its own, runs no timer and never starts a garbage collection. Bitmap memory and temporary

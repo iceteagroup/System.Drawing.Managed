@@ -99,7 +99,7 @@ public class BehaviorTests : GpuTest
 	[Fact]
 	public void InvalidArguments()
 	{
-		Assert.Throws<ArgumentOutOfRangeException>("value", () => GpuAcceleration.Mode = (GpuMode)3);
+		Assert.Throws<ArgumentOutOfRangeException>("value", () => GpuAcceleration.Mode = (GpuMode)4);
 		using Bitmap b = new(10, 10);
 		using Graphics g = Graphics.FromImage(b);
 		Assert.Throws<ArgumentOutOfRangeException>("mode", () => g.SetGpuMode((GpuMode)(-1)));

@@ -1,1 +1,3 @@
 #nullable enable
+static System.Drawing.Imaging.WindowPresenter.ForMetalLayer(nint layer, bool opaque) -> System.Drawing.Imaging.WindowPresenter!
+static System.Drawing.Imaging.WindowPresenter.ForX11Window(nint display, nint window, bool opaque) -> System.Drawing.Imaging.WindowPresenter!

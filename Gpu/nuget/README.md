@@ -68,6 +68,10 @@ For one blur:
 GpuAcceleration.GaussianBlur(photo, new Rectangle(0, 0, 3840, 2160), 24, BlurEdgeMode.Duplicate, GpuMode.Auto);
 ```
 
+GpuMode.Full draws the shapes, texts and images on the GPU too, and copies the pixels back when something reads them. It
+does not measure: scenes with many shapes and glows gain, windows full of text usually do not. So time your application with both settings; the
+[details](https://github.com/iceteagroup/System.Drawing.Managed/tree/main/Gpu#whole-pictures) say what to expect.
+
 The first Auto setting starts and measures the GPU, once in the process and in the background: the call returns at once,
 and the CPU does the work for the few seconds it takes. The results are saved in a small file for each user, so later
 processes start much faster; they measure again after a week, or when the GPU, its driver, .NET or the package changes.

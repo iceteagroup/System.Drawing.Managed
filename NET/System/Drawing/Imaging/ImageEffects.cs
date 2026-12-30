@@ -96,6 +96,11 @@ namespace System.Drawing.Imaging
 				return;
 			}
 
+			if (PixelAccelerator.Current is { } remote && remote.TryBlurRemote(bitmap.WritableRaster, r, deviation, (BlurEdge)edgeMode, null, acceleration))
+			{
+				return;
+			}
+
 			BitmapData data = bitmap.LockBits(r, ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
 			try
 			{
@@ -178,6 +183,7 @@ namespace System.Drawing.Imaging
 			using (SolidBrush opaque = new(Color.Black))
 			using (Matrix toLayer = new(m.M11, m.M12, m.M21, m.M22, m.M31 + shift.X - region.X, m.M32 + shift.Y - region.Y))
 			{
+				lg.Acceleration = graphics.Acceleration;
 				lg.SmoothingMode = graphics.SmoothingMode;
 				lg.PixelOffsetMode = graphics.PixelOffsetMode;
 				lg.Transform = toLayer;
@@ -185,6 +191,14 @@ namespace System.Drawing.Imaging
 			}
 
 			// Blur the coverage and colour it.
+			uint premultiplied = ColorMath.Premultiply(unchecked((uint)color.ToArgb()));
+			if (PixelAccelerator.Current is { } remote && layer.Raster is { Remote: not null } buffer
+				&& remote.TryBlurRemote(buffer, new Rectangle(0, 0, region.Width, region.Height), deviation, BlurEdge.Transparent, premultiplied, graphics.Acceleration))
+			{
+				DrawShadow(graphics, layer, region);
+				return;
+			}
+
 			BitmapData data = layer.LockBits(new Rectangle(0, 0, region.Width, region.Height), ImageLockMode.ReadWrite, PixelFormat.Format32bppPArgb);
 			byte[] alpha = Engine.Memory.ArrayBuffers<byte>.Rent(checked(region.Width * region.Height));
 			try
@@ -197,7 +211,6 @@ namespace System.Drawing.Imaging
 				}
 
 				timing.Stop();
-				uint premultiplied = ColorMath.Premultiply(unchecked((uint)color.ToArgb()));
 				for (int y = 0; y < region.Height; y++)
 				{
 					Span<uint> row = MemoryMarshal.Cast<byte, uint>(pixels.Slice(y * data.Stride, region.Width * 4));
@@ -214,7 +227,12 @@ namespace System.Drawing.Imaging
 				layer.UnlockBits(data);
 			}
 
-			// Blend it in device pixels: an unscaled draw at whole pixels.
+			DrawShadow(graphics, layer, region);
+		}
+
+		/// <summary>Blends a layer in device pixels: an unscaled draw at whole pixels.</summary>
+		private static void DrawShadow(Graphics graphics, Bitmap layer, Rectangle region)
+		{
 			GraphicsState state = graphics.Save();
 			try
 			{
