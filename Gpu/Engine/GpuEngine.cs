@@ -344,7 +344,7 @@ internal sealed class GpuEngine : PixelAccelerator
 
 		GpuPicture? picture = buffer.Remote as GpuPicture;
 		if (picture is null && tint is null && this.Allows(mode)
-			&& (ForceForTests || this.device?.HasPipelines(GpuOperations.Shaders(deviation, alphaOnly: false))) == true)
+			&& (ForceForTests || this.device?.HasPipelines(GpuOperations.Shaders(deviation, alphaOnly: false)) == true))
 		{
 			picture = this.Keep(buffer, GpuWork.Blur(area.Size, shadow: false), mode, area);
 		}
