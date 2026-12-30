@@ -40,6 +40,12 @@ internal sealed partial class Compositor
 	public void FillPolygon(Polygon polygon, ImageSampler sampler, bool antialias, float pixelCenter, AcceleratorMode acceleration = AcceleratorMode.Default)
 	{
 		this.SetSource(sampler);
+		if (this.Canvas != null)
+		{
+			this.Rasterize(polygon, antialias, pixelCenter);
+			return;
+		}
+
 		Rectangle bounds = Rectangle.Intersect(this.DrawBounds(), DeviceBounds(polygon));
 		int pixelCost = sampler.PixelCost;
 		if (bounds.Width <= 0 || bounds.Height <= 0

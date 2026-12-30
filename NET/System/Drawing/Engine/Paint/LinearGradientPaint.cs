@@ -63,6 +63,21 @@ internal sealed class LinearGradientPaint : IPaintSource
 	/// <inheritdoc/>
 	public bool IsOpaque { get; }
 
+	/// <summary>Describes the gradient for an accelerator, which looks the colours up like <see cref="GetSpan"/>.</summary>
+	/// <param name="colors">The table of one period.</param>
+	/// <param name="tableShift">The bits of a 32-bit phase below the index into the table.</param>
+	/// <param name="stepX">The periods from one column to the next.</param>
+	/// <param name="stepY">The periods from one row to the next.</param>
+	/// <returns><see langword="false"/> when the gradient paints nothing.</returns>
+	internal bool TryDescribe(out uint[] colors, out int tableShift, out double stepX, out double stepY)
+	{
+		colors = this.lut;
+		tableShift = this.shift;
+		stepX = this.phaseX;
+		stepY = this.phaseY;
+		return this.valid;
+	}
+
 	/// <summary>Gets the gradient position (in periods, before wrapping) sampled for a device pixel.</summary>
 	internal double PositionAt(int x, int y) => this.phase0 + (this.phaseX * x) + (this.phaseY * y);
 

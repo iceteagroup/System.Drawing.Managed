@@ -45,6 +45,12 @@ internal sealed partial class Compositor
 		}
 
 		TextGammaTable? table = gamma > 1.0001F ? TextGammaTable.Get(gamma) : null;
+		if (this.Canvas is { } canvas)
+		{
+			this.CanvasText(canvas, x, y, coverage, channels, gray, width, height, bgr, table, contrast);
+			return;
+		}
+
 		uint source = this.solidStraight;
 		int sa = (int)(source >> 24);
 		RasterClip? clip = this.Clip;

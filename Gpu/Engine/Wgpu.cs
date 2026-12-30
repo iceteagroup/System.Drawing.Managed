@@ -8,7 +8,7 @@ using System.Text;
 
 namespace System.Drawing.Gpu;
 
-/// <summary>The part of the C API of wgpu-native v29.0.1.1 (webgpu.h, wgpu.h) that the compute passes use.</summary>
+/// <summary>The part of the C API of wgpu-native v29.0.1.1 (webgpu.h, wgpu.h) that the package uses.</summary>
 internal static unsafe class Wgpu
 {
 	public const string Lib = "wgpu_native";
@@ -28,6 +28,15 @@ internal static unsafe class Wgpu
 	public const ulong CopyDst = 8;
 	public const ulong Uniform = 0x40;
 	public const ulong Storage = 0x80;
+
+	// WGPUTextureUsage
+	public const ulong TextureCopySrc = 1;
+	public const ulong TextureCopyDst = 2;
+	public const ulong TextureBinding = 4;
+	public const ulong RenderAttachment = 0x10;
+
+	// WGPUTextureFormat_BGRA8Unorm
+	public const int Bgra8 = 0x1B;
 
 	[StructLayout(LayoutKind.Sequential)]
 	public struct StringView
@@ -211,8 +220,209 @@ internal static unsafe class Wgpu
 		public BindGroupEntry* Entries;
 	}
 
+	[StructLayout(LayoutKind.Sequential)]
+	public struct VertexState
+	{
+		public nint Next;
+		public nint Module;
+		public StringView EntryPoint;
+		public nuint ConstantCount;
+		public nint Constants;
+		public nuint BufferCount;
+		public nint Buffers;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct PrimitiveState
+	{
+		public nint Next;
+		public int Topology;
+		public int StripIndexFormat;
+		public int FrontFace;
+		public int CullMode;
+		public uint UnclippedDepth;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct MultisampleState
+	{
+		public nint Next;
+		public uint Count;
+		public uint Mask;
+		public uint AlphaToCoverage;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct BlendState
+	{
+		public int ColorOperation;
+		public int ColorSource;
+		public int ColorDestination;
+		public int AlphaOperation;
+		public int AlphaSource;
+		public int AlphaDestination;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct ColorTargetState
+	{
+		public nint Next;
+		public int Format;
+		public BlendState* Blend;
+		public ulong WriteMask;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct FragmentState
+	{
+		public nint Next;
+		public nint Module;
+		public StringView EntryPoint;
+		public nuint ConstantCount;
+		public nint Constants;
+		public nuint TargetCount;
+		public ColorTargetState* Targets;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct RenderPipelineDescriptor
+	{
+		public nint Next;
+		public StringView Label;
+		public nint Layout;
+		public VertexState Vertex;
+		public PrimitiveState Primitive;
+		public nint DepthStencil;
+		public MultisampleState Multisample;
+		public FragmentState* Fragment;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct ColorAttachment
+	{
+		public nint Next;
+		public nint View;
+		public uint DepthSlice;
+		public nint ResolveTarget;
+		public int LoadOperation;
+		public int StoreOperation;
+		public double ClearRed;
+		public double ClearGreen;
+		public double ClearBlue;
+		public double ClearAlpha;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct RenderPassDescriptor
+	{
+		public nint Next;
+		public StringView Label;
+		public nuint ColorCount;
+		public ColorAttachment* Colors;
+		public nint DepthStencil;
+		public nint OcclusionQueries;
+		public nint Timestamps;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct Extent
+	{
+		public uint Width;
+		public uint Height;
+		public uint Depth;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct TextureDescriptor
+	{
+		public nint Next;
+		public StringView Label;
+		public ulong Usage;
+		public int Dimension;
+		public Extent Size;
+		public int Format;
+		public uint MipLevels;
+		public uint Samples;
+		public nuint ViewFormatCount;
+		public nint ViewFormats;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct TexturePlace
+	{
+		public nint Texture;
+		public uint MipLevel;
+		public uint X;
+		public uint Y;
+		public uint Z;
+		public int Aspect;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct TextureRows
+	{
+		public ulong Offset;
+		public uint BytesPerRow;
+		public uint RowsPerImage;
+	}
+
+	[StructLayout(LayoutKind.Sequential)]
+	public struct BufferPlace
+	{
+		public TextureRows Rows;
+		public nint Buffer;
+	}
+
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern uint wgpuGetVersion();
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern nint wgpuDeviceCreateTexture(nint device, TextureDescriptor* descriptor);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern nint wgpuTextureCreateView(nint texture, nint descriptor);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuTextureViewRelease(nint view);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuTextureRelease(nint texture);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern nint wgpuDeviceCreateRenderPipeline(nint device, RenderPipelineDescriptor* descriptor);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern nint wgpuRenderPipelineGetBindGroupLayout(nint pipeline, uint group);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuRenderPipelineRelease(nint pipeline);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern nint wgpuCommandEncoderBeginRenderPass(nint encoder, RenderPassDescriptor* descriptor);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuRenderPassEncoderSetPipeline(nint pass, nint pipeline);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuRenderPassEncoderSetBindGroup(nint pass, uint index, nint group, nuint offsetCount, nint offsets);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuRenderPassEncoderDraw(nint pass, uint vertexCount, uint instanceCount, uint firstVertex, uint firstInstance);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuRenderPassEncoderEnd(nint pass);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuRenderPassEncoderRelease(nint pass);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuCommandEncoderCopyTextureToBuffer(nint encoder, TexturePlace* source, BufferPlace* target, Extent* size);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuCommandEncoderCopyTextureToTexture(nint encoder, TexturePlace* source, TexturePlace* target, Extent* size);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuQueueWriteTexture(nint queue, TexturePlace* target, void* data, nuint size, TextureRows* rows, Extent* extent);
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern nint wgpuCreateInstance(InstanceDescriptor* descriptor);

@@ -14,7 +14,7 @@ namespace System.Drawing.Gpu;
 /// One device with its compute pipelines and the buffers of its operations. One operation at a time uses it
 /// (<see cref="GpuEngine"/>).
 /// </summary>
-internal sealed unsafe class GpuDevice
+internal sealed unsafe partial class GpuDevice
 {
 	// Buffers no operation used for this long are released: those of a 4K blur take about 170 MB.
 	private const int IdleMilliseconds = 10_000;
@@ -148,6 +148,7 @@ internal sealed unsafe class GpuDevice
 			wgpuBufferRelease(handle);
 		}
 
+		this.ReleasePictures();
 		foreach ((nint pipeline, nint layout) in this.pipelines.Values)
 		{
 			wgpuBindGroupLayoutRelease(layout);
@@ -210,7 +211,12 @@ internal sealed unsafe class GpuDevice
 			entries[i] = new BindGroupEntry { Binding = (uint)i, Buffer = handle, Size = size };
 		}
 
-		BindGroupDescriptor descriptor = new() { Layout = layout, Count = (nuint)bindings.Length, Entries = entries };
+		this.Dispatch(pipeline, layout, entries, bindings.Length, x, y);
+	}
+
+	private void Dispatch(nint pipeline, nint layout, BindGroupEntry* entries, int count, uint x, uint y)
+	{
+		BindGroupDescriptor descriptor = new() { Layout = layout, Count = (nuint)count, Entries = entries };
 		nint group = wgpuDeviceCreateBindGroup(this.device, &descriptor);
 		this.groups.Add(group);
 		nint pass = wgpuCommandEncoderBeginComputePass(this.encoder, 0);
@@ -237,12 +243,7 @@ internal sealed unsafe class GpuDevice
 		ThrowIfFailed();
 		Volatile.Write(ref *this.mapped, 0);
 		wgpuBufferMapAsync(read, 1, 0, (nuint)((size + 15) & ~15UL), new CallbackInfo { Mode = 3, Callback = Marshal.GetFunctionPointerForDelegate(BufferMapped), User1 = (nint)this.mapped });
-		while (Volatile.Read(ref *this.mapped) == 0)
-		{
-			ThrowIfFailed();
-			_ = wgpuDevicePoll(this.device, 1, &submission);
-		}
-
+		this.WaitForMap(submission);
 		ThrowIfFailed();
 		byte* source = (byte*)wgpuBufferGetConstMappedRange(read, 0, (nuint)((size + 15) & ~15UL));
 		if (source == null)
@@ -409,7 +410,33 @@ internal sealed unsafe class GpuDevice
 		}
 
 		this.buffers.Clear();
+		this.ReleaseTextures();
 		_ = wgpuDevicePoll(this.device, 0, null);
+	}
+
+	/// <summary>Waits for the end of a submission and the mapping of its result.</summary>
+	private void WaitForMap(ulong submission)
+	{
+		// On Metal the library waits in steps of a whole millisecond, longer than most frames take: ask without waiting
+		// for as long as a short job lasts.
+		if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+		{
+			long end = Stopwatch.GetTimestamp() + (Stopwatch.Frequency / 100);
+			while (Volatile.Read(ref *this.mapped) == 0 && Stopwatch.GetTimestamp() < end)
+			{
+				_ = wgpuDevicePoll(this.device, 0, null);
+				ThrowIfFailed();
+				Thread.SpinWait(20);
+			}
+		}
+
+		while (Volatile.Read(ref *this.mapped) == 0)
+		{
+			ThrowIfFailed();
+			_ = wgpuDevicePoll(this.device, 1, &submission);
+		}
+
+		ThrowIfFailed();
 	}
 
 	private nint Buffer(string name, ulong size, ulong usage)

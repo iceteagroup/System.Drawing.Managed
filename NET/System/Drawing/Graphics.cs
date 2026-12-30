@@ -326,6 +326,7 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 	private TextSubpixelOrder textSubpixelOrder;
 	private float textGamma = 1F;
 	private float textEnhancedContrast;
+	private int canvasOpens;
 
 	private TextLayoutMode? textLayoutMode;
 
@@ -1564,6 +1565,8 @@ public sealed partial class Graphics : MarshalByRefObject, IDisposable
 			{
 				if (disposing)
 				{
+					this.FinishCanvas();
+
 					// A device context still taken is released (its drawing lands in the image).
 					this.ReleaseDeviceContextOnDispose();
 

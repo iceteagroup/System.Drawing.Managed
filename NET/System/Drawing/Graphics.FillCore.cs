@@ -435,7 +435,45 @@ public sealed partial class Graphics
 		compositor.CompositingQuality = (EngineCompositingQuality)this.CompositingQuality;
 		compositor.BoxFilter = this.UseBoxFilter;
 		compositor.Clip = this.GetRasterClip(pixelCenter, buffer);
+		if (Engine.PixelAccelerator.Current is { } accelerator)
+		{
+			compositor.Canvas = this.OpenCanvas(accelerator, buffer, compositor.Clip);
+		}
+
 		return compositor;
+	}
+
+	/// <summary>Returns the canvas of the GPU package that draws instead of the memory of the image, if any.</summary>
+	private PictureCanvas? OpenCanvas(Engine.PixelAccelerator accelerator, PixelBuffer buffer, RasterClip? clip)
+	{
+		// Pixels that something keeps reading while they are drawn would be copied back and forth: they stay in memory.
+		const int MaxOpens = 4;
+		if (this.bandTop != 0 || this.canvasOpens > MaxOpens)
+		{
+			return null;
+		}
+
+		Rectangle area = new(0, 0, buffer.Width, buffer.Height);
+		bool open = buffer.Remote is null;
+		PictureCanvas? canvas = accelerator.TryOpen(buffer, clip is null ? area : Rectangle.Intersect(area, clip.Bounds), this.Acceleration);
+		if (open && canvas is not null)
+		{
+			this.canvasOpens++;
+		}
+
+		return canvas;
+	}
+
+	/// <summary>
+	/// Completes the drawing of the GPU package on memory of the caller, who reads it without a call to this library.
+	/// The pixels of other bitmaps come back when something reads them.
+	/// </summary>
+	private void FinishCanvas()
+	{
+		if (this.compositor?.Target is { IsExternal: true, Remote: { } remote })
+		{
+			remote.Fetch();
+		}
 	}
 
 	/// <summary>Gives the compositor back to the pool of this thread when this graphics is disposed.</summary>

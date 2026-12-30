@@ -687,7 +687,7 @@ public partial class Graphics
 
 		// Fill the parallelogram with the resampled image, using the clip and compositing mode like any fill.
 		Compositor compositor = this.GetCompositor(pixelCenter);
-		using ImageSampler sampler = new(source, sampleRect, sampleTransform, interpolation, halfPixel, wrap, border, snapshot: ReferenceEquals(source, compositor.Target));
+		using ImageSampler sampler = new(source, sampleRect, sampleTransform, interpolation, halfPixel, wrap, border, snapshot: ReferenceEquals(source, compositor.Target), remote: compositor.Canvas != null && !ReferenceEquals(source, compositor.Target));
 		Polygon polygon = new(FillRule.NonZero);
 		polygon.Contours.Add(corners);
 		compositor.FillPolygon(polygon, sampler, antialiasEdges, pixelCenter, this.Acceleration);
@@ -909,7 +909,7 @@ public partial class Graphics
 	/// The pixels of an image offset by whole pixels, as premultiplied ARGB, colour-adjusted when image attributes
 	/// adjust colours (DrawImage without scaling).
 	/// </summary>
-	private sealed class CopyPaint : IBlendingPaintSource
+	private sealed class CopyPaint : IBlendingPaintSource, ICopyPaintSource
 	{
 		private PixelBuffer? source;
 		private ColorTransform? adjuster;
@@ -924,6 +924,14 @@ public partial class Graphics
 			this.adjuster = adjuster;
 			this.dx = dx;
 			this.dy = dy;
+		}
+
+		public bool TryGetSource(out PixelBuffer source, out int dx, out int dy)
+		{
+			source = this.source!;
+			dx = this.dx;
+			dy = this.dy;
+			return this.source != null && this.adjuster == null;
 		}
 
 		public bool TryBlend(int x, int y, Span<uint> destination)

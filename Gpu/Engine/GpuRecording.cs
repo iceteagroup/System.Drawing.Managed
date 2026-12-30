@@ -1,0 +1,98 @@
+// Copyright (c) Ice Tea Group LLC.
+
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace System.Drawing.Gpu;
+
+/// <summary>The shapes of a picture that the GPU has not drawn yet.</summary>
+internal sealed class GpuRecording
+{
+	private const int MaxKept = 2;
+	private const int MaxKeptBytes = 1 << 24;
+	private static readonly Stack<GpuRecording> Kept = new();
+
+	public GpuList<GpuInstance> Instances { get; } = new();
+
+	public GpuList<GpuPaint> Paints { get; } = new();
+
+	/// <summary>Gets the coverage, the texels and the tables.</summary>
+	public GpuList<byte> Data { get; } = new();
+
+	public GpuList<GpuDraw> Draws { get; } = new();
+
+	/// <summary>Gets the offsets of the tables in <see cref="Data"/>.</summary>
+	public Dictionary<object, uint> Tables { get; } = new();
+
+	/// <summary>Gets or sets the pixels the shapes may change.</summary>
+	public Rectangle Bounds { get; set; }
+
+	/// <summary>Gets or sets the colour of all pixels before the shapes, when that is known.</summary>
+	public uint? Clear { get; set; }
+
+	/// <summary>Gets or sets the highest <see cref="GpuDraw.Level"/>.</summary>
+	public int MaxLevel { get; set; }
+
+	/// <summary>Gets a value indicating whether there is nothing to draw.</summary>
+	public bool IsEmpty => this.Draws.Count == 0 && this.Clear is null;
+
+	public static GpuRecording Rent()
+	{
+		lock (Kept)
+		{
+			return Kept.Count > 0 ? Kept.Pop() : new GpuRecording();
+		}
+	}
+
+	/// <summary>Gives an empty recording back.</summary>
+	public void Return()
+	{
+		lock (Kept)
+		{
+			if (Kept.Count < MaxKept && this.Data.Items.Length <= MaxKeptBytes)
+			{
+				Kept.Push(this);
+			}
+		}
+	}
+
+	/// <summary>Adds bytes at an offset the shaders can read words from.</summary>
+	public int AddData(int bytes)
+	{
+		this.Data.Extend(-this.Data.Count & 3);
+		return this.Data.Extend(bytes);
+	}
+
+	/// <summary>Adds colours.</summary>
+	/// <returns>The index of the first, in words, and the place to write them.</returns>
+	public uint AddColors(int count, out Span<uint> colors)
+	{
+		int first = this.AddData(checked(count * 4));
+		colors = MemoryMarshal.Cast<byte, uint>(this.Data.Items.AsSpan(first, count * 4));
+		return (uint)first / 4;
+	}
+
+	/// <summary>Forgets everything.</summary>
+	/// <param name="gpu">The device that gets the textures back.</param>
+	public void Reset(GpuDevice gpu)
+	{
+		for (int i = 0; i < this.Draws.Count; i++)
+		{
+			ref GpuDraw draw = ref this.Draws.Items[i];
+			if (draw.Image is { } image)
+			{
+				gpu.Return(image);
+				draw.Image = null;
+			}
+		}
+
+		this.Instances.Count = 0;
+		this.Paints.Count = 0;
+		this.Data.Count = 0;
+		this.Draws.Count = 0;
+		this.Tables.Clear();
+		this.Bounds = Rectangle.Empty;
+		this.Clear = null;
+		this.MaxLevel = 0;
+	}
+}

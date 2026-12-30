@@ -20,7 +20,7 @@ internal static unsafe class GpuOperations
 	/// Returns whether a shader does this blur: below a deviation of 2 SDM uses a sampled kernel, and the integer sums of
 	/// boxes above 255 do not fit 32 bits.
 	/// </summary>
-	public static bool Supports(in BlurJob job) => job.Deviation >= 2 && BoxSize(job.Deviation) <= 255;
+	public static bool Supports(float deviation) => deviation >= 2 && BoxSize(deviation) <= 255;
 
 	/// <summary>Returns whether a shader samples this image like the CPU, and how much work it is.</summary>
 	public static bool Supports(ImageSampler sampler, Rectangle region, out SamplerKernel kernel, out GpuWork work)
@@ -32,7 +32,7 @@ internal static unsafe class GpuOperations
 			return false;
 		}
 
-		Rectangle texels = Texels(sampler, kernel, region);
+		Rectangle texels = Texels(sampler, kernel.Source, Reach(kernel) + 1, region);
 		if (texels.IsEmpty)
 		{
 			return false;
@@ -97,10 +97,7 @@ internal static unsafe class GpuOperations
 
 			gpu.Begin();
 			gpu.Upload("source", (void*)job.Pixels, job.Stride, w * 4, h);
-			gpu.Create("plane", (long)w * h * 8);
-			gpu.Create("result", (long)w * h * 4);
-			BlurAxis(gpu, "blur", "x", job, w, h, rows: false, "source", "plane");
-			BlurAxis(gpu, "blur", "y", job, h, w, rows: true, "plane", "result");
+			BlurLoaded(gpu, job.Size, job.Deviation, job.Edge);
 			gpu.Finish("result", (void*)job.Pixels, job.Stride, w * 4, h);
 			return true;
 		}
@@ -132,8 +129,8 @@ internal static unsafe class GpuOperations
 				gpu.Upload("source", a, w4, w4, h);
 				gpu.Create("plane", (long)w4 * h4 * 2);
 				gpu.Create("result", (long)w4 * h4);
-				BlurAxis(gpu, "blur-alpha", "x", job, w, h, rows: false, "source", "plane");
-				BlurAxis(gpu, "blur-alpha", "y", job, h, w, rows: true, "plane", "result");
+				BlurAxis(gpu, "blur-alpha", "x", job.Deviation, job.Edge, w, h, rows: false, "source", "plane");
+				BlurAxis(gpu, "blur-alpha", "y", job.Deviation, job.Edge, h, w, rows: true, "plane", "result");
 				gpu.Finish("result", a, w4, w4, h);
 			}
 
@@ -150,13 +147,23 @@ internal static unsafe class GpuOperations
 		}
 	}
 
+	/// <summary>Records the blur of the premultiplied pixels in "source" into "result".</summary>
+	public static void BlurLoaded(GpuDevice gpu, Size size, float deviation, BlurEdge edge)
+	{
+		int w = size.Width, h = size.Height;
+		gpu.Create("plane", (long)w * h * 8);
+		gpu.Create("result", (long)w * h * 4);
+		BlurAxis(gpu, "blur", "x", deviation, edge, w, h, rows: false, "source", "plane");
+		BlurAxis(gpu, "blur", "y", deviation, edge, h, w, rows: true, "plane", "result");
+	}
+
 	/// <summary>Samples the pixels of <paramref name="region"/>.</summary>
 	/// <returns><see langword="false"/> when the pixels do not fit the buffers of the GPU.</returns>
 	/// <exception cref="GpuException">The device failed; nothing is written.</exception>
 	public static bool Resample(GpuDevice gpu, ImageSampler sampler, in SamplerKernel kernel, Rectangle region, uint[] result)
 	{
 		// Only the texels the region reads: a small part of a large image stays cheap.
-		Rectangle part = Texels(sampler, kernel, region);
+		Rectangle part = Texels(sampler, kernel.Source, Reach(kernel) + 1, region);
 		int sw = part.Width, sh = part.Height, w = region.Width, h = region.Height;
 		Matrix3x2 m = kernel.DeviceToSource;
 		if (!gpu.Fits(Math.Max(Math.Max((long)sw * sh, (long)w * h) * 4, kernel.AxisAligned ? (long)sw * h * 16 : 0)))
@@ -226,7 +233,11 @@ internal static unsafe class GpuOperations
 	}
 
 	/// <summary>Returns the texels that the pixels of a region read.</summary>
-	private static Rectangle Texels(ImageSampler sampler, in SamplerKernel kernel, Rectangle region)
+	/// <param name="sampler">The image.</param>
+	/// <param name="source">The number of its texels.</param>
+	/// <param name="reach">The texels the kernel reaches on each side, and one more for the rounding of the shader.</param>
+	/// <param name="region">The device pixels.</param>
+	public static Rectangle Texels(ImageSampler sampler, Size source, int reach, Rectangle region)
 	{
 		double left = double.MaxValue, top = double.MaxValue, right = double.MinValue, bottom = double.MinValue;
 		for (int corner = 0; corner < 4; corner++)
@@ -238,10 +249,8 @@ internal static unsafe class GpuOperations
 			bottom = Math.Max(bottom, v);
 		}
 
-		// One more texel than the kernel reaches, for the rounding of the shader.
-		int reach = Reach(kernel) + 1;
 		int x0 = (int)Math.Max(0, Math.Floor(left) - reach), y0 = (int)Math.Max(0, Math.Floor(top) - reach);
-		int x1 = (int)Math.Min(kernel.Source.Width, Math.Ceiling(right) + reach + 1), y1 = (int)Math.Min(kernel.Source.Height, Math.Ceiling(bottom) + reach + 1);
+		int x1 = (int)Math.Min(source.Width, Math.Ceiling(right) + reach + 1), y1 = (int)Math.Min(source.Height, Math.Ceiling(bottom) + reach + 1);
 		return x1 > x0 && y1 > y0 ? Rectangle.FromLTRB(x0, y0, x1, y1) : Rectangle.Empty;
 	}
 
@@ -273,10 +282,10 @@ internal static unsafe class GpuOperations
 	private static int BoxSize(float deviation) => (int)Math.Floor((deviation * 3.0 * Math.Sqrt(2.0 * Math.PI) / 4.0) + 0.5);
 
 	/// <summary>Records one axis: <paramref name="lines"/> lines of <paramref name="length"/> pixels.</summary>
-	private static void BlurAxis(GpuDevice gpu, string shader, string id, in BlurJob job, int lines, int length, bool rows, string source, string result)
+	private static void BlurAxis(GpuDevice gpu, string shader, string id, float deviation, BlurEdge edge, int lines, int length, bool rows, string source, string result)
 	{
 		// Boxes of d, d and d pixels, or d, d and d + 1 for an even d (BlurPlan.FromBoxSize).
-		int d = BoxSize(job.Deviation), half = d / 2;
+		int d = BoxSize(deviation), half = d / 2;
 		bool even = (d & 1) == 0;
 		uint product = (uint)(d * d * (even ? d + 1 : d));
 
@@ -289,7 +298,7 @@ internal static unsafe class GpuOperations
 
 		float factor = (rows ? 1f / (1 << shift) : 1f) / product;
 		int near = even ? half - 1 : half;
-		int[] parameters = { lines, length, job.Edge == BlurEdge.Duplicate ? 1 : 0, shift, half, near, half, 0, near, half, half, 0, Bits(factor), 0, 0, 0 };
+		int[] parameters = { lines, length, edge == BlurEdge.Duplicate ? 1 : 0, shift, half, near, half, 0, near, half, half, 0, Bits(factor), 0, 0, 0 };
 		gpu.Upload("blur-" + id, parameters, uniform: true);
 		int perGroup = shader == "blur" ? 64 : 4 * 64;
 		gpu.Dispatch(BlurShader(shader, rows, even), (uint)((lines + perGroup - 1) / perGroup), 1, "blur-" + id, source, result);

@@ -138,6 +138,12 @@ internal sealed partial class Compositor
 			fullLast--;
 		}
 
+		if (this.Canvas is { } canvas)
+		{
+			this.FillCanvasBox(canvas, bl + pa, bl + pb, countA, countB, (int)fullFirst, (int)fullLast, firstRow, lastRow, top, bottom, pixelCenter);
+			return;
+		}
+
 		for (long row = firstRow; row <= lastRow; row++)
 		{
 			int rows = row >= fullFirst && row <= fullLast ? SubRows : SubRowsInside(row, top, bottom, pixelCenter);
@@ -246,6 +252,14 @@ internal sealed partial class Compositor
 	/// </summary>
 	private void RunRows(int y0, int y1, int x, int length, byte coverage)
 	{
+		if (this.Canvas is { } canvas)
+		{
+			this.BeginCanvas(canvas);
+			this.CanvasFill(canvas, x, y0, length, y1 - y0, coverage);
+			canvas.End();
+			return;
+		}
+
 		PixelLayout layout = this.target.Layout;
 		bool whole = this.ClipIsBounds;
 		if (whole && coverage == 255 && this.paint == null && (this.opaque || (this.copy && !this.gamma))
