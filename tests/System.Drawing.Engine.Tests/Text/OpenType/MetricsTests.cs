@@ -94,7 +94,7 @@ public class MetricsTests
 		Assert.Throws<ArgumentException>(() => GdiFontMetrics.SizeInPixels(1, FontSizeUnit.Display, 96));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ArialMetricCompatibleFontMatchesTheDocumentedGdiPlusNumbers()
 	{
 		// Microsoft's "Obtaining Font Metrics" sample: Arial em height 2048, ascent 1854, descent 434, line spacing
@@ -102,7 +102,7 @@ public class MetricsTests
 		OpenTypeFace? face = TestFonts.Load("LiberationSans-Regular.ttf");
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		GdiFontMetrics m = face.Metrics;

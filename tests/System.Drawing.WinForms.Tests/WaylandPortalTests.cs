@@ -54,15 +54,10 @@ public sealed class WaylandPortalTests : IDisposable
 	public void TheRequestPathFollowsThePortalRules()
 		=> Assert.Equal("/org/freedesktop/portal/desktop/request/1_42/sdm_7", WaylandPortalCapture.RequestPath(":1.42", "sdm_7"));
 
-	[Fact]
+	[SkippableFact]
 	public void TheScreenshotOfThePortalIsCopied()
 	{
-		using MockPortal? portal = this.StartPortal();
-		if (portal is null)
-		{
-			return;
-		}
-
+		using MockPortal portal = StartPortal();
 		var capture = new WaylandPortalCapture(portal.Address);
 		uint[] pixels = Capture(capture, new Rectangle(3, 2, 5, 4));
 		for (int i = 0; i < pixels.Length; i++)
@@ -77,28 +72,18 @@ public sealed class WaylandPortalTests : IDisposable
 		Assert.False(File.Exists(call.File));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void AnOldPortalThatIgnoresTheTokenWorksToo()
 	{
-		using MockPortal? portal = this.StartPortal(MockPortal.Mode.IgnoreToken);
-		if (portal is null)
-		{
-			return;
-		}
-
+		using MockPortal portal = StartPortal(MockPortal.Mode.IgnoreToken);
 		uint[] pixels = Capture(new WaylandPortalCapture(portal.Address), new Rectangle(0, 0, 2, 2));
 		Assert.Equal((uint)Pixel(1, 1), pixels[3]);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void CopyFromScreenUsesThePortalInAWaylandSession()
 	{
-		using MockPortal? portal = this.StartPortal();
-		if (portal is null)
-		{
-			return;
-		}
-
+		using MockPortal portal = StartPortal();
 		string?[] saved = [Get("WAYLAND_DISPLAY"), Get("DBUS_SESSION_BUS_ADDRESS")];
 		try
 		{
@@ -126,41 +111,26 @@ public sealed class WaylandPortalTests : IDisposable
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ADeniedRequestThrowsUnauthorizedAccessException()
 	{
-		using MockPortal? portal = this.StartPortal(MockPortal.Mode.Deny);
-		if (portal is null)
-		{
-			return;
-		}
-
+		using MockPortal portal = StartPortal(MockPortal.Mode.Deny);
 		UnauthorizedAccessException e = Assert.Throws<UnauthorizedAccessException>(() => Capture(new WaylandPortalCapture(portal.Address), new Rectangle(0, 0, 2, 2)));
 		Assert.Contains("not allowed", e.Message, StringComparison.Ordinal);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void AFailedRequestThrowsPlatformNotSupportedException()
 	{
-		using MockPortal? portal = this.StartPortal(MockPortal.Mode.Fail);
-		if (portal is null)
-		{
-			return;
-		}
-
+		using MockPortal portal = StartPortal(MockPortal.Mode.Fail);
 		PlatformNotSupportedException e = Assert.Throws<PlatformNotSupportedException>(() => Capture(new WaylandPortalCapture(portal.Address), new Rectangle(0, 0, 2, 2)));
 		Assert.Contains("response 2", e.Message, StringComparison.Ordinal);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void APortalThatDoesNotAnswerTimesOut()
 	{
-		using MockPortal? portal = this.StartPortal(MockPortal.Mode.Silent);
-		if (portal is null)
-		{
-			return;
-		}
-
+		using MockPortal portal = StartPortal(MockPortal.Mode.Silent);
 		var capture = new WaylandPortalCapture(portal.Address) { Timeout = TimeSpan.FromSeconds(1) };
 		var watch = Stopwatch.StartNew();
 		PlatformNotSupportedException e = Assert.Throws<PlatformNotSupportedException>(() => Capture(capture, new Rectangle(0, 0, 2, 2)));
@@ -168,26 +138,20 @@ public sealed class WaylandPortalTests : IDisposable
 		Assert.InRange(watch.Elapsed.TotalSeconds, 0.9, 20);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ABusWithoutThePortalThrowsPlatformNotSupportedException()
 	{
-		using MockPortal? portal = this.StartPortal(MockPortal.Mode.NotOwned);
-		if (portal is null)
-		{
-			return;
-		}
-
+		using MockPortal portal = StartPortal(MockPortal.Mode.NotOwned);
 		PlatformNotSupportedException e = Assert.Throws<PlatformNotSupportedException>(() => Capture(new WaylandPortalCapture(portal.Address), new Rectangle(0, 0, 2, 2)));
 		Assert.Contains("xdg-desktop-portal", e.Message, StringComparison.Ordinal);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ABusThatCannotBeReachedThrowsPlatformNotSupportedException()
 	{
 		if (!OperatingSystem.IsLinux() || Gio.Library is null)
 		{
-			this.output.WriteLine("Not Linux with GIO: skipped.");
-			return;
+			throw new SkipException("Not Linux with GIO.");
 		}
 
 		PlatformNotSupportedException e = Assert.Throws<PlatformNotSupportedException>(
@@ -195,15 +159,10 @@ public sealed class WaylandPortalTests : IDisposable
 		Assert.Contains("D-Bus session bus", e.Message, StringComparison.Ordinal);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void RequestsFromSeveralThreadsEachGetTheirScreenshot()
 	{
-		using MockPortal? portal = this.StartPortal();
-		if (portal is null)
-		{
-			return;
-		}
-
+		using MockPortal portal = StartPortal();
 		var capture = new WaylandPortalCapture(portal.Address);
 		Parallel.For(0, 6, i =>
 		{
@@ -213,13 +172,12 @@ public sealed class WaylandPortalTests : IDisposable
 		Assert.Equal(6, portal.Calls.Count);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void LiveCaptureInAWaylandSessionIsOpaqueAndBlackOutsideTheDesktop()
 	{
 		if (!OperatingSystem.IsLinux() || string.IsNullOrEmpty(Get("WAYLAND_DISPLAY")))
 		{
-			this.output.WriteLine("Not a Wayland session: skipped.");
-			return;
+			throw new SkipException("Not a Wayland session.");
 		}
 
 		using Bitmap bitmap = new(4, 2, PixelFormat.Format32bppArgb);
@@ -233,8 +191,7 @@ public sealed class WaylandPortalTests : IDisposable
 		}
 		catch (Exception e) when (e is PlatformNotSupportedException or UnauthorizedAccessException)
 		{
-			this.output.WriteLine($"No capture in this Wayland session: {e.Message}");
-			return;
+			throw new SkipException($"No capture in this Wayland session: {e.Message}");
 		}
 
 		Assert.Equal(Color.Black.ToArgb(), bitmap.GetPixel(0, 0).ToArgb());
@@ -273,13 +230,12 @@ public sealed class WaylandPortalTests : IDisposable
 
 	private static void Set(string name, string? value) => Environment.SetEnvironmentVariable(name, value);
 
-	private MockPortal? StartPortal(MockPortal.Mode mode = MockPortal.Mode.Respond)
+	private static MockPortal StartPortal(MockPortal.Mode mode = MockPortal.Mode.Respond)
 	{
 		string? reason = MockPortal.Unavailable();
 		if (reason is not null)
 		{
-			this.output.WriteLine($"No mock portal ({reason}): skipped.");
-			return null;
+			throw new SkipException($"No mock portal: {reason}");
 		}
 
 		return new MockPortal(mode);

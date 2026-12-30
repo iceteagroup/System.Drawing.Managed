@@ -513,7 +513,7 @@ public sealed class CopyFromScreenTests : IDisposable
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void LiveCaptureOnX11IsOpaqueAndBlackOutsideTheRootWindow()
 	{
 		if (!OperatingSystem.IsLinux() && !OperatingSystem.IsFreeBSD())
@@ -525,8 +525,7 @@ public sealed class CopyFromScreenTests : IDisposable
 		X11Session session = X11Session.Detect(System.Environment.GetEnvironmentVariable);
 		if (session.Kind != X11SessionKind.X11)
 		{
-			this.output.WriteLine($"No X11 desktop: {session.Message}");
-			return;
+			throw new SkipException($"No X11 desktop: {session.Message}");
 		}
 
 		using Bitmap bitmap = Filled(64, 64, PixelFormat.Format32bppArgb);
@@ -537,8 +536,7 @@ public sealed class CopyFromScreenTests : IDisposable
 		}
 		catch (PlatformNotSupportedException e)
 		{
-			this.output.WriteLine($"The X11 display cannot be captured: {e.Message}");
-			return;
+			throw new SkipException($"The X11 display cannot be captured: {e.Message}");
 		}
 
 		// Root window coordinates are never negative: the upper-left quarter is black, the rest opaque.
@@ -556,7 +554,7 @@ public sealed class CopyFromScreenTests : IDisposable
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void LiveCaptureOnMacOSHasTheSizeOfTheBlock()
 	{
 		if (!OperatingSystem.IsMacOS())
@@ -574,8 +572,7 @@ public sealed class CopyFromScreenTests : IDisposable
 		}
 		catch (Exception e) when (e is UnauthorizedAccessException or PlatformNotSupportedException)
 		{
-			this.output.WriteLine($"No capture: {e.GetType().Name}: {e.Message}");
-			return;
+			throw new SkipException($"No capture: {e.GetType().Name}: {e.Message}");
 		}
 
 		for (int y = 0; y < 30; y++)

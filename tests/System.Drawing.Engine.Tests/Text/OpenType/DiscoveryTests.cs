@@ -98,13 +98,13 @@ public sealed class DiscoveryTests : IDisposable
 		Assert.Contains(files, f => f.EndsWith("y.woff2", StringComparison.Ordinal));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void IndexReadsNamesWithoutLoadingFaces()
 	{
 		string? path = TestFonts.Find("LiberationSans-Bold.ttf");
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		FontFaceInfo info = FontInfoReader.ReadFile(path).Single();
@@ -144,13 +144,13 @@ public sealed class DiscoveryTests : IDisposable
 	private static FontCollectionIndex? Installed()
 		=> TestFonts.Find("LiberationSans-Regular.ttf") is null ? null : SystemFonts.Build(["/usr/share/fonts"]);
 
-	[Fact]
+	[SkippableFact]
 	public void MatchesFamilyAndStyleLikeGdi()
 	{
 		FontCollectionIndex? index = Installed();
 		if (index is null)
 		{
-			return;
+			throw new SkipException("No test font is installed.");
 		}
 
 		Assert.Contains("Liberation Sans", index.FamilyNames);
@@ -179,13 +179,13 @@ public sealed class DiscoveryTests : IDisposable
 		Assert.Null(index.Match("No Such Family", FontStyleFlags.Regular));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void MatchesFullAndTypographicNames()
 	{
 		FontCollectionIndex? index = Installed();
 		if (index is null)
 		{
-			return;
+			throw new SkipException("No test font is installed.");
 		}
 
 		FontMatch full = index.Match("Liberation Sans Bold Italic", FontStyleFlags.Regular)!;
@@ -200,13 +200,13 @@ public sealed class DiscoveryTests : IDisposable
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void GenericFamiliesAndFallbacks()
 	{
 		FontCollectionIndex? index = Installed();
 		if (index is null)
 		{
-			return;
+			throw new SkipException("No test font is installed.");
 		}
 
 		Assert.Equal("Liberation Sans", index.ResolveGenericFamily(GenericFamily.SansSerif));
@@ -255,12 +255,12 @@ public sealed class DiscoveryTests : IDisposable
 		Assert.Throws<InvalidDataException>(() => store.AddMemoryFont(new byte[3]));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void SystemFontsIndexIsLazyAndShared()
 	{
 		if (!OperatingSystem.IsLinux() || TestFonts.Installed.Length == 0)
 		{
-			return;
+			throw new SkipException("Not Linux, or no test font is installed.");
 		}
 
 		FontCollectionIndex a = SystemFonts.Index;

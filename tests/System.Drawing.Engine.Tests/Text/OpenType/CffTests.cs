@@ -218,13 +218,13 @@ public class CffTests
 		Assert.Equal("TestCFF", face.Cff.FontName);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void UnifontIsCidKeyed()
 	{
 		OpenTypeFace? face = TestFonts.Load("unifont.otf");
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.True(face.Cff.IsCidKeyed);
@@ -233,13 +233,13 @@ public class CffTests
 		Assert.True(a.Bounds.Width > 0);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void InterCubicOutlinesStayInsideTheFontBox()
 	{
 		OpenTypeFace? face = TestFonts.Load("Inter-Regular.otf");
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		GlyphOutline o = face.GetGlyphOutline(face.GetGlyphIndex('o'));

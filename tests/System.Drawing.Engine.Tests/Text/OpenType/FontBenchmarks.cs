@@ -35,7 +35,7 @@ public class FontBenchmarks
 		this.output.WriteLine($"Index: {files} files, {index.Faces.Count} faces, {index.FamilyNames.Count} families; enumerate {enumerate} ms, index {build} ms, first two matches {match} us");
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[InlineData("DejaVuSans.ttf")]
 	[InlineData("Inter-Regular.otf")]
 	public void Extract10000GlyphOutlines(string name)
@@ -43,7 +43,7 @@ public class FontBenchmarks
 		string? path = TestFonts.Find(name);
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		var sw = Stopwatch.StartNew();

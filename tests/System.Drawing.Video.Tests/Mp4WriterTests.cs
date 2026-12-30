@@ -77,12 +77,12 @@ public class Mp4WriterTests
 		Math.Abs(expected.R - actual.R) <= tolerance && Math.Abs(expected.G - actual.G) <= tolerance && Math.Abs(expected.B - actual.B) <= tolerance,
 		$"Expected {expected}, got {actual}.");
 
-	[Fact]
+	[SkippableFact]
 	public void WithoutAnEncoderTheWriterSaysSoAndLeavesTheFile()
 	{
 		if (HasEncoder)
 		{
-			return;
+			throw new SkipException("This system has an MP4 encoder.");
 		}
 
 		InDirectory(directory =>
@@ -145,12 +145,12 @@ public class Mp4WriterTests
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void TheTablesDescribeThePictures()
 	{
 		if (!HasEncoder)
 		{
-			return;
+			throw new SkipException("No MP4 encoder on this system.");
 		}
 
 		byte[] file = Write(96, 64, 29.97, null, video =>
@@ -190,12 +190,12 @@ public class Mp4WriterTests
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void AHeldPictureIsStoredEverySecondAndAtItsEnd()
 	{
 		if (!HasEncoder)
 		{
-			return;
+			throw new SkipException("No MP4 encoder on this system.");
 		}
 
 		Mp4Reader mp4 = new(Write(64, 48, 10, null, video =>
@@ -218,12 +218,12 @@ public class Mp4WriterTests
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void TheFileStartsWhereTheStreamIs()
 	{
 		if (!HasEncoder)
 		{
-			return;
+			throw new SkipException("No MP4 encoder on this system.");
 		}
 
 		using MemoryStream stream = new();
@@ -240,12 +240,12 @@ public class Mp4WriterTests
 		Assert.True(mp4.U32(at) <= size - 4);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ClosingClosesTheStreamAndTheWriter()
 	{
 		if (!HasEncoder)
 		{
-			return;
+			throw new SkipException("No MP4 encoder on this system.");
 		}
 
 		MemoryStream stream = new();
@@ -273,12 +273,12 @@ public class Mp4WriterTests
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void AFullDiskIsReportedAndTheFileIsCompleted()
 	{
 		if (!HasEncoder)
 		{
-			return;
+			throw new SkipException("No MP4 encoder on this system.");
 		}
 
 		using LimitedStream stream = new() { Limit = 20000 };
@@ -307,12 +307,12 @@ public class Mp4WriterTests
 		Assert.All(mp4.Video.Samples, s => Assert.True(s.Offset + s.Size <= 20000));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void HigherQualityGivesLargerPictures()
 	{
 		if (!HasEncoder)
 		{
-			return;
+			throw new SkipException("No MP4 encoder on this system.");
 		}
 
 		static void Draw(Graphics g)
@@ -327,7 +327,7 @@ public class Mp4WriterTests
 		Assert.True(high > low * 1.3, $"{low} and {high} bytes");
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[InlineData(48000, 2)]
 	[InlineData(44100, 1)]
 	[InlineData(22050, 2)]
@@ -336,7 +336,7 @@ public class Mp4WriterTests
 	{
 		if (!HasEncoder)
 		{
-			return;
+			throw new SkipException("No MP4 encoder on this system.");
 		}
 
 		byte[] file = Write(64, 48, 10, new VideoWriterOptions { AudioSampleRate = rate, AudioChannels = channels }, video =>
@@ -387,12 +387,12 @@ public class Mp4WriterTests
 		});
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void FfmpegReadsThePicturesInOrder()
 	{
 		if (!HasEncoder || !HasFfmpeg())
 		{
-			return;
+			throw new SkipException("No MP4 encoder on this system, or ffmpeg is not installed.");
 		}
 
 		InDirectory(directory =>
@@ -432,12 +432,12 @@ public class Mp4WriterTests
 		});
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void FfmpegHoldsAHeldPicture()
 	{
 		if (!HasEncoder || !HasFfmpeg())
 		{
-			return;
+			throw new SkipException("No MP4 encoder on this system, or ffmpeg is not installed.");
 		}
 
 		InDirectory(directory =>
@@ -461,12 +461,12 @@ public class Mp4WriterTests
 	}
 
 	/// <summary>A small shape that moves over a plain background leaves nothing behind.</summary>
-	[Fact]
+	[SkippableFact]
 	public void AMovingShapeLeavesNoTrail()
 	{
 		if (!HasEncoder || !HasFfmpeg())
 		{
-			return;
+			throw new SkipException("No MP4 encoder on this system, or ffmpeg is not installed.");
 		}
 
 		InDirectory(directory =>

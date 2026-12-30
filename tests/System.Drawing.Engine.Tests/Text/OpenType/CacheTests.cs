@@ -66,13 +66,13 @@ public class CacheTests
 		Assert.Equal(0, cache.SizeBytes);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ConcurrentUseIsSafe()
 	{
 		OpenTypeFace? face = TestFonts.Load("DejaVuSans.ttf");
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		var cache = new GlyphOutlineCache(256 * 1024);

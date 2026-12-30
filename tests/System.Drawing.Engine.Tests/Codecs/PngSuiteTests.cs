@@ -26,13 +26,10 @@ public class PngSuiteTests
 		this.output = output;
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void EveryValidFileDecodesAndEveryCorruptFileThrows()
 	{
-		if (!this.TryGetFiles(out string[] files))
-		{
-			return;
-		}
+		string[] files = GetFiles();
 
 		int valid = 0, corrupt = 0;
 		foreach (string file in files)
@@ -56,13 +53,10 @@ public class PngSuiteTests
 		Assert.True(valid > 150 && corrupt >= 14);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void InterlacedAndVariantFilesMatchTheirReference()
 	{
-		if (!this.TryGetFiles(out string[] files))
-		{
-			return;
-		}
+		string[] files = GetFiles();
 
 		Dictionary<string, string> byName = files.ToDictionary(f => Path.GetFileNameWithoutExtension(f));
 		int pairs = 0;
@@ -102,7 +96,7 @@ public class PngSuiteTests
 		Assert.True(pairs > 30);
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[InlineData("basn0g01", (int)PixelLayout.Format1bppIndexed)]
 	[InlineData("basn0g02", (int)PixelLayout.Format8bppIndexed)]
 	[InlineData("basn0g04", (int)PixelLayout.Format4bppIndexed)]
@@ -125,23 +119,17 @@ public class PngSuiteTests
 	[InlineData("tp0n3p08", (int)PixelLayout.Format8bppIndexed)]
 	public void LayoutsMatchTheGdiPlusChoice(string name, int layout)
 	{
-		if (!this.TryGetFiles(out string[] files))
-		{
-			return;
-		}
+		string[] files = GetFiles();
 
 		PixelBuffer p = PngDecoder.Decode(File.ReadAllBytes(files.Single(f => Path.GetFileNameWithoutExtension(f) == name))).Frames[0].Pixels;
 		Assert.Equal((PixelLayout)layout, p.Layout);
 		Assert.Equal(32, p.Width);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void TransparentPaletteAndColourKeyFilesHaveTransparentPixels()
 	{
-		if (!this.TryGetFiles(out string[] files))
-		{
-			return;
-		}
+		string[] files = GetFiles();
 
 		foreach (string name in new[] { "tbbn0g04", "tbbn3p08", "tbrn2c08", "tbwn3p08", "tm3n3p02" })
 		{
@@ -207,18 +195,16 @@ public class PngSuiteTests
 		return null;
 	}
 
-	private bool TryGetFiles(out string[] files)
+	private static string[] GetFiles()
 	{
 		string? folder = Folder.Value;
 		if (folder == null)
 		{
-			this.output.WriteLine("PngSuite not available (offline): test skipped.");
-			files = Array.Empty<string>();
-			return false;
+			throw new SkipException("PngSuite is not available (offline).");
 		}
 
-		files = Directory.GetFiles(folder, "*.png");
+		string[] files = Directory.GetFiles(folder, "*.png");
 		Array.Sort(files, StringComparer.Ordinal);
-		return true;
+		return files;
 	}
 }

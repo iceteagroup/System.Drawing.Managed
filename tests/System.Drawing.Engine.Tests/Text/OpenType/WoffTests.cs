@@ -36,14 +36,14 @@ public class WoffTests
 		}
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[MemberData(nameof(Fonts))]
 	public void WoffRoundTrip(string name)
 	{
 		string? path = TestFonts.Find(name);
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		byte[] original = File.ReadAllBytes(path);
@@ -52,14 +52,14 @@ public class WoffTests
 		AssertSameFont(FontFile.Load(original).GetFace(0), woff.GetFace(0));
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[MemberData(nameof(Fonts))]
 	public void Woff2RoundTripWithTransforms(string name)
 	{
 		string? path = TestFonts.Find(name);
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		byte[] original = File.ReadAllBytes(path);
@@ -70,26 +70,26 @@ public class WoffTests
 		AssertSameFont(FontFile.Load(original).GetFace(0), file.GetFace(0));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void Woff2WithoutGlyfTransform()
 	{
 		string? path = TestFonts.Find("Caladea-Bold.ttf");
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		byte[] original = File.ReadAllBytes(path);
 		AssertSameFont(FontFile.Load(original).GetFace(0), FontFile.Load(TestWoffEncoder.EncodeWoff2(original, transformGlyf: false)).GetFace(0));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void Woff2Collection()
 	{
 		string? path = TestFonts.Find("wqy-zenhei.ttc");
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		byte[] original = File.ReadAllBytes(path);
@@ -172,13 +172,13 @@ public class WoffTests
 		Assert.Equal("Sill", Tags.ToString(Woff2Decoder.KnownTags[62]));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void TruncatedOrCorruptWoffIsInvalid()
 	{
 		string? path = TestFonts.Find("Caladea-Regular.ttf");
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		byte[] woff2 = TestWoffEncoder.EncodeWoff2(File.ReadAllBytes(path));
@@ -189,14 +189,14 @@ public class WoffTests
 		Assert.Throws<InvalidDataException>(() => FontFile.Load(woff));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void RealWoff2FileDecodes()
 	{
 		// A WOFF2 file produced by a third-party encoder (Google's woff2), when present on the machine.
 		string path = "/mnt/skills/examples/morning/assets/fonts/fraunces-latin-600-normal.woff2";
 		if (!File.Exists(path))
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		FontFile file = FontFile.Load(File.ReadAllBytes(path));

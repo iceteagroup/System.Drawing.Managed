@@ -44,13 +44,13 @@ public class CharacterRangeTests
 		Assert.Equal(expected, snapped.Top);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void MonospacedFacesKeepTheirLinearAdvancesWhenGridFitted()
 	{
 		OpenTypeFace? mono = TestFonts.Load("LiberationMono-Regular.ttf") ?? TestFonts.Load("DejaVuSansMono.ttf");
 		if (mono is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		const float Em = 12F;

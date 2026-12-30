@@ -31,13 +31,12 @@ public sealed class FallbackMemoryTests
 		this.output = output;
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void SymbolsDoNotLoadTheCjkCollectionAndCjkIsMapped()
 	{
 		if (this.fonts.Missing is { } missing)
 		{
-			this.output.WriteLine("Skipped: " + missing);
-			return;
+			throw new SkipException(missing);
 		}
 
 		this.output.WriteLine($"Fonts: {Path.GetFileName(this.fonts.Cjk)} ({this.fonts.CjkSize / 1048576.0:F1} MB), {Path.GetFileName(this.fonts.Symbols)}");

@@ -1,0 +1,2 @@
+# The tested source, by system. Written by tools/test-release.sh, read by .github/workflows/publish.yml.
+Linux 826b34b4d07093c241a0cead5f97f0c9fff8f3c7 7867 passed, 53 skipped, 2026-12-30

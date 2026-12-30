@@ -10,7 +10,7 @@ namespace System.Drawing.Svg.Tests.Api;
 /// <summary>Hinted (grid-fitted) text draws the same whatever glyphs the font drew before.</summary>
 public class HintedTextOrderTests
 {
-	[Theory]
+	[SkippableTheory]
 	[InlineData("Arial.ttf", TextRenderingHint.SingleBitPerPixelGridFit)]
 	[InlineData("Arial.ttf", TextRenderingHint.AntiAliasGridFit)]
 	[InlineData("Arial.ttf", TextRenderingHint.ClearTypeGridFit)]
@@ -20,7 +20,7 @@ public class HintedTextOrderTests
 		string? path = RepositoryFont(file);
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		// Fresh state: "ag" is the first text of a newly loaded face.

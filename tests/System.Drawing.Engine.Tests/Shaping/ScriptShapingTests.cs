@@ -59,13 +59,13 @@ public class ScriptShapingTests
 		var result = Shape(font, text, rtl, tag);
 		if (result is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(expected, result.Value.Names);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ArabicJoiningFormsAndLamAlef()
 	{
 		// DejaVu Sans names its Arabic forms after the Presentation Forms-B code points.
@@ -93,7 +93,7 @@ public class ScriptShapingTests
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ArabicMarksAttachAndKeepTheirClusters()
 	{
 		// meem damma hah fatha: meem initial FEE3, hah (last letter) final FEA2; the marks are transparent. DejaVu's GPOS mark lookups attach each mark to the
@@ -101,7 +101,7 @@ public class ScriptShapingTests
 		var r = Shape(DejaVuSans, "\u0645\u064F\u062D\u064E", true);
 		if (r is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(["uniFEE3", "uni064F", "uniFEA2", "uni064E"], r.Value.Names);
@@ -115,14 +115,14 @@ public class ScriptShapingTests
 		Assert.True(g[0].X > g[2].X);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void HebrewPointsAttachToTheirLetters()
 	{
 		// FreeSerif: shin qamats shin-dot lamed: the points have no advance and the pen position of shin.
 		var r = Shape(FreeSerif, "\u05E9\u05B8\u05C1\u05DC", true);
 		if (r is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(["shinhebrew", "qamatshebrew", "shindothebrew", "lamedhebrew"], r.Value.Names);
@@ -165,28 +165,28 @@ public class ScriptShapingTests
 	[InlineData("\u0C95\u0CA8\u0CCD\u0CA8", "ka_kan na_kan kan_na.blw")] // Kannada na halant na: below-base form.
 	public void OtherIndicScripts(string text, string expected) => AssertNames(FreeSerif, text, expected.Split(' '));
 
-	[Fact]
+	[SkippableFact]
 	public void IndicSyllablesBecomeClusters()
 	{
 		// hi + ndii: two syllables, clusters 0 and 2 (the reordered i matra keeps the cluster of its syllable).
 		var r = Shape(FreeSerif, "\u0939\u093F\u0928\u094D\u0926\u0940");
 		if (r is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(["isigndeva", "hadeva", "dev_n.half", "dadeva", "iisigndeva"], r.Value.Names);
 		Assert.Equal([0, 0, 2, 2, 2], r.Value.Clusters);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void UniversalShapingEngine()
 	{
 		// Buginese ka + i (VBlw): one cluster, the vowel with no advance.
 		var r = Shape(FreeSerif, "\u1A00\u1A17");
 		if (r is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(["buginese_ka", "buginese_vowel_i"], r.Value.Names);
@@ -194,7 +194,7 @@ public class ScriptShapingTests
 		Assert.Equal(0, r.Value.Glyphs[1].Advance);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ThaiDefaultShaping()
 	{
 		// Loma's ccmp decomposes sara am (0E33) into nikhahit + sara aa and moves the nikhahit before the tone mark.
@@ -234,7 +234,7 @@ public class ScriptShapingTests
 		Assert.Equal(IndicPositionalCategory.Right, ShapingProperties.GetPositionalCategory(0x0940));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void MonospacedMarksWithAFullAdvanceDoNotCancelTheirBase()
 	{
 		// DejaVu Sans Mono gives acutecomb (U+0301) the full advance of the font (1233, like "e") and cancels it in its
@@ -244,7 +244,7 @@ public class ScriptShapingTests
 		var result = Shape("DejaVuSansMono.ttf", "e\u0301e");
 		if (result is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(["e", "acutecomb", "e"], result.Value.Names);
@@ -252,7 +252,7 @@ public class ScriptShapingTests
 		Assert.Equal(1233, result.Value.Glyphs[2].PenX);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void MalayalamBelowBaseFormsAreProbedWithoutContext()
 	{
 		// Wisej QA #3106, point 7 (Malayalam 13 % too wide). FreeSans forms the below-base ka (mal_ka.blwf) in a chaining
@@ -263,13 +263,13 @@ public class ScriptShapingTests
 		var result = Shape("FreeSans.ttf", "\u0D38\u0D4D\u0D15");
 		if (result is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(["sa_mal", "mal_ka.blwf"], result.Value.Names);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void IndicMarksKeepTheAdvanceTheFontGivesThem()
 	{
 		// HarfBuzz's Indic shaper does not zero the advances of marks: FreeSerif's Kannada vowel sign e advances 40 units.
@@ -277,7 +277,7 @@ public class ScriptShapingTests
 		var result = Shape(FreeSerif, "\u0CB2\u0CC6");
 		if (result is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(["kan_la.ardha", "esign_kan"], result.Value.Names);

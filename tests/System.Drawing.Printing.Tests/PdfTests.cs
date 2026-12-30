@@ -197,13 +197,13 @@ public class PdfTests
 		Assert.Equal(size.Value.Width, new PdfReader(stream.ToArray()).Pages[0].ImageWidth);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void Pdf_OpensInPoppler_AndRasterizesToTheSamePixels()
 	{
 		// pdftoppm (poppler) is used when installed; the structure is checked by PdfReader in any case.
 		if (!ToolExists("pdftoppm"))
 		{
-			return;
+			throw new SkipException("pdftoppm (poppler) is not installed.");
 		}
 
 		using PrintDocument document = TestUtil.CreateDocument(2);

@@ -349,13 +349,13 @@ public class TrueTypeTests
 		Assert.Throws<NotSupportedException>(() => FontFile.Load(font));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void CollectionsExposeEveryFace()
 	{
 		string? path = TestFonts.Find("wqy-zenhei.ttc");
 		if (path is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		FontFile file = FontFile.Load(path);
@@ -374,13 +374,13 @@ public class TrueTypeTests
 		Assert.Equal("dcroat", PostTable.StandardNames[257]);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void RealFontAdvancesAndNames()
 	{
 		OpenTypeFace? face = TestFonts.Load("DejaVuSans.ttf");
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(2048, face.UnitsPerEm);

@@ -825,14 +825,14 @@ public class CssTextLayoutTests
 		return string.Join(",", result);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void EmojiSequencesMeasureAsOneGlyphOfTheColorEmojiFont()
 	{
 		// Chromium on Linux (Noto Color Emoji, 16 px): each sequence is one glyph of the color emoji font, 19.97 px
 		// (the font's hmtx advance gives 19.92 px), whatever the font of the text; text around it keeps its font.
 		if (!HasNotoColorEmoji())
 		{
-			return;
+			throw new SkipException("Noto Color Emoji is not installed.");
 		}
 
 		using Font font = new("Liberation Sans", 16F, FontStyle.Regular, GraphicsUnit.Pixel);

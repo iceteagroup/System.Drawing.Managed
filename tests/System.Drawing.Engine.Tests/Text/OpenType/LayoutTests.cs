@@ -243,13 +243,13 @@ public class LayoutTests
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void RealFontLigature()
 	{
 		OpenTypeFace? face = TestFonts.Load("DejaVuSerif.ttf");
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		int f = face.GetGlyphIndex('f'), i = face.GetGlyphIndex('i');

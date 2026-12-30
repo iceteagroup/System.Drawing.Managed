@@ -168,13 +168,13 @@ public class CmapTests
 		Assert.Equal(3, cmap.GetGlyph('A'));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void PrefersFullUnicodeSubtable()
 	{
 		OpenTypeFace? face = TestFonts.Load("DejaVuSans.ttf");
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.True(face.Cmap.Preferred!.IsUnicode);

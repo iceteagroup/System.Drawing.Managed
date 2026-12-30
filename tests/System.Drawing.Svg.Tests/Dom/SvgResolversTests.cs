@@ -210,7 +210,7 @@ public sealed class SvgResolversTests : IDisposable
 		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => resolver.ResolveAsync(Request(new Uri("https://example.com/slow")), cancel.Token));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void HttpWithRealListener()
 	{
 		// A real local server: the allowed host is served, the same server under another host name is denied.
@@ -230,7 +230,7 @@ public sealed class SvgResolversTests : IDisposable
 		}
 		catch (HttpListenerException)
 		{
-			return;
+			throw new SkipException("The HTTP listener cannot start.");
 		}
 
 		int served = 0;
