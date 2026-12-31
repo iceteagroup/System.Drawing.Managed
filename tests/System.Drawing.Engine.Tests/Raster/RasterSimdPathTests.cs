@@ -327,6 +327,11 @@ public class RasterSimdPathTests
 			descriptions.Add(new(ring) { CenterColor = 0xFFFFFFFFu, SurroundColors = [0xFF1E88E5u], CenterPoint = new PointF(52, 24) });
 			descriptions.Add(new(ring) { CenterColor = 0xC0FFE082u, SurroundColors = Enumerable.Range(0, count).Select(i => 0xFF000000u | (uint)(i * 6_700_417)).ToArray() });
 		}
+
+		// Ellipses, calculated without the triangles: with the centre point in the middle and elsewhere.
+		PointF[] ellipse = Enumerable.Range(0, 200).Select(i => new PointF(40 + (36 * MathF.Cos(i * MathF.PI / 100)), 30 + (29 * MathF.Sin(i * MathF.PI / 100)))).ToArray();
+		descriptions.Add(new(ellipse) { CenterColor = 0xFFFFFFFFu, SurroundColors = [0xFF1E88E5u] });
+		descriptions.Add(new(ellipse) { CenterColor = 0xC0FFE082u, SurroundColors = [0xFF1E88E5u], CenterPoint = new PointF(58, 20), FocusScales = new PointF(0.2f, 0.2f) });
 		foreach (PathGradientDescription description in descriptions)
 		{
 			SimdPaths.AssertSame(
