@@ -243,4 +243,46 @@ public class GraphicsEffectsTests
 			}
 		}
 	}
+
+	[Fact]
+	public void EqualShapesHaveTheSameBlurEverywhere()
+	{
+		// The second one is the first in another place, the third is cut off by the edge, the last differs in one corner.
+		Rectangle[] places = { new(30, 30, 20, 16), new(90, 40, 20, 16), new(-6, 90, 20, 16), new(60, 100, 20, 16) };
+		Color[] colors = { Color.Red, Color.FromArgb(120, Color.Lime), Color.Blue, Color.Orange };
+		foreach (bool additive in new[] { false, true })
+		{
+			void Add(Graphics g, int i)
+			{
+				using SolidBrush brush = new(colors[i]);
+				g.AdditiveBlending = additive;
+				g.BlurRadius = i == 3 ? 3 : 4;
+				g.FillRectangle(brush, places[i]);
+				g.BlurRadius = 4;
+				Rectangle r = places[i];
+				g.FillPolygon(brush, new PointF[] { new(r.X, r.Y), new(r.Right, r.Y), new(r.Right, r.Bottom), new(r.X + (i == 1 ? 5 : 0), r.Bottom) });
+			}
+
+			using Bitmap together = Draw(
+				g =>
+				{
+					for (int i = 0; i < places.Length; i++)
+					{
+						Add(g, i);
+					}
+				},
+				back: Color.Black);
+
+			// A new Graphics for each knows no other shapes.
+			using Bitmap apart = Draw(_ => { }, back: Color.Black);
+			for (int i = 0; i < places.Length; i++)
+			{
+				using Graphics g = Graphics.FromImage(apart);
+				g.SmoothingMode = SmoothingMode.AntiAlias;
+				Add(g, i);
+			}
+
+			AssertClose(apart, together, 0);
+		}
+	}
 }
