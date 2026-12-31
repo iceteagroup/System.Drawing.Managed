@@ -243,6 +243,12 @@ internal sealed partial class Compositor
 	/// </summary>
 	private sealed class SoftCanvas(Compositor compositor) : IShapeCanvas
 	{
+		// The last blurred shapes, to draw the same shape in another place or colour without blurring it again: a window
+		// has many shadows of the same size. Only small ones, so that they take little memory.
+		private const int KeptShapes = 16;
+		private const int MaximumKeptPixels = 32768;
+		private readonly KeptShape?[] kept = new KeptShape?[KeptShapes];
+		private int nextKept;
 		private float deviation;
 		private int reach;
 		private byte[]? mask;
@@ -372,7 +378,7 @@ internal sealed partial class Compositor
 				Rectangle visible = Rectangle.Intersect(area, compositor.DrawBounds());
 				if (visible.Width > 0 && visible.Height > 0 && !this.TryDrawOnGpu(from, visible))
 				{
-					this.Draw(area);
+					this.Draw(from, area);
 				}
 			}
 			finally
@@ -396,6 +402,11 @@ internal sealed partial class Compositor
 			this.Clip = null;
 			this.Hold = false;
 			this.Bounds = Rectangle.Empty;
+			for (int i = 0; i < KeptShapes; i++)
+			{
+				this.Forget(i);
+			}
+
 			this.FreeMask();
 		}
 
@@ -422,28 +433,92 @@ internal sealed partial class Compositor
 			return drawn;
 		}
 
-		private void Draw(Rectangle area)
+		private void Draw(Rectangle from, Rectangle area)
 		{
-			byte[] soft = ArrayBuffers<byte>.Rent(checked(area.Width * area.Height));
+			// The blur of a shape next to the bounds is cut off there: it is not that of the same shape elsewhere.
+			bool keep = area.Width * (long)area.Height <= MaximumKeptPixels && area == Rectangle.Inflate(from, this.reach, this.reach);
+			if (keep && this.FindKept(from) is { } same)
+			{
+				this.Draw(area, same.Result);
+				return;
+			}
+
+			byte[]? soft = ArrayBuffers<byte>.Rent(checked(area.Width * area.Height));
 			try
 			{
 				Rectangle bounds = this.Bounds;
 				GaussianBlur.BlurCoverage(this.mask.AsSpan(0, bounds.Width * bounds.Height), bounds.Width, new Rectangle(area.X - bounds.X, area.Y - bounds.Y, area.Width, area.Height), this.deviation, soft);
-				if (this.Lower is { } canvas)
+				this.Draw(area, soft);
+				if (keep)
 				{
-					compositor.CanvasMask(canvas, area.X, area.Y, soft, area.Width, area.Height);
-					return;
-				}
+					byte[] shape = ArrayBuffers<byte>.Rent(from.Width * from.Height);
+					for (int y = 0; y < from.Height; y++)
+					{
+						this.Row(from.X, from.Y + y, from.Width).CopyTo(shape.AsSpan(y * from.Width));
+					}
 
-				for (int y = 0; y < area.Height; y++)
-				{
-					compositor.ClipSpan(area.Y + y, area.X, soft.AsSpan(y * area.Width, area.Width));
+					this.Forget(this.nextKept);
+					this.kept[this.nextKept] = new KeptShape(this.deviation, from.Size, shape, soft);
+					this.nextKept = (this.nextKept + 1) % KeptShapes;
+					soft = null;
 				}
 			}
 			finally
 			{
-				ArrayBuffers<byte>.Return(soft);
+				if (soft is not null)
+				{
+					ArrayBuffers<byte>.Return(soft);
+				}
 			}
+		}
+
+		private void Forget(int index)
+		{
+			if (this.kept[index] is { } shape)
+			{
+				this.kept[index] = null;
+				ArrayBuffers<byte>.Return(shape.Coverage);
+				ArrayBuffers<byte>.Return(shape.Result);
+			}
+		}
+
+		private void Draw(Rectangle area, byte[] soft)
+		{
+			if (this.Lower is { } canvas)
+			{
+				compositor.CanvasMask(canvas, area.X, area.Y, soft, area.Width, area.Height);
+				return;
+			}
+
+			for (int y = 0; y < area.Height; y++)
+			{
+				compositor.ClipSpan(area.Y + y, area.X, soft.AsSpan(y * area.Width, area.Width));
+			}
+		}
+
+		/// <summary>Finds the blur of the coverage in an area, if it is one of the last ones.</summary>
+		private KeptShape? FindKept(Rectangle from)
+		{
+			foreach (KeptShape? shape in this.kept)
+			{
+				if (shape is null || shape.Size != from.Size || shape.Deviation != this.deviation)
+				{
+					continue;
+				}
+
+				int y = 0;
+				while (y < from.Height && this.Row(from.X, from.Y + y, from.Width).SequenceEqual(shape.Coverage.AsSpan(y * from.Width, from.Width)))
+				{
+					y++;
+				}
+
+				if (y == from.Height)
+				{
+					return shape;
+				}
+			}
+
+			return null;
 		}
 
 		private void Touch(int x, int y, int width, int height)
@@ -469,6 +544,18 @@ internal sealed partial class Compositor
 				this.mask = null;
 				ArrayBuffers<byte>.Return(last);
 			}
+		}
+
+		/// <summary>A coverage and its blur.</summary>
+		private sealed class KeptShape(float deviation, Size size, byte[] coverage, byte[] result)
+		{
+			public float Deviation => deviation;
+
+			public Size Size => size;
+
+			public byte[] Coverage => coverage;
+
+			public byte[] Result => result;
 		}
 	}
 }

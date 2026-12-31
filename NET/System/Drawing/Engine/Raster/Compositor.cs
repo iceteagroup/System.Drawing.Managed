@@ -666,9 +666,15 @@ internal sealed partial class Compositor
 				return;
 			}
 
+			bool overOpaque = AllOpaque(pixels);
+			if (overOpaque && coverage == 255 && this.paint is IBlendingPaintSource blending && blending.TryBlend(x, y, pixels))
+			{
+				return;
+			}
+
 			Span<uint> src = this.Fetch(x, y, length);
 			PixelMath.ScaleInPlace(src, coverage);
-			if (AllOpaque(pixels))
+			if (overOpaque)
 			{
 				PixelMath.Over(pixels, src);
 			}
