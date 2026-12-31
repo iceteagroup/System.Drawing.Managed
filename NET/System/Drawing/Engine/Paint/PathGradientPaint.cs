@@ -140,8 +140,7 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 		}
 		else if (description.InterpolationColors is { } colors)
 		{
-			this.colorTable = new uint[TableSize + 1];
-			GradientRamp.FromColorBlend(colors, this.gamma).Fill(this.colorTable, 0, 1f / TableSize);
+			this.colorTable = GradientTables.Get(colors, this.gamma, TableSize + 1, 0, 1f / TableSize);
 		}
 		else
 		{
@@ -489,11 +488,18 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 		float stepX = (float)(m.M11 * scaleX), stepY = (float)(m.M12 * scaleY);
 		Vector2 focus = this.FocusInCircle();
 		int sector = 0;
+		bool centred = !byDirection && focus == Vector2.Zero && this.focusX == 0;
 		int first = x & (Block - 1);
 		for (int start = -first; start < destination.Length; start += Block)
 		{
 			double px = (double)x + start + this.pixelOffset;
-			bool plain = this.RadialBlock((float)((m.X(px, py) - this.cx) * scaleX), (float)((m.Y(px, py) - this.cy) * scaleY), stepX, stepY, focus, byDirection, ks);
+			float x0 = (float)((m.X(px, py) - this.cx) * scaleX), y0 = (float)((m.Y(px, py) - this.cy) * scaleY);
+			if (centred && start >= 0 && start + Block <= destination.Length && TryLookUpCentred(table, x0, y0, stepX, stepY, ref destination[start]))
+			{
+				continue;
+			}
+
+			bool plain = this.RadialBlock(x0, y0, stepX, stepY, focus, byDirection, ks);
 			int begin = Math.Max(0, -start), end = Math.Min(Block, destination.Length - start);
 			Span<uint> pixels = destination.Slice(start + begin, end - begin);
 			if (plain)
@@ -526,6 +532,46 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 				PixelMath.Over(pixels, to);
 			}
 		}
+	}
+
+	/// <summary>
+	/// Writes the colours of a block when all of it is inside the ellipse and the centre point is in the middle: what
+	/// <see cref="RadialBlock"/> calculates is then the distance, with the same bits, and needs no test per pixel.
+	/// </summary>
+	/// <returns><see langword="false"/> when nothing was written.</returns>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private static bool TryLookUpCentred(uint[] table, float x0, float y0, float stepX, float stepY, ref uint destination)
+	{
+#if NET
+		// The farthest pixel is at one of the ends; the margin is far more than the rounding.
+		float x1 = x0 + ((RadialBlockSize - 1) * stepX), y1 = y0 + ((RadialBlockSize - 1) * stepY);
+		const float Reach = (1 - RadialEdge) * (1 - RadialEdge) * 0.999f;
+		if (!SimdMath.UseVector256 || !SimdMath.UseAvx2 || !((x0 * x0) + (y0 * y0) < Reach && (x1 * x1) + (y1 * y1) < Reach))
+		{
+			return false;
+		}
+
+		unsafe
+		{
+			fixed (uint* start = table)
+			{
+				Vector256<float> index = Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f), one = Vector256.Create(1f), half = Vector256.Create(0.5f);
+				Vector256<float> fromX = Vector256.Create(x0), fromY = Vector256.Create(y0), alongX = Vector256.Create(stepX), alongY = Vector256.Create(stepY);
+				Vector256<float> size = Vector256.Create((float)TableSize), eight = Vector256.Create(8f);
+				for (nuint i = 0; i < RadialBlockSize; i += 8)
+				{
+					Vector256<float> dx = fromX + (index * alongX), dy = fromY + (index * alongY);
+					Vector256<float> position = (one - Vector256.Sqrt((dx * dx) + (dy * dy))) * size;
+					Avx2.GatherVector256(start, SimdMath.ToUInt32Truncate(position + half).AsInt32(), 4).StoreUnsafe(ref destination, i);
+					index += eight;
+				}
+			}
+		}
+
+		return true;
+#else
+		return false;
+#endif
 	}
 
 	/// <summary>Writes the colours of table entries, which all exist.</summary>

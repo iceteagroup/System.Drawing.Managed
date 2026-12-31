@@ -104,9 +104,9 @@ internal sealed partial class Compositor
 				float more = (3 * shape.Deviation) + 1 + shape.Line;
 				inside = shape.GetInside((shape.HoleRadii * 0.3F) + new System.Numerics.Vector2(more), bounds);
 			}
-			else if (shape.Deviation == 0)
+			else
 			{
-				inside = shape.GetInside((shape.Radii * 0.3F) + System.Numerics.Vector2.One, bounds);
+				inside = shape.GetInside((shape.Radii * 0.3F) + new System.Numerics.Vector2((3 * shape.Deviation) + 1), bounds);
 			}
 
 			if (inside.Width < MinimumInside || inside.Height < MinimumInside)

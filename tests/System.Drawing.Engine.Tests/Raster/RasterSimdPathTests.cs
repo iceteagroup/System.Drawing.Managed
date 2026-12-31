@@ -337,6 +337,9 @@ public class RasterSimdPathTests
 		PointF[] large = Enumerable.Range(0, 256).Select(i => new PointF(40 + (200 * MathF.Cos(i * MathF.PI / 128)), 30 + (150 * MathF.Sin(i * MathF.PI / 128)))).ToArray();
 		uint[] around = Enumerable.Range(0, 256).Select(i => 0xC0204060u + (uint)(i < 128 ? i : 255 - i)).ToArray();
 		descriptions.Add(new(large) { SurroundColors = around, CenterPoint = new PointF(35, 25), Blend = new GradientBlend([0f, 0f], [0f, 1f]) });
+
+		// A large one with the centre point in the middle: whole blocks of pixels are inside.
+		descriptions.Add(new(large) { CenterColor = 0xFFFFFFFFu, SurroundColors = [0xFF1E88E5u] });
 		foreach (PathGradientDescription description in descriptions)
 		{
 			SimdPaths.AssertSame(

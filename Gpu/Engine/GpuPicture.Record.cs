@@ -20,6 +20,9 @@ internal sealed unsafe partial class GpuPicture
 	/// <summary>The size from which a rectangle is worth another pipeline.</summary>
 	private const int PlainPixels = 1 << 12;
 
+	/// <summary>The width up to which a row of coverage is searched for one that is the same everywhere.</summary>
+	private const int UniformSpan = 64;
+
 	/// <summary>The glyphs that are searched for one that overlaps.</summary>
 	private const int MaxTextRun = 256;
 
@@ -107,6 +110,13 @@ internal sealed unsafe partial class GpuPicture
 	/// <inheritdoc/>
 	public override void Mask(int x, int y, int width, int height, ReadOnlySpan<byte> coverage, int stride)
 	{
+		if (height == 1 && width <= UniformSpan && coverage.Slice(0, width).IndexOfAnyExcept(coverage[0]) < 0)
+		{
+			// The rows of an upright line, for example, become one rectangle.
+			this.Fill(x, y, width, 1, coverage[0]);
+			return;
+		}
+
 		GpuList<byte> data = this.recording.Data;
 		int offset = data.Extend(checked(width * height));
 		Span<byte> to = data.Items.AsSpan(offset, width * height);
@@ -330,6 +340,7 @@ internal sealed unsafe partial class GpuPicture
 			}
 		}
 
+		bool hides = this.opaque || (description.Kind == GpuPaintKind.Radial && this.Hides(description, bounds));
 		uint index = 0;
 		if (!perInstance)
 		{
@@ -355,6 +366,7 @@ internal sealed unsafe partial class GpuPicture
 			{
 				_ when (instance.Coverage & GpuInstance.Shape) == GpuInstance.Shape => this.additive ? GpuProgram.AddShape : GpuProgram.Shape,
 				_ when this.additive => GpuProgram.AddBlend,
+				_ when full && hides && simple && instance.Area >= PlainPixels => GpuProgram.Cover,
 				_ when full && this.copy && !this.opaque => GpuProgram.Replace,
 				GpuReadMode.None => Blended(instance, simple),
 				_ when full && this.opaque => Blended(instance, simple),
@@ -391,6 +403,35 @@ internal sealed unsafe partial class GpuPicture
 		}
 
 		return table;
+	}
+
+	/// <summary>Returns whether a gradient around a point has only opaque colours, and has them everywhere in an area.</summary>
+	private bool Hides(in GpuPaint gradient, Rectangle area)
+	{
+		const int Colors = 1025;
+		if (area.Width * (long)area.Height < PlainPixels)
+		{
+			return false;
+		}
+
+		// The ellipse is a circle of radius 1 in its own coordinates: with the corners all of the area is inside.
+		foreach ((int x, int y) in new[] { (area.Left, area.Top), (area.Right - 1, area.Top), (area.Left, area.Bottom - 1), (area.Right - 1, area.Bottom - 1) })
+		{
+			float dx = x - gradient.AnchorX + 0.5F - gradient.FractionX, dy = y - gradient.AnchorY + 0.5F - gradient.FractionY;
+			float u = (dx * gradient.M11) + (dy * gradient.M21) + gradient.ScaleX, v = (dx * gradient.M12) + (dy * gradient.M22) + gradient.ScaleY;
+			if (!((u * u) + (v * v) < 0.998F))
+			{
+				return false;
+			}
+		}
+
+		uint all = uint.MaxValue;
+		foreach (uint color in MemoryMarshal.Cast<byte, uint>(this.recording.Data.Items.AsSpan((int)gradient.Offset * 4, Colors * 4)))
+		{
+			all &= color;
+		}
+
+		return all >= 0xFF000000u;
 	}
 
 	/// <summary>Describes a paint that has a shader.</summary>

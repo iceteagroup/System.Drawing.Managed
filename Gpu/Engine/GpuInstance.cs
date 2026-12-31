@@ -30,6 +30,9 @@ internal enum GpuProgram
 
 	/// <summary>Multiplies the pixels by the alpha of the colours.</summary>
 	Keep,
+
+	/// <summary><see cref="Plain"/> with opaque colours and all the coverage: the GPU need not read the pixels before.</summary>
+	Cover,
 }
 
 /// <summary>The kinds of <see cref="GpuPaint"/>.</summary>

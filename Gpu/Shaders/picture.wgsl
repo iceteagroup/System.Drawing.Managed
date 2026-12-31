@@ -42,21 +42,70 @@ struct Varying {
 	@builtin(position) position: vec4<f32>,
 	@location(0) @interpolate(flat) origin: vec2<u32>,
 	@location(1) @interpolate(flat) width: u32,
-	@location(2) @interpolate(flat) paint: u32,
-	@location(3) @interpolate(flat) coverage: u32,
+	@location(2) @interpolate(flat) coverage: u32,
+
+	// The paint: reading it from the buffer for every pixel takes longer than most of the colours.
+	@location(3) @interpolate(flat) head: vec4<u32>,
+	@location(4) @interpolate(flat) a: vec4<i32>,
+	@location(5) @interpolate(flat) whole: vec4<i32>,
+	@location(6) @interpolate(flat) fraction: vec4<f32>,
+	@location(7) @interpolate(flat) matrix: vec4<f32>,
 }
 
-@vertex
-fn vs(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> Varying {
+fn cornerOf(index: u32, corner: u32) -> Varying {
 	let i = instances[index];
 	var v: Varying;
 	v.origin = vec2<u32>(i.xy & 0xffffu, i.xy >> 16u);
 	v.width = i.wh & 0xffffu;
 	let at = vec2<f32>(v.origin + vec2<u32>(v.width, i.wh >> 16u) * vec2<u32>(corner & 1u, corner >> 1u));
 	v.position = vec4<f32>(at.x / globals.size.x * 2.0 - 1.0, 1.0 - at.y / globals.size.y * 2.0, 0.0, 1.0);
-	v.paint = i.paint;
 	v.coverage = i.coverage;
+	let p = paints[i.paint];
+	v.head = vec4<u32>(p.kind, p.color, p.offset, p.stride);
+	v.a = p.a;
+	v.whole = vec4<i32>(p.whole, p.anchor);
+	v.fraction = vec4<f32>(p.fraction, p.scale);
+	v.matrix = p.matrix;
 	return v;
+}
+
+@vertex
+fn vs(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> Varying { return cornerOf(index, corner); }
+
+// A shape and its paint.
+struct ShapeVarying {
+	@builtin(position) position: vec4<f32>,
+	@location(0) @interpolate(flat) center: vec4<f32>,     // And the axis,
+	@location(1) @interpolate(flat) half: vec4<f32>,       // the radii,
+	@location(2) @interpolate(flat) hole: vec4<f32>,       // the line and the deviation of GpuShape.
+	@location(3) @interpolate(flat) kind: vec4<u32>,
+	@location(4) @interpolate(flat) head: vec4<u32>,
+	@location(5) @interpolate(flat) a: vec4<i32>,
+	@location(6) @interpolate(flat) whole: vec4<i32>,
+	@location(7) @interpolate(flat) fraction: vec4<f32>,
+	@location(8) @interpolate(flat) matrix: vec4<f32>,
+}
+
+@vertex
+fn vsShape(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> ShapeVarying {
+	let v = cornerOf(index, corner);
+	let at = v.coverage & 0x3fffffffu;
+	var s: ShapeVarying;
+	s.position = v.position;
+	s.center = vec4<f32>(pair(at), pair(at + 2u));
+	s.half = vec4<f32>(pair(at + 4u), pair(at + 6u));
+	s.hole = vec4<f32>(pair(at + 8u), pair(at + 10u));
+	s.kind = vec4<u32>(data[at + 12u], data[at + 13u], data[at + 14u], 0u);
+	s.head = v.head;
+	s.a = v.a;
+	s.whole = v.whole;
+	s.fraction = v.fraction;
+	s.matrix = v.matrix;
+	return s;
+}
+
+fn paintOf(v: Varying) -> Paint {
+	return Paint(v.head.x, v.head.y, v.head.z, v.head.w, v.a, v.whole.xy, v.fraction.xy, v.matrix, v.whole.zw, v.fraction.zw);
 }
 
 fn unpack(c: u32) -> vec4<f32> {
@@ -80,9 +129,12 @@ fn radial(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	let d = vec2<f32>(x - p.anchor) + 0.5 - p.fraction;
 	let u = vec2<f32>(d.x * p.matrix.x + d.y * p.matrix.z, d.x * p.matrix.y + d.y * p.matrix.w);
 	// The distance from the focus (p.scale) relative to that of the edge of the circle in the same direction.
-	let f = dot(p.scale, u);
-	let rest = 1.0 - dot(p.scale, p.scale);
-	let r = (f + sqrt(f * f + dot(u, u) * rest)) / rest;
+	var r = length(u);
+	if (any(p.scale != vec2<f32>(0.0))) {
+		let f = dot(p.scale, u);
+		let rest = 1.0 - dot(p.scale, p.scale);
+		r = (f + sqrt(f * f + r * r * rest)) / rest;
+	}
 	if (r > 1.0) { return vec4<f32>(0.0); }
 	if (p.stride == 1u) { return unpack(data[p.offset + u32(fract(atan2(u.y, u.x) / 6.283185307) * 1024.0 + 0.5)]); }
 	return unpack(data[p.offset + u32((1.0 - r) * 1024.0 + 0.5)]);
@@ -233,18 +285,24 @@ fn scaled(c: vec4<f32>, coverage: f32) -> vec4<f32> {
 fn fsBlend(v: Varying) -> @location(0) vec4<f32> {
 	let coverage = coverageAt(v);
 	if (coverage == 0.0) { discard; }
-	return scaled(color(paints[v.paint], vec2<i32>(v.position.xy)), coverage);
+	return scaled(color(paintOf(v), vec2<i32>(v.position.xy)), coverage);
 }
 
 // Large rectangles: most of the pixels of a picture, with a short program.
 @fragment
 fn fsPlain(v: Varying) -> @location(0) vec4<f32> {
-	return scaled(plain(paints[v.paint], vec2<i32>(v.position.xy)), f32(v.coverage & 0xffu));
+	return scaled(plain(paintOf(v), vec2<i32>(v.position.xy)), f32(v.coverage & 0xffu));
+}
+
+// Those of them that hide what is under them.
+@fragment
+fn fsCover(v: Varying) -> @location(0) vec4<f32> {
+	return plain(paintOf(v), vec2<i32>(v.position.xy)) / 255.0;
 }
 
 @fragment
 fn fsReplace(v: Varying) -> @location(0) vec4<f32> {
-	let c = color(paints[v.paint], vec2<i32>(v.position.xy)) / 255.0;
+	let c = color(paintOf(v), vec2<i32>(v.position.xy)) / 255.0;
 	return vec4<f32>(c.xyz, select(c.w, 1.0, globals.opaque != 0u));
 }
 
@@ -284,7 +342,8 @@ fn softSpan(x: f32, e: f32, sigma: f32) -> f32 {
 // The blur of a box with round corners: exact along x, summed up along y.
 fn softCoverage(p: vec2<f32>, h: vec2<f32>, r: vec2<f32>, sigma: f32) -> f32 {
 	if (h.x <= 0.0 || h.y <= 0.0) { return 0.0; }
-	if (r.x <= 0.0 || r.y <= 0.0) { return softSpan(p.x, h.x, sigma) * softSpan(p.y, h.y, sigma); }
+	// Without a round corner in reach the blurs along x and y are apart.
+	if (r.x <= 0.0 || r.y <= 0.0 || any(abs(p) + 3.0 * sigma <= h - r)) { return softSpan(p.x, h.x, sigma) * softSpan(p.y, h.y, sigma); }
 	let low = max(-h.y, p.y - 3.0 * sigma);
 	let high = min(h.y, p.y + 3.0 * sigma);
 	if (high <= low) { return 0.0; }
@@ -304,39 +363,41 @@ fn number(at: u32) -> f32 { return bitcast<f32>(data[at]); }
 fn pair(at: u32) -> vec2<f32> { return vec2<f32>(number(at), number(at + 1u)); }
 
 // GpuShape: the coverage from 0 to 1.
-fn shapeCoverage(at: u32, x: vec2<f32>) -> f32 {
-	let kind = data[at + 12u];
-	if (kind == 2u) {
-		return textureSampleLevel(softened, linearly, (x * number(at + 14u) + pair(at)) / vec2<f32>(textureDimensions(softened)), 0.0).r;
+fn shapeCoverage(v: ShapeVarying) -> f32 {
+	let x = v.position.xy;
+	let scale = bitcast<f32>(v.kind.z);
+	if (v.kind.x == 2u) {
+		return textureSampleLevel(softened, linearly, (x * scale + v.center.xy) / vec2<f32>(textureDimensions(softened)), 0.0).r;
 	}
-	let d = x - pair(at);
-	if (kind == 1u) {
-		let t = min(length(d) * number(at + 14u), 255.0);
+	let d = x - v.center.xy;
+	if (v.kind.x == 1u) {
+		let t = min(length(d) * scale, 255.0);
 		let i = u32(min(t, 254.0));
-		let table = data[at + 13u] + i;
+		let table = v.kind.y + i;
 		return mix(number(table), number(table + 1u), t - f32(i));
 	}
-	let axis = pair(at + 2u);
+	let axis = v.center.zw;
 	let p = vec2<f32>(dot(d, axis), d.y * axis.x - d.x * axis.y);
-	let half = pair(at + 4u);
-	let radii = pair(at + 6u);
-	let line = number(at + 10u);
-	let sigma = number(at + 11u);
+	let half = v.half.xy;
+	let radii = v.half.zw;
+	let line = v.hole.z;
+	let sigma = v.hole.w;
 	if (sigma > 0.0) {
 		var c = softCoverage(p, half, radii, sigma);
-		if (line > 0.0) { c -= softCoverage(p, half - line, pair(at + 8u), sigma); }
+		if (line > 0.0) { c -= softCoverage(p, half - line, v.hole.xy, sigma); }
 		return max(c, 0.0);
 	}
 	var c = roundCoverage(p, half, radii);
-	if (line > 0.0) { c -= roundCoverage(p, half - line, pair(at + 8u)); }
+	if (line > 0.0) { c -= roundCoverage(p, half - line, v.hole.xy); }
 	return max(c, 0.0);
 }
 
 @fragment
-fn fsShape(v: Varying) -> @location(0) vec4<f32> {
-	let coverage = shapeCoverage(v.coverage & 0x3fffffffu, v.position.xy);
+fn fsShape(v: ShapeVarying) -> @location(0) vec4<f32> {
+	let coverage = shapeCoverage(v);
 	if (coverage <= 0.0) { discard; }
-	return scaled(color(paints[v.paint], vec2<i32>(v.position.xy)), coverage * 255.0);
+	let p = Paint(v.head.x, v.head.y, v.head.z, v.head.w, v.a, v.whole.xy, v.fraction.xy, v.matrix, v.whole.zw, v.fraction.zw);
+	return scaled(color(p, vec2<i32>(v.position.xy)), coverage * 255.0);
 }
 
 fn linear(c: vec3<f32>) -> vec3<f32> {
@@ -381,7 +442,7 @@ fn textChannel(table: u32, d: f32, s: f32, a: f32) -> f32 {
 // The blends that need the pixels before: glyphs by channel, linear light, and a partial coverage that replaces.
 @fragment
 fn fsRead(v: Varying) -> @location(0) vec4<f32> {
-	let p = paints[v.paint];
+	let p = paintOf(v);
 	let x = vec2<i32>(v.position.xy);
 	let d = floor(textureLoad(before, x, 0) * 255.0 + 0.5);
 	if (p.a.w == 4) {
