@@ -12,7 +12,7 @@ namespace System.Drawing.Gpu;
 internal sealed unsafe partial class GpuDevice
 {
 	private const int MaxFreeTextures = 8;
-	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend" };
+	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend", "fsCover" };
 	private static readonly string[] SoftenPrograms = { "fsReduce", "fsSoftenX", "fsSoftenY" };
 
 	private readonly List<GpuTexture> free = new();
@@ -69,7 +69,7 @@ internal sealed unsafe partial class GpuDevice
 		{
 			BlendState* blend = (GpuProgram)i switch
 			{
-				GpuProgram.Replace or GpuProgram.Read => null,
+				GpuProgram.Replace or GpuProgram.Read or GpuProgram.Cover => null,
 				GpuProgram.AddBlend or GpuProgram.AddShape => &add,
 				GpuProgram.Keep => &keep,
 				_ => &over,
@@ -399,7 +399,7 @@ internal sealed unsafe partial class GpuDevice
 
 	private (nint Pipeline, nint Layout) RenderPipeline(nint module, string program, int format, BlendState* blend)
 	{
-		byte[] vertex = Encoding.UTF8.GetBytes("vs"), fragment = Encoding.UTF8.GetBytes(program);
+		byte[] vertex = Encoding.UTF8.GetBytes(program == "fsShape" ? "vsShape" : "vs"), fragment = Encoding.UTF8.GetBytes(program);
 		fixed (byte* vs = vertex, fs = fragment)
 		{
 			ColorTargetState target = new() { Format = format, Blend = blend, WriteMask = 15 };

@@ -143,6 +143,37 @@ public class PictureTests : GpuTest
 			using LinearGradientBrush all = new(new Rectangle(0, 0, 400, 300), Color.Teal, Color.Tomato, 45F);
 			g.FillRectangle(all, 0, 0, 400, 300);
 		},
+		["covering gradients"] = g =>
+		{
+			// The first ends inside the picture, over its own outer colour, the second hides all pixels of its half, the third
+			// is translucent.
+			g.Clear(Color.FromArgb(10, 20, 60));
+			foreach ((int reach, int alpha) in new[] { (170, 255), (300, 255), (280, 90) })
+			{
+				using GraphicsPath path = new();
+				path.AddEllipse(200 - reach, 150 - reach, 2 * reach, 2 * reach);
+				using PathGradientBrush radial = new(path)
+				{
+					InterpolationColors = new ColorBlend
+					{
+						Colors = new[] { Color.FromArgb(alpha, 10, 20, 60), Color.FromArgb(alpha, 200, 40, 90), Color.FromArgb(alpha, 250, 240, 200) },
+						Positions = new[] { 0F, 0.4F, 1F },
+					},
+				};
+				g.FillRectangle(radial, reach == 170 ? 0 : 200, 0, 400, 300);
+			}
+		},
+		["upright lines"] = g =>
+		{
+			g.Clear(Color.White);
+			using Pen pen = new(Color.FromArgb(90, 200, 30, 60));
+			g.ExcludeClip(new Rectangle(0, 100, 400, 20));
+			for (int i = 0; i < 20; i++)
+			{
+				g.DrawLine(pen, 10 + (i * 19), 5 + i, 10 + (i * 19), 280);
+				g.DrawLine(pen, 5, 10 + (i * 14), 390 - i, 10 + (i * 14));
+			}
+		},
 		["hatch"] = g =>
 		{
 			using HatchBrush hatch = new(HatchStyle.DiagonalBrick, Color.Black, Color.FromArgb(100, 255, 255, 0));
@@ -606,6 +637,17 @@ public class PictureTests : GpuTest
 				g.FillRoundedRectangle(Brushes.Violet, new RectangleF(10 + (i * 65), 190, 50, 40), new SizeF(20, 20));
 				g.DrawEllipse(pen, 10 + (i * 65), 245, 50, 40);
 			}
+		},
+		["glowing boxes"] = g =>
+		{
+			g.Clear(Color.Black);
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using SolidBrush brush = new(Color.FromArgb(200, Color.Violet));
+			g.BlurRadius = 5;
+			g.FillRoundedRectangle(brush, new RectangleF(20, 20, 150, 110), new SizeF(40, 30));
+			g.FillRectangle(brush, 210, 20, 150, 110);
+			g.BlurRadius = 12;
+			g.FillRoundedRectangle(brush, new RectangleF(40, 170, 300, 100), new SizeF(30, 30));
 		},
 		["glowing paths"] = g =>
 		{
