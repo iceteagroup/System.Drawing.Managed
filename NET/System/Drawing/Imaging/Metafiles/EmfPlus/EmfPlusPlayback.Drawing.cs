@@ -106,12 +106,9 @@ internal sealed partial class EmfPlusPlayback
 			return WmfRecordStatus.Played;
 		}
 
-		// Clear fills the clip with the colour, alpha included.
-		Image target = this.graphics.TargetImage;
-		using SolidBrush brush = new(color);
-		this.graphics.ResetTransform();
-		this.graphics.CompositingMode = CompositingMode.SourceCopy;
-		this.graphics.FillRectangle(brush, 0, 0, target.Width, target.Height);
+		// Clear fills the clip with the colour, alpha included. The size of the target is no measure for it: a page of a
+		// PDF file or a printer, and a metafile that records, have a placeholder as their image.
+		this.graphics.Clear(color);
 		return WmfRecordStatus.Played;
 	}
 

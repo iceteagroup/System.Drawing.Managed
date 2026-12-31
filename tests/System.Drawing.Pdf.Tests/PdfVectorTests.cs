@@ -53,6 +53,27 @@ public sealed class PdfVectorTests
 	}
 
 	[Fact]
+	public void ClearOfAMetafileFillsThePage()
+	{
+		using Metafile metafile = Record(g =>
+		{
+			g.Clear(Color.Orange);
+			g.SetClip(new Rectangle(10, 5, 20, 10));
+			g.TranslateTransform(100, 100);
+			g.Clear(Color.Blue);
+		});
+		using MemoryStream saved = new();
+		metafile.Save(saved, ImageFormat.Pdf);
+		saved.Position = 0;
+		using Image pdf = Image.FromStream(saved);
+		using Bitmap page = new(pdf);
+		Assert.Equal(Color.Orange.ToArgb(), page.GetPixel(2, 2).ToArgb());
+		Assert.Equal(Color.Orange.ToArgb(), page.GetPixel(45, 21).ToArgb());
+		Assert.Equal(Color.Blue.ToArgb(), page.GetPixel(20, 10).ToArgb());
+		Assert.Equal(Color.Orange.ToArgb(), page.GetPixel(32, 10).ToArgb());
+	}
+
+	[Fact]
 	public void TextIsSelectablePdfText()
 	{
 		using Metafile metafile = Record(g =>
