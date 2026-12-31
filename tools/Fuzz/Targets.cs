@@ -25,6 +25,7 @@ internal static class Targets
 		["svg"] = (Svg, new[] { ".svg", ".svgz" }),
 		["font"] = (Font, new[] { ".ttf", ".otf", ".ttc", ".woff", ".woff2" }),
 		["metafile"] = (Metafile, new[] { ".emf", ".wmf" }),
+		["pdf"] = (Pdf, new[] { ".pdf" }),
 	};
 
 	/// <summary>
@@ -160,6 +161,48 @@ internal static class Targets
 			using var bitmap = new Bitmap(128, 128, PixelFormat.Format32bppPArgb);
 			using Graphics graphics = Graphics.FromImage(bitmap);
 			graphics.DrawImage(metafile, 0, 0, 128, 128);
+			Interlocked.Increment(ref Accepted);
+		}
+		catch (Exception e) when (IsInvalidImage(e))
+		{
+			Interlocked.Increment(ref Rejected);
+		}
+	}
+
+	/// <summary>
+	/// <c>Image.FromStream</c> of a PDF file, its first two pages as pixels, drawn enlarged, and recorded as vectors.
+	/// </summary>
+	/// <remarks>Documented for invalid input: the same exceptions as <see cref="Image"/>.</remarks>
+	public static void Pdf(byte[] data)
+	{
+		try
+		{
+			using var input = new MemoryStream(data, writable: false);
+			using Image image = System.Drawing.Image.FromStream(input);
+			for (int page = 0; page < Math.Min(2, image.GetFrameCount(FrameDimension.Page)); page++)
+			{
+				image.SelectActiveFrame(FrameDimension.Page, page);
+				using var bitmap = new Bitmap(128, 128, PixelFormat.Format32bppPArgb);
+				using (Graphics graphics = Graphics.FromImage(bitmap))
+				{
+					graphics.DrawImage(image, new Rectangle(0, 0, 128, 128), new Rectangle(0, 0, 40, 40), GraphicsUnit.Pixel);
+				}
+
+				using var record = new MemoryStream();
+				using (var recording = new Metafile(record, IntPtr.Zero, new Rectangle(0, 0, 64, 64), MetafileFrameUnit.Pixel, EmfType.EmfPlusDual))
+				using (Graphics graphics = Graphics.FromImage(recording))
+				{
+					graphics.DrawImage(image, new Rectangle(0, 0, 64, 64));
+				}
+			}
+
+			// A page can be as large as its file says: only small ones become whole pictures.
+			if ((long)image.Width * image.Height <= 1_000_000)
+			{
+				using var output = new MemoryStream();
+				image.Save(output, ImageFormat.Png);
+			}
+
 			Interlocked.Increment(ref Accepted);
 		}
 		catch (Exception e) when (IsInvalidImage(e))

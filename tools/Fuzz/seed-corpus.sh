@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Copies small sample files from the repository into one seed directory per fuzz target:
-#   <out>/image, <out>/svg, <out>/font, <out>/metafile
+#   <out>/image, <out>/svg, <out>/font, <out>/metafile, <out>/pdf
 # Nothing is committed: the corpus is built on demand from the files tests/, samples/ and tools/ already hold.
 #
 # Usage: tools/Fuzz/seed-corpus.sh [out-dir] [max-files-per-target] [max-file-kib]
 #   out-dir               default: tools/Fuzz/corpus (git-ignored)
 #   max-files-per-target  default: 200 per file extension (the 3,000+ test PNGs are sampled evenly by size)
 #   max-file-kib          default: 64 (small seeds mutate faster)
+# With FUZZ=<path of the built Fuzz.dll> the tool also writes its own metafiles and PDF files.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -19,9 +20,10 @@ declare -A extensions=(
   [svg]="svg"
   [font]="ttf otf ttc woff woff2"
   [metafile]="emf wmf"
+  [pdf]="pdf"
 )
 
-for target in image svg font metafile; do
+for target in image svg font metafile pdf; do
   dir="$out/$target"
   mkdir -p "$dir"
   total=0
@@ -165,4 +167,11 @@ if command -v convert >/dev/null 2>&1; then
   echo "image: $made generated file(s) (ImageMagick) -> $dir"
 else
   echo "image: no generated files, ImageMagick (convert) is not installed"
+fi
+
+if [ -n "${FUZZ:-}" ]; then
+  dotnet "$FUZZ" metafile --write-seeds "$out/metafile"
+  dotnet "$FUZZ" pdf --write-seeds "$out/pdf"
+else
+  echo "metafile, pdf: no written files, set FUZZ to the built Fuzz.dll"
 fi

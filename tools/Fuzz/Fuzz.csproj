@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    SharpFuzz harness for the decoders of System.Drawing.Managed (image, SVG, font, metafile). See README.md.
+    SharpFuzz harness for the decoders of System.Drawing.Managed (image, SVG, font, metafile, PDF). See README.md.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

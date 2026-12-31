@@ -8,12 +8,14 @@ A console harness that feeds arbitrary bytes to the decoders of System.Drawing.M
 | `svg` | `SvgDocument.Load`, `ToBitmap(256, 256)`, `Render` into a `Graphics` | `SvgFormatException` (not well-formed XML, no root element); everything else the loader reports as warnings |
 | `font` | `PrivateFontCollection.AddMemoryFont`, then `MeasureString`, `DrawString` and `GraphicsPath.AddString` for every family and available style | `FileNotFoundException` and `ArgumentException`, **from loading only**: a font that loaded must not throw when used |
 | `metafile` | `new Metafile(Stream)`, `GetMetafileHeader`, `DrawImage` into a bitmap | the `image` list |
+| `pdf` | `Image.FromStream`, the first two pages drawn enlarged and recorded into a metafile, `Save` to PNG | the `image` list |
 
 Every other exception (an `IndexOutOfRangeException`, a stray `InvalidDataException`, a `NullReferenceException`, ...)
 escapes the target, so the fuzzer or `--replay` reports it as a crash. That is deliberate: the list above is the
 library's contract (README.md, `Image.cs`, `ImageCodecs.cs`); widening a `catch` hides bugs.
 
-Files: `Program.cs` (modes, `--replay`), `Mutate.cs` (`--mutate`), `Targets.cs` (the targets), `seed-corpus.sh`.
+Files: `Program.cs` (modes, `--replay`), `Mutate.cs` (`--mutate`), `Gentle.cs` (`--gentle`), `Targets.cs` (the targets),
+`SeedFiles.cs` (`--write-seeds`), `seed-corpus.sh`.
 
 ## Build
 
@@ -30,7 +32,7 @@ dotnet publish tools/Fuzz -c Release -o out/fuzz -p:TargetFrameworks=net10.0
 tools/Fuzz/seed-corpus.sh [out-dir] [max-files-per-target] [max-file-kib]   # default: tools/Fuzz/corpus (git-ignored)
 ```
 
-Copies small samples from `tests/`, `samples/`, `docs/` and `tools/` into `corpus/{image,svg,font,metafile}` (at most 200
+Copies small samples from `tests/`, `samples/`, `docs/` and `tools/` into `corpus/{image,svg,font,metafile,pdf}` (at most 200
 files of at most 64 KiB per file extension, so that the 3,000+ test PNGs, sampled evenly by size, leave room for the
 other formats). Nothing is committed: the files already live in the repository and the corpus is rebuilt on demand. (The
 script uses GNU `find -printf`; on macOS install `findutils` and use `gfind`.)
@@ -40,6 +42,16 @@ the script also writes about 80 small files of those formats and of JPEG 2000 in
 variants that decoders treat differently: progressive, arithmetic and CMYK JPEG, palettes and bit depths, the TIFF
 compressions with strips, tiles, planes and pages, animations, layers. Without ImageMagick the step is skipped, and the
 corpus covers those formats with the few files the repository has.
+
+The repository has one metafile and no PDF file. `Fuzz` writes small ones itself: EMF, EMF+ and WMF files with shapes, text
+and pictures, and PDF files with uncompressed contents (paths, fonts, shadings, patterns, functions, images, soft masks,
+groups). Give the script the built tool, or run the two commands on their own:
+
+```sh
+FUZZ=out/fuzz/Fuzz.dll tools/Fuzz/seed-corpus.sh
+dotnet out/fuzz/Fuzz.dll pdf --write-seeds tools/Fuzz/corpus/pdf
+dotnet out/fuzz/Fuzz.dll metafile --write-seeds tools/Fuzz/corpus/metafile
+```
 
 ## Replay (no fuzzer)
 
@@ -73,6 +85,11 @@ result through the target. A seed always gives the same bytes, so two versions o
 inputs. Child processes run the inputs with a 1.5 GiB heap: a stack overflow, or an input that takes longer than 30 seconds,
 counts as a failure and the rest goes on. Failures with the same exception and method count as one. `--save` writes one
 damaged file for each, for `--replay`.
+
+Most of these inputs end at the first check of a header. `--gentle` makes one small change instead, behind the header: a
+field of one, two or four bytes set to a value near its own or an extreme one, a PNG chunk with its checksum repaired, a
+number or a word replaced in SVG and in the text parts of PDF. Run both kinds. The summary shows for each extension how many
+inputs ran to the end, which tells whether a decoder is tested at all, and the slowest inputs.
 
 ## Instrument the library
 

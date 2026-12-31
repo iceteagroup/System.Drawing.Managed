@@ -9,7 +9,7 @@ internal static class Program
 {
 	private const string Usage = """
 		Usage: Fuzz <target> [mode]
-		  targets: image | svg | font | metafile
+		  targets: image | svg | font | metafile | pdf
 
 		Fuzzer modes (SharpFuzz; the library must be instrumented with the sharpfuzz tool, see README.md):
 		  (none)              AFL / AFL++: the input comes from stdin (or from @@ through stdin redirection)
@@ -27,8 +27,12 @@ internal static class Program
 		Mutate (no fuzzer; repeatable random damage to every file of a corpus, in child processes; exit code 1 on a failure):
 		  --mutate <dir>      the corpus (seed-corpus.sh)
 		    --seeds 1-5       one input per file and seed; a seed always gives the same bytes
+		    --gentle          one small change behind the header, and checksums repaired: most inputs reach the decoder's core
 		    --out <json>      write the distinct failures
 		    --save <dir>      write one damaged file per distinct failure, for --replay
+
+		Seeds:
+		  --write-seeds <dir> write the target's own seed files (metafile and pdf; seed-corpus.sh calls it)
 		""";
 
 	private static int Main(string[] args)
@@ -39,8 +43,8 @@ internal static class Program
 			return 2;
 		}
 
-		string? replay = null, extensions = null, mutate = null, seeds = "1-5", report = null, save = null, range = null;
-		bool libFuzzer = Environment.GetEnvironmentVariable("SDM_FUZZ_LIBFUZZER") == "1", stdin = false, verbose = false, rethrow = false;
+		string? replay = null, extensions = null, mutate = null, seeds = "1-5", report = null, save = null, range = null, writeSeeds = null;
+		bool libFuzzer = Environment.GetEnvironmentVariable("SDM_FUZZ_LIBFUZZER") == "1", stdin = false, verbose = false, rethrow = false, gentle = false;
 		double slow = 5;
 		for (int i = 1; i < args.Length; i++)
 		{
@@ -70,6 +74,12 @@ internal static class Program
 				case "--range" when i + 1 < args.Length:
 					range = args[++i];
 					break;
+				case "--write-seeds" when i + 1 < args.Length:
+					writeSeeds = args[++i];
+					break;
+				case "--gentle":
+					gentle = true;
+					break;
 				case "--libfuzzer":
 					libFuzzer = true;
 					break;
@@ -88,15 +98,20 @@ internal static class Program
 			}
 		}
 
+		if (writeSeeds != null)
+		{
+			return SeedFiles.Write(args[0], writeSeeds);
+		}
+
 		if (mutate != null)
 		{
 			if (range == null)
 			{
-				return Mutate.Run(args[0], target.Extensions, mutate, seeds, report, save);
+				return Mutate.Run(args[0], target.Extensions, mutate, seeds, report, save, gentle);
 			}
 
 			int[] part = range.Split('-').Select(int.Parse).ToArray();
-			return Mutate.RunRange(target.Run, target.Extensions, mutate, seeds, part[0], part[1]);
+			return Mutate.RunRange(target.Run, target.Extensions, mutate, seeds, part[0], part[1], gentle);
 		}
 
 		if (replay != null)
