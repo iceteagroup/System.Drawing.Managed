@@ -2,6 +2,7 @@
 
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Drawing.Printing;
 using System.Drawing.Text;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -358,6 +359,140 @@ public sealed class PdfVectorTests
 		Assert.Single(reader.Pages[0].Images);
 		Assert.Empty(reader.Pages[1].Images);
 		Assert.Contains("1 0 0 rg\n", reader.Pages[1].Content);
+	}
+
+	[Theory]
+	[InlineData("exclude")]
+	[InlineData("exclude-ellipse")]
+	[InlineData("exclude-winding")]
+	[InlineData("exclude-twice")]
+	[InlineData("union")]
+	[InlineData("xor")]
+	[InlineData("complement")]
+	[InlineData("fill-exclude")]
+	[InlineData("fill-xor-gradient")]
+	[InlineData("fill-infinite")]
+	[InlineData("fill-inches")]
+	[InlineData("fill-rotated")]
+	public void CombinedRegionsClipThePage(string name)
+	{
+		void Draw(Graphics g)
+		{
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using GraphicsPath ellipse = new(name == "exclude-winding" ? FillMode.Winding : FillMode.Alternate);
+			ellipse.AddEllipse(12, 4, 24, 16);
+			using Region region = new(new Rectangle(4, 2, 30, 18));
+			switch (name)
+			{
+				case "exclude":
+					g.ExcludeClip(new Rectangle(10, 5, 20, 10));
+					break;
+				case "exclude-ellipse":
+				case "exclude-winding":
+					g.SetClip(ellipse, CombineMode.Exclude);
+					break;
+				case "exclude-twice":
+					g.SetClip(new Rectangle(2, 2, 40, 20));
+					g.ExcludeClip(new Rectangle(10, 5, 10, 10));
+					g.ExcludeClip(new Rectangle(16, 8, 14, 12));
+					break;
+				case "union":
+					g.SetClip(new Rectangle(2, 2, 16, 10));
+					g.SetClip(new Rectangle(12, 8, 30, 12), CombineMode.Union);
+					break;
+				case "xor":
+					g.SetClip(new Rectangle(2, 2, 26, 14));
+					g.SetClip(new Rectangle(12, 8, 30, 12), CombineMode.Xor);
+					break;
+				case "complement":
+					g.SetClip(new Rectangle(10, 6, 10, 10));
+					g.SetClip(new Rectangle(4, 2, 36, 20), CombineMode.Complement);
+					break;
+				case "fill-exclude":
+					region.Exclude(ellipse);
+					g.FillRegion(Brushes.Red, region);
+					return;
+				case "fill-xor-gradient":
+					region.Xor(new Rectangle(20, 10, 24, 12));
+					using (LinearGradientBrush gradient = new(new Rectangle(0, 0, 48, 24), Color.Red, Color.Blue, 0F))
+					{
+						g.FillRegion(gradient, region);
+					}
+
+					return;
+				case "fill-infinite":
+					region.MakeInfinite();
+					region.Exclude(new Rectangle(8, 6, 20, 10));
+					g.FillRegion(Brushes.Red, region);
+					return;
+				case "fill-inches":
+					// The page is 0.5 x 0.25 inch.
+					g.PageUnit = GraphicsUnit.Inch;
+					using (Region small = new(new RectangleF(0.125F, 0.0625F, 0.25F, 0.125F)))
+					{
+						small.Exclude(new RectangleF(0.1875F, 0.09375F, 0.0625F, 0.0625F));
+						g.FillRegion(Brushes.Red, small);
+					}
+
+					return;
+				case "fill-rotated":
+					g.TranslateTransform(24, -8);
+					g.RotateTransform(45);
+					region.Xor(new Rectangle(10, 6, 10, 10));
+					g.FillRegion(Brushes.Red, region);
+					return;
+			}
+
+			g.FillRectangle(Brushes.Red, 0, 0, 48, 24);
+			g.ResetClip();
+			g.FillRectangle(Brushes.Blue, 44, 20, 4, 4);
+		}
+
+		using Bitmap expected = new(48, 24);
+		using (Graphics g = Graphics.FromImage(expected))
+		{
+			g.Clear(Color.White);
+			Draw(g);
+		}
+
+		// Drawn from the metafile, and drawn on the page of a print job.
+		using Metafile metafile = Record(Draw);
+		using MemoryStream saved = new();
+		metafile.Save(saved, ImageFormat.Pdf);
+		AssertLooksLike(expected, saved);
+
+		using MemoryStream printed = new();
+		using (PrintDocument document = new())
+		{
+			document.PrintController = new PdfPrintController(printed, leaveOpen: true) { VectorPages = true };
+			document.PrintPage += (_, e) =>
+			{
+				e.Graphics!.PageUnit = GraphicsUnit.Pixel;
+				Draw(e.Graphics);
+			};
+			document.Print();
+		}
+
+		AssertLooksLike(expected, printed);
+	}
+
+	/// <summary>Compares the upper left corner of the page: at most a few pixels on the edges may differ clearly.</summary>
+	private static void AssertLooksLike(Bitmap expected, MemoryStream pdf)
+	{
+		pdf.Position = 0;
+		using Image image = Image.FromStream(pdf);
+		using Bitmap page = new(image);
+		int different = 0;
+		for (int y = 0; y < expected.Height; y++)
+		{
+			for (int x = 0; x < expected.Width; x++)
+			{
+				Color a = expected.GetPixel(x, y), b = page.GetPixel(x, y);
+				different += Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) > 200 ? 1 : 0;
+			}
+		}
+
+		Assert.True(different <= 30, $"{different} of {expected.Width * expected.Height} pixels differ.");
 	}
 
 	private static Metafile Record(Action<Graphics> draw)
