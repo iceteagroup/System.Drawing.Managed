@@ -3,6 +3,7 @@
 using System.Buffers;
 using System.Drawing.Engine.Memory;
 using System.Drawing.Engine.Paint;
+using System.Drawing.Engine.Raster;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -170,6 +171,10 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 	/// True to copy the source texels when the sampler is created (the source is the drawing target); false lets the
 	/// separable kernel path read and convert source rows as they are needed.
 	/// </param>
+	/// <param name="remote">
+	/// True when the draw goes to a <see cref="PictureCanvas"/>, which can sample a source whose pixels are on the GPU
+	/// where they are (<see cref="RemoteSource"/>).
+	/// </param>
 	public ImageSampler(
 		PixelBuffer source,
 		RectangleF sourceRect,
@@ -179,7 +184,8 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 		WrapModeKind wrap = WrapModeKind.Clamp,
 		uint borderColor = 0,
 		ColorTransform? adjust = null,
-		bool snapshot = false)
+		bool snapshot = false,
+		bool remote = false)
 	{
 		Arguments.ThrowIfNull(source);
 		if (!IsFinite(deviceToSource))
@@ -267,6 +273,11 @@ internal sealed partial class ImageSampler : IPaintSource, IDisposable
 		if (this.texWidth == 0 || this.texHeight == 0)
 		{
 			this.texData = Array.Empty<byte>();
+		}
+		else if (remote && adjust == null && source.Remote is PictureCanvas && this.TryDescribeCanvas(out _))
+		{
+			this.texData = Array.Empty<byte>();
+			this.RemoteSource = source;
 		}
 		else if (source.Layout == PixelLayout.Format32bppPArgb && adjust == null && !source.IsExternal)
 		{

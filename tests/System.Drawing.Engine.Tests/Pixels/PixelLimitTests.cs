@@ -249,18 +249,14 @@ public class PixelBenchmarks
 	public void ColorMatrixFullHd()
 	{
 		PixelBuffer frame = Frame(PixelLayout.Format32bppArgb, 7, false);
-		ImageAttributesState attrs = new ImageAttributesState();
 		float[] m = { 0.3f, 0.3f, 0.3f, 0, 0, 0.59f, 0.59f, 0.59f, 0, 0, 0.11f, 0.11f, 0.11f, 0, 0, 0, 0, 0, 0.8f, 0, 0.05f, 0.05f, 0.05f, 0, 1 };
-		attrs.SetColorMatrix(m, ColorMatrixFlagKind.Default, ColorAdjustKind.Bitmap);
-		ColorTransform t = attrs.CreateTransform(ColorAdjustKind.Bitmap)!;
+		ColorTransform t = ColorAdjustTests.Transform(m);
 		this.Report("ColorMatrix (greyscale + alpha) over the frame", 8, () => Rows(y => t.Apply(AsUInt(frame.Row(y)))));
 
-		attrs.SetColorMatrix(m, ColorMatrixFlagKind.SkipGrays, ColorAdjustKind.Bitmap);
-		ColorTransform skip = attrs.CreateTransform(ColorAdjustKind.Bitmap)!;
+		ColorTransform skip = ColorAdjustTests.Transform(m, ColorMatrixFlagKind.SkipGrays);
 		this.Report("ColorMatrix SkipGrays over the frame", 0, () => Rows(y => skip.Apply(AsUInt(frame.Row(y)))));
 
-		attrs.SetGamma(2.2f, ColorAdjustKind.Bitmap);
-		ColorTransform gamma = attrs.CreateTransform(ColorAdjustKind.Bitmap)!;
+		ColorTransform gamma = ColorAdjustTests.Transform(m, ColorMatrixFlagKind.SkipGrays, gamma: 2.2f);
 		this.Report("ColorMatrix SkipGrays + gamma over the frame", 0, () => Rows(y => gamma.Apply(AsUInt(frame.Row(y)))));
 	}
 

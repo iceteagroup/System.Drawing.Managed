@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Drawing.Engine;
 using System.Drawing.Engine.Pixels;
+using System.Drawing.Engine.Raster;
 using System.Threading;
 
 namespace System.Drawing.Gpu;
@@ -14,6 +15,9 @@ internal sealed class GpuEngine : PixelAccelerator
 {
 	/// <summary>Smaller results never start or use the GPU: the CPU needs less time than a job on any GPU.</summary>
 	private const int MinimumPixels = 1 << 16;
+
+	/// <summary>Larger bitmaps are drawn in memory: their pixels would not fit one buffer of many GPUs.</summary>
+	public const int MaxPixels = 1 << 24;
 
 	// Flags of AcceleratorTiming.Slot, above the slots of GpuSpeed.
 	private const int GpuFlag = 1 << 16;
@@ -37,6 +41,7 @@ internal sealed class GpuEngine : PixelAccelerator
 	private volatile bool allCompiled;
 	private int busy;
 	private long completed;
+	private int kept;
 	private int starting;
 	private Thread? starter;
 	private Thread? compiler;
@@ -68,7 +73,7 @@ internal sealed class GpuEngine : PixelAccelerator
 		set
 		{
 			this.mode = value;
-			if (value == AcceleratorMode.Auto)
+			if (value is AcceleratorMode.Auto or AcceleratorMode.Full)
 			{
 				this.StartInBackground();
 			}
@@ -108,22 +113,23 @@ internal sealed class GpuEngine : PixelAccelerator
 	}
 
 	/// <summary>
-	/// Converts a public setting. <see cref="GpuMode.Auto"/> connects the package to SDM and starts the GPU, once, unless
-	/// the process rules it out.
+	/// Converts a public setting. <see cref="GpuMode.Auto"/> and <see cref="GpuMode.Full"/> connect the package to SDM and
+	/// start the GPU, once, unless the process rules it out.
 	/// </summary>
 	public static AcceleratorMode Register(GpuMode mode, string parameter)
 	{
-		if (mode is < GpuMode.Default or > GpuMode.Off)
+		if (mode is < GpuMode.Default or > GpuMode.Full)
 		{
 			throw new ArgumentOutOfRangeException(parameter);
 		}
 
-		if (mode == GpuMode.Auto)
+		if (mode is GpuMode.Auto or GpuMode.Full)
 		{
 			Current = Instance;
 			if (Instance.mode != AcceleratorMode.Off)
 			{
 				Instance.StartInBackground();
+				PixelBuffer.DeferMemory |= mode == GpuMode.Full;
 			}
 		}
 
@@ -139,7 +145,7 @@ internal sealed class GpuEngine : PixelAccelerator
 			return false;
 		}
 
-		if (!GpuOperations.Supports(job))
+		if (!GpuOperations.Supports(job.Deviation))
 		{
 			return this.Reject("the blur radius was outside the range of the shader");
 		}
@@ -207,6 +213,189 @@ internal sealed class GpuEngine : PixelAccelerator
 	}
 
 	/// <inheritdoc/>
+	public override PictureCanvas? TryOpen(PixelBuffer buffer, Rectangle area, AcceleratorMode mode)
+	{
+		if ((mode == AcceleratorMode.Default ? this.mode : mode) != AcceleratorMode.Full || this.mode == AcceleratorMode.Off || measureOnGpu != null)
+		{
+			return null;
+		}
+
+		return this.Picture(buffer, area);
+	}
+
+	/// <summary>Returns the picture of a bitmap, and takes its pixels to the GPU when they are not there.</summary>
+	private GpuPicture? Picture(PixelBuffer buffer, Rectangle area)
+	{
+		GpuDevice? gpu = this.device;
+		bool ready = this.state == State.Ready && gpu != null;
+		if (buffer.Remote is GpuPicture open)
+		{
+			return ready && ReferenceEquals(open.Device, gpu) ? open : null;
+		}
+
+		// A small part of a bitmap is drawn faster than its pixels are copied.
+		if (!ForceForTests && (long)area.Width * area.Height < MinimumPixels)
+		{
+			return null;
+		}
+
+		if (!ready)
+		{
+			if (this.state == State.NotStarted)
+			{
+				this.StartInBackground();
+			}
+
+			return null;
+		}
+
+		if (area.Width <= 0 || area.Height <= 0 || buffer.IsLocked
+			|| buffer.Layout is not (PixelLayout.Format32bppPArgb or PixelLayout.Format32bppArgb or PixelLayout.Format32bppRgb)
+			|| Math.Max(buffer.Width, buffer.Height) > gpu!.MaxTextureSize || (long)buffer.Width * buffer.Height > MaxPixels)
+		{
+			return null;
+		}
+
+		if (!gpu.HasPictures)
+		{
+			if (!ForceForTests)
+			{
+				if (Interlocked.CompareExchange(ref this.busy, 1, 0) == 0)
+				{
+					this.Compile(static device => device.CompilePictures());
+				}
+
+				return null;
+			}
+
+			if (!this.Take(gpu))
+			{
+				return null;
+			}
+
+			try
+			{
+				if (!this.Run(gpu.CompilePictures))
+				{
+					return null;
+				}
+			}
+			finally
+			{
+				this.Exit();
+			}
+		}
+
+		return new GpuPicture(this, gpu, buffer);
+	}
+
+	/// <inheritdoc/>
+	public override PictureCanvas? TryKeep(PixelBuffer buffer, ImageSampler sampler, Rectangle region, AcceleratorMode mode)
+		=> this.Allows(mode) && GpuOperations.Supports(sampler, region, out _, out GpuWork work) ? this.Keep(buffer, work, mode, new Rectangle(0, 0, buffer.Width, buffer.Height)) : null;
+
+	/// <summary>
+	/// Returns the picture for one operation that Auto gives to the GPU, or <see langword="null"/> when it does not, or the
+	/// result is better copied to memory at once.
+	/// </summary>
+	private GpuPicture? Keep(PixelBuffer buffer, in GpuWork work, AcceleratorMode mode, Rectangle area)
+	{
+		// Every 16th operation is measured as always, so that the choice stays right. One whose results are read again and
+		// again is not kept, except once in a while.
+		const int Measured = 16, MaxReads = 4, Retry = 64;
+		if (measureOnGpu != null || this.state != State.Ready || (buffer.IsExternal && !buffer.IsPresented) || (work.Pixels < MinimumPixels && !ForceForTests)
+			|| (mode == AcceleratorMode.Default ? this.mode : mode) != AcceleratorMode.Auto
+			|| (this.speed is { } known && !known.GpuWins(work, out _)))
+		{
+			return null;
+		}
+
+		if (buffer.Remote is null)
+		{
+			// Without a window the shaders of pictures are not worth compiling.
+			if (!buffer.IsPresented && this.device is not { HasPictures: true } && !ForceForTests)
+			{
+				return null;
+			}
+
+			if (buffer.KeptReads >= MaxReads)
+			{
+				buffer.KeptReads = buffer.KeptReads >= Retry ? MaxReads - 1 : buffer.KeptReads + 1;
+				return null;
+			}
+
+			if (this.speed is not null && (Interlocked.Increment(ref this.kept) % Measured) == 0)
+			{
+				return null;
+			}
+		}
+
+		GpuPicture? picture = this.Picture(buffer, area);
+		picture?.IsKept = true;
+		return picture;
+	}
+
+	/// <inheritdoc/>
+	public override bool TryBlurRemote(PixelBuffer buffer, Rectangle area, float deviation, BlurEdge edge, uint? tint, AcceleratorMode mode)
+	{
+		if (!GpuOperations.Supports(deviation))
+		{
+			return false;
+		}
+
+		GpuPicture? picture = buffer.Remote as GpuPicture;
+		if (picture is null && tint is null && this.Allows(mode)
+			&& (ForceForTests || this.device?.HasPipelines(GpuOperations.Shaders(deviation, alphaOnly: false)) == true))
+		{
+			picture = this.Keep(buffer, GpuWork.Blur(area.Size, shadow: false), mode, area);
+		}
+
+		return picture is not null && picture.Blur(area, deviation, edge, tint);
+	}
+
+	/// <inheritdoc/>
+	public override WindowSurface CreateSurface(in WindowTarget target) => new GpuSurface(this, target);
+
+	/// <summary>Takes a device for a picture, after the operations of other threads.</summary>
+	/// <returns><see langword="false"/> when the device is gone: nothing is held then.</returns>
+	public bool Take(GpuDevice gpu)
+	{
+		SpinWait wait = default;
+		while (Interlocked.CompareExchange(ref this.busy, 1, 0) != 0)
+		{
+			wait.SpinOnce();
+		}
+
+		if (this.state == State.Ready && ReferenceEquals(this.device, gpu))
+		{
+			return true;
+		}
+
+		this.Exit();
+		return false;
+	}
+
+	/// <summary>Gives the device back.</summary>
+	public void Exit() => Volatile.Write(ref this.busy, 0);
+
+	/// <summary>Does some work with the device, which the caller has taken.</summary>
+	/// <returns><see langword="false"/> when it failed: nothing uses the GPU any more.</returns>
+	public bool Run(Action work)
+	{
+		try
+		{
+			work();
+			return true;
+		}
+		catch (Exception e) when (e is GpuException or OutOfMemoryException)
+		{
+			return this.Fail(e);
+		}
+	}
+
+	/// <summary>Counts an operation.</summary>
+	public void Count() => Interlocked.Increment(ref this.completed);
+
+	/// <inheritdoc/>
 	public override void Record(in AcceleratorTiming timing, double milliseconds)
 	{
 		if ((timing.Slot & MeasuringFlag) != 0)
@@ -231,7 +420,7 @@ internal sealed class GpuEngine : PixelAccelerator
 
 		// With saved speeds the shaders are compiled when they are needed: now, for a caller that waits.
 		SpinWait wait = default;
-		while (this.state == State.Ready && !this.allCompiled)
+		while (this.state == State.Ready && !(this.allCompiled && (!PixelBuffer.DeferMemory || this.device is { HasPictures: true })))
 		{
 			if (Interlocked.CompareExchange(ref this.busy, 1, 0) != 0)
 			{
@@ -242,6 +431,11 @@ internal sealed class GpuEngine : PixelAccelerator
 			try
 			{
 				GpuOperations.CompileAll(this.device!);
+				if (PixelBuffer.DeferMemory)
+				{
+					this.device!.CompilePictures();
+				}
+
 				this.allCompiled = true;
 			}
 			catch (Exception e) when (e is GpuException or OutOfMemoryException)
@@ -294,6 +488,7 @@ internal sealed class GpuEngine : PixelAccelerator
 			this.lastFallback = null;
 			this.mode = AcceleratorMode.Default;
 			this.completed = 0;
+			PixelBuffer.DeferMemory = false;
 			Current = null;
 		}
 	}
@@ -314,7 +509,7 @@ internal sealed class GpuEngine : PixelAccelerator
 		}
 
 		return this.mode != AcceleratorMode.Off
-			&& (mode == AcceleratorMode.Auto || (mode == AcceleratorMode.Default && this.mode == AcceleratorMode.Auto))
+			&& (mode == AcceleratorMode.Default ? this.mode : mode) is AcceleratorMode.Auto or AcceleratorMode.Full
 			&& this.state is not (State.Unavailable or State.Failed);
 	}
 
@@ -384,14 +579,25 @@ internal sealed class GpuEngine : PixelAccelerator
 
 		timing = default;
 		this.Reject("its shader was being compiled");
+		this.Compile(device =>
+		{
+			foreach (string shader in shaders)
+			{
+				device.Pipeline(shader);
+			}
+		});
+		return true;
+	}
+
+	/// <summary>Compiles on another thread, which gives back the device this one has taken.</summary>
+	private void Compile(Action<GpuDevice> work)
+	{
+		GpuDevice gpu = this.device!;
 		this.compiler = new Thread(() =>
 		{
 			try
 			{
-				foreach (string shader in shaders)
-				{
-					gpu.Pipeline(shader);
-				}
+				work(gpu);
 			}
 			catch (Exception e) when (e is GpuException or OutOfMemoryException)
 			{
@@ -407,10 +613,7 @@ internal sealed class GpuEngine : PixelAccelerator
 			Name = "System.Drawing GPU shaders",
 		};
 		this.compiler.Start();
-		return true;
 	}
-
-	private void Exit() => Volatile.Write(ref this.busy, 0);
 
 	private bool Reject(string? reason)
 	{
@@ -441,6 +644,7 @@ internal sealed class GpuEngine : PixelAccelerator
 	{
 		this.message = e.Message;
 		this.state = State.Failed;
+		PixelBuffer.DeferMemory = false;
 
 		// While the GPU starts, its measurement goes on: Start releases it.
 		if (measureOnGpu == null)
@@ -515,6 +719,7 @@ internal sealed class GpuEngine : PixelAccelerator
 			{
 				this.message = e is GpuException ? e.Message : "the native library wgpu_native cannot be loaded. " + e.Message;
 				this.state = State.Unavailable;
+				PixelBuffer.DeferMemory = false;
 				this.ReleaseDevice();
 			}
 		}

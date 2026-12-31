@@ -121,12 +121,14 @@ public sealed partial class Graphics
 		TextLayout layout = TextLayout.Rent();
 		TextGeometry geometry = TextGeometry.Rent();
 		geometry.Foreground = brush is SolidBrush textBrush ? unchecked((uint)textBrush.Color.ToArgb()) : 0xFF000000u;
+
 		// The palette of the color glyphs (CssTextOptions.FontPalette applies to both layout modes).
 		if (this.cssTextOptions?.FontPalette is { } palette && !palette.Selection.IsDefault)
 		{
 			geometry.Palette = palette.Selection;
 		}
 
+		bool held = this.HoldEffects(this.compositor);
 		try
 		{
 			layout.GridFitScale = this.GetGridFitScale(worldToDevice);
@@ -183,6 +185,7 @@ public sealed partial class Graphics
 		}
 		finally
 		{
+			this.ReleaseEffects(held);
 			TextGeometry.Return(geometry);
 			TextLayout.Return(layout);
 		}
@@ -304,7 +307,7 @@ public sealed partial class Graphics
 			return;
 		}
 
-		Compositor compositor = this.GetCompositor(TextPixelCenter);
+		Compositor compositor = this.GetCompositor(TextPixelCenter, ShapeEffects.Blending);
 		for (int i = 0; i < placements.Count; i++)
 		{
 			GlyphPlacement p = placements[i];

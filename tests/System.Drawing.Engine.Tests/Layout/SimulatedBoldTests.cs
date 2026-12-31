@@ -66,14 +66,14 @@ public class SimulatedBoldTests
 		Assert.Equal(Measure("Hello World", false, format), Measure("Hello World", true, format), 0.001F);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ChromiumOnWindowsWidensMonospacedFaces()
 	{
 		// Chromium, Lucida Console 16 px: Bold "0" is ceil(64 x (617 / 64 + 16 / 50)) / 64 = 638 / 64 px (Regular 617 / 64).
 		OpenTypeFace? mono = TestFonts.Load("DejaVuSansMono.ttf");
 		if (mono is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		var format = new TextLayoutFormat { Css = new CssLayoutOptions { FontScaling = CssFontScaling.Exact } };

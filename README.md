@@ -1346,6 +1346,26 @@ filled shape, so it also changes with odd pen widths: it no longer reaches past 
 (`Graphics.DefaultCrispRoundedRectangles = true` at startup), or with the AppContext switch
 `System.Drawing.Managed.CrispRoundedRectangles`.
 
+## Glows and additive colors
+
+Two properties of `Graphics` (beyond GDI+, off by default) draw light:
+
+```csharp
+g.AdditiveBlending = true;                    // Colors add up, as light does.
+g.BlurRadius = 6;                             // The standard deviation of the blur, in world units.
+g.DrawLine(wide, 20, 20, 300, 90);            // The glow ...
+g.BlurRadius = 0;
+g.DrawLine(thin, 20, 20, 300, 90);            // ... and the line.
+```
+
+- `BlurRadius` blurs everything that is filled, stroked or written, with any brush. The clip applies after the blur.
+  Images, color glyphs and `Clear` stay sharp.
+- `AdditiveBlending` adds the color to the pixels, at most 255 per channel (`SKBlendMode.Plus` in SkiaSharp,
+  `plus-lighter` in CSS). It applies to shapes, text and images, whatever the `CompositingMode`.
+
+`Save` and `Restore` include both. Metafiles, PDF pages and printers do not support them. Many or large glows are the main
+case for [the GPU package](Gpu/README.md#whole-pictures).
+
 ## Memory
 
 SDM keeps no pools of its own, runs no timer and never starts a garbage collection. Bitmap memory and temporary
@@ -1406,9 +1426,11 @@ the targets it knows: `dotnet build System.Drawing.Managed.csproj -c Release -p:
   `System.Drawing.Managed.nuspec` with `nuget.exe pack` and pushes IceTeaGroup.SystemDrawing-NT (formerly SystemDrawing-NT) to nuget.org with trusted publishing
   (`NuGet/login`, no API key; policy: `iceteagroup/System.Drawing.Managed`, workflow `publish.yml`, environment `nuget`,
   the repository variable `NUGET_USER` naming the nuget.org account that owns it); pushing a tag `v<version>` does the
-  same with that version. `System.Drawing.Managed.Tests.sln` has
+  same with that version. It publishes only a tested source: run `tools/test-release.sh` first and merge its record (below); a manual
+  run can go without in an emergency ("Publish without tests"). `System.Drawing.Managed.Tests.sln` has
   the library and the xunit test projects (`tests/System.Drawing.*.Tests`).
-- The test projects are run by hand, without `Category=Benchmark`; no workflow runs them. For example:
+- The test projects are run by hand, without `Category=Benchmark`; no workflow runs them. `tools/test-release.sh` runs
+  them all and records the result in `tests/release-tests.txt` (`--no-record`: only runs them). One project:
   `dotnet test tests/System.Drawing.Svg.Tests -c Release -f net10.0 --filter "Category!=Benchmark"`.
 - The package carries a portable `.pdb` beside each assembly, with the source files in it (no Source Link: the public
   repository's commits are snapshots, so source URLs could not match them); the build is deterministic in GitHub Actions.

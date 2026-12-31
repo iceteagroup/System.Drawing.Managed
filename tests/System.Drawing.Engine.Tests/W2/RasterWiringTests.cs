@@ -168,7 +168,7 @@ public class RasterWiringTests
 					b.BlendRun(0, 0, 9, coverage);
 					uint got = Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(direct.Row(0))[4];
 					uint expected = Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(reference.Row(0))[4];
-					Assert.True(PixelMath.Premultiply(got) == expected || got == dest, $"dest {dest:X8} source {source:X8} coverage {coverage}");
+					Assert.True(PixelMath.Premultiply(got) == expected, $"dest {dest:X8} source {source:X8} coverage {coverage}");
 				}
 			}
 		}

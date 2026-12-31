@@ -2,6 +2,7 @@
 
 using System.Buffers;
 using System.Drawing.Engine.Memory;
+using System.Runtime.CompilerServices;
 
 namespace System.Drawing.Engine.Pixels;
 
@@ -29,12 +30,26 @@ internal sealed unsafe class PixelBuffer
 	/// <summary>The largest width or height accepted, as in GDI+ practice.</summary>
 	public const int MaxDimension = 1 << 16;
 
+	/// <summary>The size from which the memory of a layer can wait (<see cref="DeferMemory"/>).</summary>
+	private const int DeferredPixels = 1 << 16;
+
 	private readonly UnmanagedMemory? external;
 
 	// The bytes of an owned buffer (Stride × Height). The array may be longer: a pooled array of the next size class
 	// (ArrayBuffers.RentAtLeast); everything past this length is zero and never part of the image.
 	private readonly int byteLength;
+
+	// The bytes of the pixels of a row, without the stride padding.
+	private readonly int rowLength;
 	private byte[]? data;
+
+	// The memory of the caller; null while the pixels are elsewhere, as data then is.
+	private byte* pointer;
+
+	// Set while neither data nor pointer is: where the pixels are, if not blank, and the array they return to.
+	private RemotePixels? remote;
+	private byte[]? home;
+	private bool blank;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="PixelBuffer"/> class, cleared (all bytes zero). Indexed layouts get the palette GDI+ gives new bitmaps
@@ -47,8 +62,17 @@ internal sealed unsafe class PixelBuffer
 		this.Height = height;
 		this.Layout = layout;
 		this.Stride = PixelLayoutInfo.Stride(layout, width);
+		this.rowLength = ((width * PixelLayoutInfo.BitsPerPixel(layout)) + 7) / 8;
 		this.byteLength = checked((int)((long)this.Stride * height));
-		this.data = RentCleared(this.byteLength);
+		if (DeferMemory && (long)width * height >= DeferredPixels && layout == PixelLayout.Format32bppPArgb)
+		{
+			this.blank = true;
+		}
+		else
+		{
+			this.data = RentCleared(this.byteLength);
+		}
+
 		this.InitializePalette();
 	}
 
@@ -82,7 +106,9 @@ internal sealed unsafe class PixelBuffer
 		this.Height = height;
 		this.Layout = layout;
 		this.Stride = stride;
+		this.rowLength = (int)rowBytes;
 		this.external = new UnmanagedMemory((byte*)scan0, checked((int)((stride * (long)(height - 1)) + rowBytes)));
+		this.pointer = (byte*)scan0;
 		this.InitializePalette();
 	}
 
@@ -104,7 +130,37 @@ internal sealed unsafe class PixelBuffer
 	/// index it by row and stride, or use <see cref="Span"/>, never its length.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">The buffer wraps caller memory (<see cref="IsExternal"/>).</exception>
-	public byte[] Data => this.data ?? throw new InvalidOperationException("The pixel buffer wraps external memory.");
+	public byte[] Data => this.data ?? this.Home() ?? throw new InvalidOperationException("The pixel buffer wraps external memory.");
+
+	/// <summary>
+	/// Gets or sets a value indicating whether large new layers get their memory when something first reads or writes it
+	/// (an accelerator that may take their pixels is active).
+	/// </summary>
+	public static bool DeferMemory { get; set; }
+
+	/// <summary>Gets where the pixels are while they are not in the memory of the buffer, or <see langword="null"/>.</summary>
+	public RemotePixels? Remote => Volatile.Read(ref this.remote);
+
+	/// <summary>
+	/// Gets or sets a value indicating whether <see cref="Remote"/> failed and the memory has older pixels than were drawn.
+	/// </summary>
+	public bool PixelsLost { get; set; }
+
+	/// <summary>Gets or sets a value indicating whether a window shows the pixels (<see cref="Imaging.WindowPresenter"/>).</summary>
+	public bool IsPresented { get; set; }
+
+	/// <summary>
+	/// Gets or sets how often something read the result of a single operation that <see cref="Remote"/> kept, since a window
+	/// last showed it: then keeping it only delays the copy.
+	/// </summary>
+	public int KeptReads { get; set; }
+
+	/// <summary>Gets a value indicating whether nothing has touched the pixels: they are all zero, and have no memory yet.</summary>
+	public bool IsBlank => this.blank;
+
+	/// <summary>Gets the memory of the buffer while the pixels are elsewhere: what it held when they moved out.</summary>
+	public Span<byte> HomeSpan
+		=> this.external != null ? new Span<byte>(this.external.Pointer, this.external.Length) : (this.home ??= RentCleared(this.byteLength)).AsSpan(0, this.byteLength);
 
 	/// <summary>Gets a value indicating whether the buffer wraps memory owned by the caller.</summary>
 	public bool IsExternal => this.external != null;
@@ -112,10 +168,21 @@ internal sealed unsafe class PixelBuffer
 	/// <summary>
 	/// Gets every byte of the buffer: <see cref="Stride"/> × (<see cref="Height"/> - 1) plus the bytes of the last row.
 	/// </summary>
-	public Span<byte> Span => this.external != null ? new Span<byte>(this.external.Pointer, this.external.Length) : this.data is { } d ? d.AsSpan(0, this.byteLength) : default;
+	public Span<byte> Span
+	{
+		get
+		{
+			if (this.data is { } d)
+			{
+				return d.AsSpan(0, this.byteLength);
+			}
+
+			return this.pointer != null ? new Span<byte>(this.pointer, this.external!.Length) : this.FetchedSpan();
+		}
+	}
 
 	/// <summary>Gets every byte of the buffer as memory (owned array or the wrapped caller memory).</summary>
-	public Memory<byte> Memory => this.external != null ? this.external.Memory : this.data is { } d ? d.AsMemory(0, this.byteLength) : default;
+	public Memory<byte> Memory => (this.data ?? this.Home()) is { } d ? d.AsMemory(0, this.byteLength) : this.external?.Memory ?? default;
 
 	/// <summary>Gets or sets the palette (ARGB, 0xAARRGGBB) for indexed layouts, otherwise <c>null</c>.</summary>
 	public uint[]? Palette { get; set; }
@@ -143,13 +210,49 @@ internal sealed unsafe class PixelBuffer
 	{
 		if ((uint)y >= (uint)this.Height)
 		{
-			throw new ArgumentOutOfRangeException(nameof(y));
+			ThrowRow();
 		}
 
-		int length = ((this.Width * PixelLayoutInfo.BitsPerPixel(this.Layout)) + 7) / 8;
-		return this.external != null
-			? new Span<byte>(this.external.Pointer + ((nint)y * this.Stride), length)
-			: this.data.AsSpan(y * this.Stride, length);
+		if (this.data is { } d)
+		{
+			return d.AsSpan(y * this.Stride, this.rowLength);
+		}
+
+		byte* start = this.pointer;
+		return start != null ? new Span<byte>(start + ((nint)y * this.Stride), this.rowLength) : this.FetchedRow(y);
+
+		static void ThrowRow() => throw new ArgumentOutOfRangeException(nameof(y));
+	}
+
+	/// <summary>
+	/// Moves the pixels out: from now on the first access to them calls <see cref="RemotePixels.Fetch"/>. The buffer must
+	/// not be locked, and no span of its pixels may be in use.
+	/// </summary>
+	/// <param name="place">Where they are.</param>
+	public void MoveOut(RemotePixels place)
+	{
+		this.home = this.data;
+		Volatile.Write(ref this.remote, place);
+		this.blank = false;
+		this.data = null;
+		this.pointer = null;
+	}
+
+	/// <summary>Moves the pixels back in: they are in <see cref="HomeSpan"/>.</summary>
+	public void MoveIn()
+	{
+		if (this.external != null)
+		{
+			this.pointer = this.external.Pointer;
+		}
+		else
+		{
+			byte[] array = this.home ??= RentCleared(this.byteLength);
+			this.home = null;
+			Volatile.Write(ref this.data, array);
+		}
+
+		Volatile.Write(ref this.remote, null);
 	}
 
 	/// <summary>
@@ -170,6 +273,14 @@ internal sealed unsafe class PixelBuffer
 	/// </remarks>
 	public void Release()
 	{
+		if (Interlocked.Exchange(ref this.remote, null) is { } elsewhere)
+		{
+			elsewhere.Drop();
+			this.data = this.home;
+			this.home = null;
+		}
+
+		this.blank = false;
 		byte[]? current = this.data;
 		if (current == null || current.Length < ArrayBuffers.LargeObjectBytes || this.IsLocked)
 		{
@@ -214,6 +325,36 @@ internal sealed unsafe class PixelBuffer
 	/// memory), cleared entirely, so its tail is zero too.
 	/// </summary>
 	private static byte[] RentCleared(int length) => ArrayBuffers<byte>.RentAtLeast(length, clear: true);
+
+	/// <summary>Brings the pixels home when they are elsewhere, and returns the array of a buffer that owns its memory.</summary>
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private byte[]? Home()
+	{
+		if (Volatile.Read(ref this.remote) is { } place)
+		{
+			place.Fetch();
+		}
+		else if (this.blank)
+		{
+			lock (this)
+			{
+				if (this.blank)
+				{
+					Volatile.Write(ref this.data, RentCleared(this.byteLength));
+					this.blank = false;
+				}
+			}
+		}
+
+		return Volatile.Read(ref this.data);
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private Span<byte> FetchedRow(int y) => this.FetchedSpan().Slice(y * this.Stride, this.rowLength);
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private Span<byte> FetchedSpan()
+		=> this.Home() is { } d ? d.AsSpan(0, this.byteLength) : this.pointer != null ? new Span<byte>(this.pointer, this.external!.Length) : default;
 
 	private static void CheckArguments(int width, int height, PixelLayout layout)
 	{

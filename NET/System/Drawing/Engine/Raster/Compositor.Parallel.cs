@@ -40,6 +40,12 @@ internal sealed partial class Compositor
 	public void FillPolygon(Polygon polygon, ImageSampler sampler, bool antialias, float pixelCenter, AcceleratorMode acceleration = AcceleratorMode.Default)
 	{
 		this.SetSource(sampler);
+		if (this.Canvas != null)
+		{
+			this.Rasterize(polygon, antialias, pixelCenter);
+			return;
+		}
+
 		Rectangle bounds = Rectangle.Intersect(this.DrawBounds(), DeviceBounds(polygon));
 		int pixelCost = sampler.PixelCost;
 		if (bounds.Width <= 0 || bounds.Height <= 0
@@ -51,6 +57,21 @@ internal sealed partial class Compositor
 
 		if (PixelAccelerator.Current is { } accelerator && !sampler.ReadsFrom(this.target))
 		{
+			if ((this.target.Remote is not null || this.target.IsPresented) && accelerator.TryKeep(this.target, sampler, bounds, acceleration) is { } canvas)
+			{
+				this.Canvas = canvas;
+				try
+				{
+					this.Rasterize(polygon, antialias, pixelCenter);
+				}
+				finally
+				{
+					this.Canvas = null;
+				}
+
+				return;
+			}
+
 			if (!this.TryFillAccelerated(accelerator, polygon, sampler, bounds, acceleration, antialias, pixelCenter, out AcceleratorTiming timing))
 			{
 				this.SetSource(sampler);

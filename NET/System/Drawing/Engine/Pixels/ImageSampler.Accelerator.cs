@@ -41,6 +41,34 @@ internal sealed partial class ImageSampler
 		return true;
 	}
 
+	/// <summary>Gets the source when its pixels are on the GPU: the sampler then has no texels of its own.</summary>
+	public PixelBuffer? RemoteSource { get; }
+
+	/// <summary>Gets the first texel in the source.</summary>
+	public Point Origin => new(this.originX, this.originY);
+
+	/// <summary>Describes the sampling for a <see cref="Raster.PictureCanvas"/>, which also covers the cheap modes.</summary>
+	/// <param name="shape">The sampling.</param>
+	/// <returns><see langword="false"/> for texels outside the source other than transparent, and large reductions.</returns>
+	public bool TryDescribeCanvas(out CanvasSampling shape)
+	{
+		bool widened = this.filter is Filter.HighQualityBilinear or Filter.HighQualityBicubic;
+		float x = widened ? Math.Max(1, this.scaleX) : 1, y = widened ? Math.Max(1, this.scaleY) : 1;
+		shape = new CanvasSampling(
+			this.filter switch
+			{
+				Filter.Nearest => CanvasFilter.Nearest,
+				Filter.Bilinear => CanvasFilter.Bilinear,
+				Filter.HighQualityBilinear => CanvasFilter.Tent,
+				_ => CanvasFilter.Cubic,
+			},
+			x,
+			y,
+			new Size(this.texWidth, this.texHeight),
+			this.matrix);
+		return this.wrap == WrapModeKind.Clamp && this.border == 0 && x < 2 * BoxDivisor && y < 2 * BoxDivisor;
+	}
+
 	/// <summary>Returns the texel coordinates of a device pixel, as <see cref="Sample(int, int, Span{uint})"/> computes them.</summary>
 	/// <param name="x">The device column.</param>
 	/// <param name="y">The device row.</param>
@@ -78,3 +106,27 @@ internal sealed partial class ImageSampler
 		return MemoryMarshal.Cast<byte, uint>(rented.AsSpan());
 	}
 }
+
+/// <summary>How a <see cref="Raster.PictureCanvas"/> weighs the texels.</summary>
+internal enum CanvasFilter
+{
+	/// <summary>The nearest texel.</summary>
+	Nearest,
+
+	/// <summary>The four texels around, with weights in 1/256.</summary>
+	Bilinear,
+
+	/// <summary>A tent, widened when the image is reduced.</summary>
+	Tent,
+
+	/// <summary>The cubic kernel, widened likewise.</summary>
+	Cubic,
+}
+
+/// <summary>What a <see cref="Raster.PictureCanvas"/> needs to sample an image.</summary>
+/// <param name="Filter">The weights.</param>
+/// <param name="ScaleX">The factor that widens the kernel along the rows of the source.</param>
+/// <param name="ScaleY">The factor along its columns.</param>
+/// <param name="Source">The number of texels.</param>
+/// <param name="DeviceToSource">The mapping (<see cref="ImageSampler.TexelAt"/>).</param>
+internal readonly record struct CanvasSampling(CanvasFilter Filter, float ScaleX, float ScaleY, Size Source, Matrix3x2 DeviceToSource);

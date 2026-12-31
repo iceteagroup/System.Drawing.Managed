@@ -1,6 +1,7 @@
 // Copyright (c) Ice Tea Group LLC.
 
 using System.Drawing.Engine.Pixels;
+using System.Drawing.Engine.Raster;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -17,14 +18,36 @@ namespace System.Drawing.Engine.Paint;
 /// </summary>
 /// <remarks>
 /// Per pixel: the device point is mapped to brush space incrementally, wrapped into the tile when tiling, located in
-/// a fan triangle (the triangle of the previous pixel is tried first, so a span usually costs one test per pixel), and
-/// coloured from a premultiplied table indexed by the blend position when the colour depends on that position only
-/// (interpolation colours, or equal surround colours), otherwise by interpolating the corner colours.
+/// a fan triangle (the triangle of the previous pixel is tried first, then its neighbours, so a span usually costs one
+/// test per pixel), and coloured from a premultiplied table indexed by the blend position when the colour depends on
+/// that position only (interpolation colours, or equal surround colours), otherwise by interpolating the corner colours.
+/// An ellipse with such a table needs no triangles: the blend position is calculated from the distance to the centre
+/// (<see cref="RadialSpan"/>). Where the colour depends on the direction only (all blend factors are 0: a gradient around
+/// the centre), a large ellipse has a table by angle.
 /// </remarks>
-internal sealed class PathGradientPaint : IPaintSource
+internal sealed class PathGradientPaint : IBlendingPaintSource
 {
 	private const int TableSize = 1024; // entries at k / TableSize, k = 0..TableSize
 	private const double Epsilon = 1e-9;
+
+	// The blend position of an ellipse is calculated when it is this close to that of the flattened outline: one entry of
+	// the table. Pixels this close to the outline (and a little more, for the single precision) are looked up in the fan.
+	private const double RadialTolerance = 1.0 / TableSize;
+	private const float RadialEdge = (float)RadialTolerance + 1e-4f;
+
+	// The values of radial.
+	private const int RadialUnknown = 0;
+	private const int RadialNo = 1;
+	private const int RadialByDistance = 2;
+	private const int RadialByDirection = 3;
+
+	// The pixels of a block of RadialSpan.
+	private const int RadialBlockSize = 64;
+
+	// The table by angle has entries at k / DirectionSize turns, k = 0..DirectionSize. It takes about as long as this many
+	// pixels of the fan, so an ellipse smaller than that has none.
+	private const int DirectionSize = 4096;
+	private const double DirectionMinimumArea = 65536;
 
 	private readonly PaintAffine toBrush;
 	private readonly bool valid;
@@ -50,6 +73,7 @@ internal sealed class PathGradientPaint : IPaintSource
 	private readonly double[] invDet;
 	private readonly bool starShaped;
 	private readonly int sectorCount;
+	private readonly double certain; // see WalkToSector
 
 	// Focus.
 	private readonly double focusX;
@@ -65,6 +89,13 @@ internal sealed class PathGradientPaint : IPaintSource
 #if NET
 	private Vector128<float>[]? fanEdges;
 #endif
+
+	// Whether the outline is an ellipse and the colour depends on the blend position only: found out by the first span,
+	// because the GPU does not ask for one. Threads that find it out at the same time get the same result.
+	private int radial;
+	private bool radialOpaque; // all colours of the table are
+	private uint[]? directionColors;
+	private bool[]? directionSteps; // the entries that are not close to the colours around them, if there are any
 
 	/// <summary>Initializes a new instance of the <see cref="PathGradientPaint"/> class.</summary>
 	public PathGradientPaint(PathGradientDescription description, Matrix3x2 worldToDevice, float pixelOffset)
@@ -86,7 +117,8 @@ internal sealed class PathGradientPaint : IPaintSource
 		PointF center = description.CenterPoint;
 		this.cx = center.X;
 		this.cy = center.Y;
-		this.starShaped = this.BuildFan(description);
+		this.starShaped = this.BuildFan(description, out double reach);
+		this.certain = 4 * Epsilon * reach;
 
 		this.focusX = MathCompat.Clamp((double)description.FocusScales.X, 0, 1);
 		this.focusY = MathCompat.Clamp((double)description.FocusScales.Y, 0, 1);
@@ -102,10 +134,13 @@ internal sealed class PathGradientPaint : IPaintSource
 		this.tileH = bounds.Height;
 
 		// Colour setup.
-		if (description.InterpolationColors is { } colors)
+		if (description.ColorTable is { } known)
 		{
-			this.colorTable = new uint[TableSize + 1];
-			GradientRamp.FromColorBlend(colors, this.gamma).Fill(this.colorTable, 0, 1f / TableSize);
+			this.colorTable = known;
+		}
+		else if (description.InterpolationColors is { } colors)
+		{
+			this.colorTable = GradientTables.Get(colors, this.gamma, TableSize + 1, 0, 1f / TableSize);
 		}
 		else
 		{
@@ -150,6 +185,76 @@ internal sealed class PathGradientPaint : IPaintSource
 	/// <remarks>Always false: the brush is transparent outside its boundary.</remarks>
 	public bool IsOpaque => false;
 
+	private bool IsSimpleFan => !this.tiled && this.starShaped && this.uniformFocus;
+
+	/// <summary>Gets the colours by blend position, for the next paint with the same colours, if there are any.</summary>
+	internal uint[]? ColorTable => this.colorTable;
+
+	/// <summary>
+	/// Describes the gradient of an ellipse: the colour depends on the distance from the centre point, relative to that of
+	/// the edge in the same direction, or only on the direction (all <see cref="Blend.Factors"/> are 0).
+	/// </summary>
+	/// <param name="colors">The premultiplied colours, 1025 of them: from the edge to the centre, or by direction.</param>
+	/// <param name="byDirection">Whether the colours are by direction, from the x axis of the circle to its y axis.</param>
+	/// <param name="toCircle">The matrix from device pixels to a circle of radius 1; it has no translation.</param>
+	/// <param name="centerX">The centre point in device pixels, where the first pixel is from 0 to 1.</param>
+	/// <param name="centerY">See <paramref name="centerX"/>.</param>
+	/// <param name="focus">The centre point in the circle: (0, 0) in its middle.</param>
+	/// <returns><see langword="false"/> for all other gradients.</returns>
+	internal bool TryDescribeRadial(out uint[] colors, out bool byDirection, out Matrix3x2 toCircle, out double centerX, out double centerY, out Vector2 focus)
+	{
+		colors = this.colorTable!;
+		byDirection = this.colorTable is null && Array.TrueForAll(this.factorTable!, static factor => factor == 0F);
+		toCircle = default;
+		centerX = centerY = 0;
+		focus = default;
+		double det = (this.toBrush.M11 * this.toBrush.M22) - (this.toBrush.M12 * this.toBrush.M21);
+		double rx = this.tileW / 2, ry = this.tileH / 2;
+		if ((this.colorTable is null && !byDirection) || !this.valid || this.tiled || this.focusX != 0 || this.focusY != 0 || this.sectorCount < 8 || det == 0 || !(rx > 0 && ry > 0))
+		{
+			return false;
+		}
+
+		// The boundary is a polygon: it may be off the ellipse by half a pixel, or by what nobody sees in a large one.
+		double pixel = Math.Sqrt(Math.Abs(det) / (rx * ry)), tolerance = Math.Max(0.015, Math.Min(0.5 * pixel, 0.1));
+		focus = this.FocusInCircle();
+		if (!(focus.Length() < 0.95F) || this.EllipseDeviation(focus) > tolerance)
+		{
+			return false;
+		}
+
+		if (byDirection)
+		{
+			colors = new uint[TableSize + 1];
+			int sector = 0;
+			for (int k = 0; k <= TableSize; k++)
+			{
+				// The first and the last direction are on both sides of a step in the colours.
+				double angle = 2 * Math.PI * Math.Max(1e-5, Math.Min(1 - 1e-5, k / (double)TableSize));
+				colors[k] = this.Shade(rx * Math.Cos(angle) / 32, ry * Math.Sin(angle) / 32, ref sector);
+			}
+		}
+
+		PaintAffine m = this.toBrush;
+		toCircle = new Matrix3x2((float)(m.M11 / rx), (float)(m.M12 / ry), (float)(m.M21 / rx), (float)(m.M22 / ry), 0, 0);
+		double x = this.cx - m.X(0, 0), y = this.cy - m.Y(0, 0);
+		centerX = (((x * m.M22) - (y * m.M21)) / det) + 0.5 - this.pixelOffset;
+		centerY = (((y * m.M11) - (x * m.M12)) / det) + 0.5 - this.pixelOffset;
+		return true;
+	}
+
+	/// <inheritdoc/>
+	public bool TryBlend(int x, int y, Span<uint> destination)
+	{
+		if (!this.valid || !this.IsSimpleFan || this.RadialKind() == RadialNo || !this.radialOpaque)
+		{
+			return false;
+		}
+
+		this.RadialSpan(x, y + this.pixelOffset, destination, true);
+		return true;
+	}
+
 	/// <inheritdoc/>
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
 	public void GetSpan(int x, int y, Span<uint> destination)
@@ -165,9 +270,17 @@ internal sealed class PathGradientPaint : IPaintSource
 		double py = y + this.pixelOffset;
 		double bx0 = m.X(px, py);
 		double by0 = m.Y(px, py);
-		if (!this.tiled && this.starShaped && this.uniformFocus)
+		if (this.IsSimpleFan)
 		{
-			this.FanSpan(bx0 - this.cx, by0 - this.cy, m.M11, m.M12, destination);
+			if (this.RadialKind() != RadialNo)
+			{
+				this.RadialSpan(x, py, destination, false);
+			}
+			else
+			{
+				this.FanSpan(bx0 - this.cx, by0 - this.cy, m.M11, m.M12, destination);
+			}
+
 			return;
 		}
 
@@ -184,6 +297,454 @@ internal sealed class PathGradientPaint : IPaintSource
 
 			destination[i] = this.Shade(bx - this.cx, by - this.cy, ref sector);
 		}
+	}
+
+	/// <summary>The centre point in the unit circle of the ellipse that fills the bounds: (0, 0) in its middle.</summary>
+	private Vector2 FocusInCircle()
+	{
+		double rx = this.tileW / 2, ry = this.tileH / 2;
+		return new Vector2((float)((this.cx - this.tileX - rx) / rx), (float)((this.cy - this.tileY - ry) / ry));
+	}
+
+	/// <summary>
+	/// The angle of an offset in turns, from 0 to 1. The polynomial is the usual one for the arc tangent from 0 to 1, with
+	/// an error of about 1e-6.
+	/// </summary>
+	private static float Turns(float x, float y)
+	{
+		float ax = Math.Abs(x), ay = Math.Abs(y);
+		float slope = Math.Min(ax, ay) / (Math.Max(ax, ay) + 1e-30f), q = slope * slope;
+		float t = ((((((((((-0.0018654868f * q) + 0.0083800369f) * q) - 0.018530868f) * q) + 0.030803398f) * q) - 0.052938670f) * q) + 0.15915132f) * slope;
+		t = ax < ay ? 0.25f - t : t;
+		t = x < 0 ? 0.5f - t : t;
+		return y < 0 ? 1 - t : t;
+	}
+
+	private static bool AllOpaque(uint[] colors) => Array.TrueForAll(colors, static color => color >= 0xFF000000u);
+
+	private static bool IsClose(uint a, uint b)
+	{
+		for (int shift = 0; shift < 32; shift += 8)
+		{
+			if (Math.Abs((int)((a >> shift) & 255) - (int)((b >> shift) & 255)) > 1)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/// <summary>How <see cref="RadialSpan"/> can draw the spans, if it can; for a star-shaped fan with a uniform focus and no tiling.</summary>
+	private int RadialKind()
+	{
+		int kind = Volatile.Read(ref this.radial);
+		if (kind == RadialUnknown)
+		{
+			kind = RadialNo;
+			if (this.focusX < 1 && this.sectorCount >= 8 && this.tileW > 0 && this.tileH > 0
+				&& (this.colorTable is not null || this.IsLargeDirectional()))
+			{
+				// The blend position is relative to the distance of the outline from the centre point: at least 1 - |focus|.
+				Vector2 focus = this.FocusInCircle();
+				double nearest = 1 - focus.Length();
+				if (nearest > 0.05 && this.EllipseDeviation(focus) <= RadialTolerance * nearest)
+				{
+					if (this.colorTable is { } table)
+					{
+						this.radialOpaque = AllOpaque(table);
+						kind = RadialByDistance;
+					}
+					else if (this.TryCreateDirections())
+					{
+						kind = RadialByDirection;
+					}
+				}
+			}
+
+			Volatile.Write(ref this.radial, kind);
+		}
+
+		return kind;
+	}
+
+	private bool IsLargeDirectional()
+	{
+		double det = Math.Abs((this.toBrush.M11 * this.toBrush.M22) - (this.toBrush.M12 * this.toBrush.M21));
+		return this.tileW * this.tileH >= DirectionMinimumArea * det
+			&& Array.TrueForAll(this.factorTable!, static factor => factor == 0F);
+	}
+
+	/// <summary>
+	/// Creates the colours by angle. An entry with a larger step next to it, or with a vertex of another colour, is marked:
+	/// its pixels are looked up in the fan. So the colours are at most 1 off.
+	/// </summary>
+	/// <returns><see langword="false"/> when too many entries are marked.</returns>
+	private bool TryCreateDirections()
+	{
+		double rx = this.tileW / 2, ry = this.tileH / 2;
+		uint[] colors = new uint[DirectionSize + 1];
+		int sector = 0;
+		for (int k = 0; k < DirectionSize; k++)
+		{
+			double angle = 2 * Math.PI * k / DirectionSize;
+			colors[k] = this.Shade(rx * Math.Cos(angle) / 32, ry * Math.Sin(angle) / 32, ref sector);
+		}
+
+		colors[DirectionSize] = colors[0];
+		bool[]? steps = null;
+		int marked = 0;
+		void Mark(int k)
+		{
+			steps ??= new bool[DirectionSize + 1];
+			marked += steps[k] ? 0 : 1;
+			steps[k] = true;
+			if (k is 0 or DirectionSize)
+			{
+				steps[0] = steps[DirectionSize] = true;
+			}
+		}
+
+		for (int k = 0; k < DirectionSize; k++)
+		{
+			if (!IsClose(colors[k], colors[k + 1]))
+			{
+				Mark(k);
+				Mark(k + 1);
+			}
+		}
+
+		// Between two entries the colours are those between the vertices there.
+		for (int i = 0; i < this.sectorCount; i++)
+		{
+			int k = (int)((Turns((float)(this.e1x[i] / rx), (float)(this.e1y[i] / ry)) * DirectionSize) + 0.5f);
+			if (!IsClose(colors[k], this.Colour(i, 1, 0)))
+			{
+				Mark(Math.Max(k - 1, 0));
+				Mark(k);
+				Mark(Math.Min(k + 1, DirectionSize));
+			}
+		}
+
+		if (marked > DirectionSize / 8)
+		{
+			return false;
+		}
+
+		this.directionColors = colors;
+		this.directionSteps = steps;
+		this.radialOpaque = AllOpaque(colors);
+		return true;
+	}
+
+	/// <summary>
+	/// How far the outline is from the ellipse that fills its bounds, at most, relative to the radius: at the vertices and
+	/// in the middle of the edges.
+	/// </summary>
+	private double EllipseDeviation(Vector2 focus)
+	{
+		double sx = 2 / this.tileW, sy = 2 / this.tileH, fx = focus.X, fy = focus.Y;
+		double nearest = 1, farthest = 1; // squares of distances from the middle
+		for (int i = 0; i < this.sectorCount; i++)
+		{
+			double x = (this.e1x[i] * sx) + fx, y = (this.e1y[i] * sy) + fy;
+			double square = (x * x) + (y * y);
+			nearest = square < nearest ? square : nearest;
+			farthest = square > farthest ? square : farthest;
+			x = ((this.e1x[i] + this.e2x[i]) * 0.5 * sx) + fx;
+			y = ((this.e1y[i] + this.e2y[i]) * 0.5 * sy) + fy;
+			square = (x * x) + (y * y);
+			nearest = square < nearest ? square : nearest;
+			farthest = square > farthest ? square : farthest;
+		}
+
+		return Math.Max(1 - Math.Sqrt(nearest), Math.Sqrt(farthest) - 1);
+	}
+
+	/// <summary>
+	/// The span of an ellipse whose colour depends on the blend position or the direction only. With the ellipse as the
+	/// unit circle, the centre point at F and the pixel at F + d, the line from F through the pixel meets the circle at
+	/// F + d / s, where s is what the fan calls a + b: |F + d / s| = 1 gives
+	/// s = (d.F + sqrt((d.F)^2 + (1 - F.F) d.d)) / (1 - F.F), and |d| for a centre point in the middle.
+	/// </summary>
+	/// <param name="x">The first pixel.</param>
+	/// <param name="py">The y coordinate of the row, with the pixel offset.</param>
+	/// <param name="destination">The pixels.</param>
+	/// <param name="blend">Whether to blend over the pixels; only for opaque colours.</param>
+	/// <remarks>
+	/// The outline stays that of the fan: a pixel close to it is looked up there. The positions are calculated from every
+	/// 64th pixel of the device, not from the start of the span, so a pixel has the same colour in every span.
+	/// </remarks>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private void RadialSpan(int x, double py, Span<uint> destination, bool blend)
+	{
+		const int Block = RadialBlockSize;
+		Span<int> ks = stackalloc int[Block]; // the entry of the table, -1 outside or -2 where the fan is asked
+		Span<uint> colors = stackalloc uint[Block];
+		bool byDirection = this.radial == RadialByDirection;
+		uint[] table = byDirection ? this.directionColors! : this.colorTable!;
+		PaintAffine m = this.toBrush;
+		double scaleX = 2 / this.tileW, scaleY = 2 / this.tileH;
+		float stepX = (float)(m.M11 * scaleX), stepY = (float)(m.M12 * scaleY);
+		Vector2 focus = this.FocusInCircle();
+		int sector = 0;
+		bool centred = !byDirection && focus == Vector2.Zero && this.focusX == 0;
+		int first = x & (Block - 1);
+		for (int start = -first; start < destination.Length; start += Block)
+		{
+			double px = (double)x + start + this.pixelOffset;
+			float x0 = (float)((m.X(px, py) - this.cx) * scaleX), y0 = (float)((m.Y(px, py) - this.cy) * scaleY);
+			if (centred && start >= 0 && start + Block <= destination.Length && TryLookUpCentred(table, x0, y0, stepX, stepY, ref destination[start]))
+			{
+				continue;
+			}
+
+			bool plain = this.RadialBlock(x0, y0, stepX, stepY, focus, byDirection, ks);
+			int begin = Math.Max(0, -start), end = Math.Min(Block, destination.Length - start);
+			Span<uint> pixels = destination.Slice(start + begin, end - begin);
+			if (plain)
+			{
+				LookUp(table, ks.Slice(begin, end - begin), pixels);
+				continue;
+			}
+
+			Span<uint> to = blend ? colors.Slice(0, pixels.Length) : pixels;
+			for (int j = begin; j < end; j++)
+			{
+				int k = ks[j];
+				if (k >= 0)
+				{
+					to[j - begin] = table[k];
+				}
+				else if (k == -1)
+				{
+					to[j - begin] = 0;
+				}
+				else
+				{
+					double at = px + j;
+					to[j - begin] = this.Shade(m.X(at, py) - this.cx, m.Y(at, py) - this.cy, ref sector);
+				}
+			}
+
+			if (blend)
+			{
+				PixelMath.Over(pixels, to);
+			}
+		}
+	}
+
+	/// <summary>
+	/// Writes the colours of a block when all of it is inside the ellipse and the centre point is in the middle: what
+	/// <see cref="RadialBlock"/> calculates is then the distance, with the same bits, and needs no test per pixel.
+	/// </summary>
+	/// <returns><see langword="false"/> when nothing was written.</returns>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private static bool TryLookUpCentred(uint[] table, float x0, float y0, float stepX, float stepY, ref uint destination)
+	{
+#if NET
+		// The farthest pixel is at one of the ends; the margin is far more than the rounding.
+		float x1 = x0 + ((RadialBlockSize - 1) * stepX), y1 = y0 + ((RadialBlockSize - 1) * stepY);
+		const float Reach = (1 - RadialEdge) * (1 - RadialEdge) * 0.999f;
+		if (!SimdMath.UseVector256 || !SimdMath.UseAvx2 || !((x0 * x0) + (y0 * y0) < Reach && (x1 * x1) + (y1 * y1) < Reach))
+		{
+			return false;
+		}
+
+		unsafe
+		{
+			fixed (uint* start = table)
+			{
+				Vector256<float> index = Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f), one = Vector256.Create(1f), half = Vector256.Create(0.5f);
+				Vector256<float> fromX = Vector256.Create(x0), fromY = Vector256.Create(y0), alongX = Vector256.Create(stepX), alongY = Vector256.Create(stepY);
+				Vector256<float> size = Vector256.Create((float)TableSize), eight = Vector256.Create(8f);
+				for (nuint i = 0; i < RadialBlockSize; i += 8)
+				{
+					Vector256<float> dx = fromX + (index * alongX), dy = fromY + (index * alongY);
+					Vector256<float> position = (one - Vector256.Sqrt((dx * dx) + (dy * dy))) * size;
+					Avx2.GatherVector256(start, SimdMath.ToUInt32Truncate(position + half).AsInt32(), 4).StoreUnsafe(ref destination, i);
+					index += eight;
+				}
+			}
+		}
+
+		return true;
+#else
+		return false;
+#endif
+	}
+
+	/// <summary>Writes the colours of table entries, which all exist.</summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private static void LookUp(uint[] table, ReadOnlySpan<int> ks, Span<uint> destination)
+	{
+		// RadialBlock gives pixels inside the ellipse an entry of the table: from 0 to TableSize or DirectionSize.
+		ref uint colors = ref ArrayCompat.GetDataReference(table);
+		ref int k = ref MemoryMarshal.GetReference(ks);
+		ref uint to = ref MemoryMarshal.GetReference(destination);
+		int i = 0;
+#if NET
+		if (SimdMath.UseAvx2)
+		{
+			unsafe
+			{
+				fixed (uint* start = table)
+				{
+					for (; i <= destination.Length - 8; i += 8)
+					{
+						Avx2.GatherVector256(start, Vector256.LoadUnsafe(ref k, (nuint)i), 4).StoreUnsafe(ref to, (nuint)i);
+					}
+				}
+			}
+		}
+#endif
+
+		for (; i <= destination.Length - 4; i += 4)
+		{
+			Unsafe.Add(ref to, i) = Unsafe.Add(ref colors, Unsafe.Add(ref k, i));
+			Unsafe.Add(ref to, i + 1) = Unsafe.Add(ref colors, Unsafe.Add(ref k, i + 1));
+			Unsafe.Add(ref to, i + 2) = Unsafe.Add(ref colors, Unsafe.Add(ref k, i + 2));
+			Unsafe.Add(ref to, i + 3) = Unsafe.Add(ref colors, Unsafe.Add(ref k, i + 3));
+		}
+
+		for (; i < destination.Length; i++)
+		{
+			Unsafe.Add(ref to, i) = Unsafe.Add(ref colors, Unsafe.Add(ref k, i));
+		}
+	}
+
+	/// <summary>
+	/// The table entries of a block of <see cref="RadialSpan"/>, from the offset of its first pixel from the centre point
+	/// in the unit circle. The vector forms do the same operations in the same order as the scalar one.
+	/// </summary>
+	/// <returns>Whether all pixels have an entry.</returns>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private bool RadialBlock(float x0, float y0, float stepX, float stepY, Vector2 focus, bool byDirection, Span<int> ks)
+	{
+		float fx = focus.X, fy = focus.Y;
+		float q = 1 - ((fx * fx) + (fy * fy)), scale = 1 / q;
+		float f = (float)this.focusX, focusScale = 1 / (1 - f);
+		int i = 0;
+		bool plain = true;
+#if NET
+		if (SimdMath.UseVector256)
+		{
+			Vector256<float> index = Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f), one = Vector256.Create(1f), half = Vector256.Create(0.5f);
+			Vector256<int> all = Vector256<int>.AllBitsSet;
+			for (; i <= ks.Length - Vector256<float>.Count; i += Vector256<float>.Count)
+			{
+				Vector256<float> dx = Vector256.Create(x0) + (index * stepX);
+				Vector256<float> dy = Vector256.Create(y0) + (index * stepY);
+				Vector256<float> dot = (dx * fx) + (dy * fy);
+				Vector256<float> s = (dot + Vector256.Sqrt((dot * dot) + (((dx * dx) + (dy * dy)) * q))) * scale;
+				Vector256<float> position;
+				if (byDirection)
+				{
+					Vector256<float> ax = Vector256.Abs(dx), ay = Vector256.Abs(dy);
+					Vector256<float> steep = Vector256.LessThan(ax, ay);
+					Vector256<float> slope = Vector256.ConditionalSelect(steep, ax, ay) / (Vector256.ConditionalSelect(steep, ay, ax) + Vector256.Create(1e-30f)), z = slope * slope;
+					Vector256<float> t = (z * -0.0018654868f) + Vector256.Create(0.0083800369f);
+					t = (t * z) - Vector256.Create(0.018530868f);
+					t = (t * z) + Vector256.Create(0.030803398f);
+					t = (t * z) - Vector256.Create(0.052938670f);
+					t = ((t * z) + Vector256.Create(0.15915132f)) * slope;
+					t = Vector256.ConditionalSelect(steep, Vector256.Create(0.25f) - t, t);
+					t = Vector256.ConditionalSelect(Vector256.LessThan(dx, Vector256<float>.Zero), half - t, t);
+					position = Vector256.ConditionalSelect(Vector256.LessThan(dy, Vector256<float>.Zero), one - t, t) * (float)DirectionSize;
+				}
+				else
+				{
+					Vector256<float> level = (s - Vector256.Create(f)) * focusScale;
+					position = (one - (level & Vector256.GreaterThan(level, Vector256<float>.Zero))) * (float)TableSize;
+				}
+
+				Vector256<int> k = SimdMath.ToUInt32Truncate(position + half).AsInt32();
+				Vector256<int> inside = Vector256.LessThan(s, Vector256.Create(1 - RadialEdge)).AsInt32();
+				Vector256<int> near = Vector256.LessThanOrEqual(s, Vector256.Create(1 + RadialEdge)).AsInt32();
+				Vector256.ConditionalSelect(inside, k, Vector256.Create(-1) + near)
+					.StoreUnsafe(ref MemoryMarshal.GetReference(ks), (nuint)i);
+				all &= inside;
+				index += Vector256.Create(8f);
+			}
+
+			plain = Vector256.EqualsAll(all, Vector256<int>.AllBitsSet);
+		}
+		else if (SimdMath.UseVector128Basic)
+		{
+			Vector128<float> index = Vector128.Create(0f, 1f, 2f, 3f), one = Vector128.Create(1f), half = Vector128.Create(0.5f);
+			Vector128<int> all = Vector128<int>.AllBitsSet;
+			for (; i <= ks.Length - Vector128<float>.Count; i += Vector128<float>.Count)
+			{
+				Vector128<float> dx = Vector128.Create(x0) + (index * stepX);
+				Vector128<float> dy = Vector128.Create(y0) + (index * stepY);
+				Vector128<float> dot = (dx * fx) + (dy * fy);
+				Vector128<float> s = (dot + Vector128.Sqrt((dot * dot) + (((dx * dx) + (dy * dy)) * q))) * scale;
+				Vector128<float> position;
+				if (byDirection)
+				{
+					Vector128<float> ax = Vector128.Abs(dx), ay = Vector128.Abs(dy);
+					Vector128<float> steep = Vector128.LessThan(ax, ay);
+					Vector128<float> slope = Vector128.ConditionalSelect(steep, ax, ay) / (Vector128.ConditionalSelect(steep, ay, ax) + Vector128.Create(1e-30f)), z = slope * slope;
+					Vector128<float> t = (z * -0.0018654868f) + Vector128.Create(0.0083800369f);
+					t = (t * z) - Vector128.Create(0.018530868f);
+					t = (t * z) + Vector128.Create(0.030803398f);
+					t = (t * z) - Vector128.Create(0.052938670f);
+					t = ((t * z) + Vector128.Create(0.15915132f)) * slope;
+					t = Vector128.ConditionalSelect(steep, Vector128.Create(0.25f) - t, t);
+					t = Vector128.ConditionalSelect(Vector128.LessThan(dx, Vector128<float>.Zero), half - t, t);
+					position = Vector128.ConditionalSelect(Vector128.LessThan(dy, Vector128<float>.Zero), one - t, t) * (float)DirectionSize;
+				}
+				else
+				{
+					Vector128<float> level = (s - Vector128.Create(f)) * focusScale;
+					position = (one - (level & Vector128.GreaterThan(level, Vector128<float>.Zero))) * (float)TableSize;
+				}
+
+				Vector128<int> k = Vector128.ConvertToInt32(position + half);
+				Vector128<int> inside = Vector128.LessThan(s, Vector128.Create(1 - RadialEdge)).AsInt32();
+				Vector128<int> near = Vector128.LessThanOrEqual(s, Vector128.Create(1 + RadialEdge)).AsInt32();
+				Vector128.ConditionalSelect(inside, k, Vector128.Create(-1) + near)
+					.StoreUnsafe(ref MemoryMarshal.GetReference(ks), (nuint)i);
+				all &= inside;
+				index += Vector128.Create(4f);
+			}
+
+			plain = Vector128.EqualsAll(all, Vector128<int>.AllBitsSet);
+		}
+#endif
+
+		for (; i < ks.Length; i++)
+		{
+			float dx = x0 + (i * stepX);
+			float dy = y0 + (i * stepY);
+			float dot = (dx * fx) + (dy * fy);
+			float s = (dot + MathF.Sqrt((dot * dot) + (((dx * dx) + (dy * dy)) * q))) * scale;
+			if (s < 1 - RadialEdge)
+			{
+				ks[i] = (int)((byDirection
+					? Turns(dx, dy) * DirectionSize
+					: (1 - Math.Max((s - f) * focusScale, 0)) * TableSize) + 0.5f);
+			}
+			else
+			{
+				ks[i] = s <= 1 + RadialEdge ? -2 : -1;
+				plain = false;
+			}
+		}
+
+		if (byDirection && this.directionSteps is { } steps)
+		{
+			for (int j = 0; j < ks.Length; j++)
+			{
+				if (ks[j] >= 0 && steps[ks[j]])
+				{
+					ks[j] = -2;
+					plain = false;
+				}
+			}
+		}
+
+		return plain;
 	}
 
 	// The common case (simple fan, uniform focus, no tiling): within a triangle the barycentric coordinates a and b
@@ -218,7 +779,7 @@ internal sealed class PathGradientPaint : IPaintSource
 				double dy = dy0 + (stepY * i);
 				if (!this.InSector(sector, dx, dy, out a, out b))
 				{
-					int found = this.FindSector(dx, dy, out a, out b);
+					int found = located ? this.WalkToSector(sector, dx, dy, ref a, ref b) : this.FindSector(dx, dy, out a, out b);
 					if (found < 0)
 					{
 						located = false;
@@ -453,10 +1014,48 @@ internal sealed class PathGradientPaint : IPaintSource
 	}
 
 	/// <summary>
+	/// <see cref="FindSector"/> for a star-shaped fan, starting at the neighbours of a triangle that the offset has just
+	/// left: a span that crosses a flattened ellipse changes triangle every few pixels. The result is the same.
+	/// </summary>
+	/// <param name="sector">The triangle that was left.</param>
+	/// <param name="dx">The offset from the centre.</param>
+	/// <param name="dy">See <paramref name="dx"/>.</param>
+	/// <param name="a">The coordinates in <paramref name="sector"/>, then those in the triangle found.</param>
+	/// <param name="b">See <paramref name="a"/>.</param>
+	/// <remarks>
+	/// Because of the tolerance of <see cref="InSector"/> an offset next to an edge is in more than one triangle, and the
+	/// lowest index counts. Another triangle can only take it within Epsilon times the longest edge vector of the edge.
+	/// An offset that is further inside than that (<c>certain</c>, with a margin) is in this triangle alone; all others are
+	/// left to <see cref="FindSector"/>, as is a triangle too far away to be worth the walk.
+	/// </remarks>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	private int WalkToSector(int sector, double dx, double dy, ref double a, ref double b)
+	{
+		// d = a * e1 + b * e2: with a negative a it is beyond e2, in one of the next triangles.
+		int n = this.sectorCount;
+		int step = a < b ? 1 : n - 1;
+		for (int i = sector, left = Math.Min(n - 1, (n / 4) + 2); left > 0; left--)
+		{
+			i += step;
+			i = i >= n ? i - n : i;
+			if (this.InSector(i, dx, dy, out a, out b))
+			{
+				if (Math.Min(a, b) * Math.Abs(this.det[i]) > this.certain)
+				{
+					return i;
+				}
+
+				break;
+			}
+		}
+
+		return this.FindSector(dx, dy, out a, out b);
+	}
+
+	/// <summary>
 	/// Returns the first triangle of the fan (lowest index) whose sector contains the offset from the centre, with its
 	/// coordinates, or -1: <see cref="InSector"/> of every triangle in order, several triangles per step in vectors
-	/// (the same operations on every element, so the same triangle and coordinates as one at a time). A span that
-	/// crosses a flattened ellipse changes triangle every few pixels.
+	/// (the same operations on every element, so the same triangle and coordinates as one at a time).
 	/// </summary>
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
 	private int FindSector(double dx, double dy, out double a, out double b)
@@ -536,7 +1135,7 @@ internal sealed class PathGradientPaint : IPaintSource
 		{
 			if (!this.InSector(sector, dx, dy, out a, out b))
 			{
-				int found = this.FindSector(dx, dy, out a, out b);
+				int found = this.WalkToSector(sector, dx, dy, ref a, ref b);
 				if (found < 0)
 				{
 					return 0;
@@ -666,9 +1265,10 @@ internal sealed class PathGradientPaint : IPaintSource
 	}
 
 	// Builds the fan triangles and reports whether they tile the polygon without overlap (star-shaped from the
-	// centre, all turning the same way once around).
-	private bool BuildFan(PathGradientDescription description)
+	// centre, all turning the same way once around), and the square of the longest edge vector.
+	private bool BuildFan(PathGradientDescription description, out double reach)
 	{
+		reach = 0;
 		int n = this.sectorCount;
 		int sign = 0;
 		bool consistent = true;
@@ -683,6 +1283,7 @@ internal sealed class PathGradientPaint : IPaintSource
 			this.e1y[i] = ay;
 			this.e2x[i] = bx;
 			this.e2y[i] = by;
+			reach = Math.Max(reach, (ax * ax) + (ay * ay));
 			double cross = (ax * by) - (ay * bx);
 			this.det[i] = cross;
 			double inv = cross != 0 ? 1 / cross : 0;

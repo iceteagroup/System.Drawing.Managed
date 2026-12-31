@@ -22,7 +22,7 @@ namespace System.Drawing.Pdf.Engine.Rendering
 	/// </summary>
 	/// <remarks>
 	/// <para>
-	/// The structure mirrors <see cref="ContentInterpreter"/>: the transformation matrix starts at
+	/// The transformation matrix starts at
 	/// the device matrix (page display matrix scaled to pixels), forms and annotation appearances are
 	/// executed recursively, and optional content hides what it marks as invisible.
 	/// </para>

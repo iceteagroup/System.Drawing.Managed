@@ -346,6 +346,11 @@ internal sealed class LinearGradientDescription
 
 	private uint[] BuildLutCore()
 	{
+		if (this.interpolationColors is { } colors)
+		{
+			return GradientTables.Get(colors, this.gammaCorrection, LutSize, 0.5f / LutSize, 1f / LutSize);
+		}
+
 		uint[] table = new uint[LutSize];
 		this.CreateRamp().Fill(table, 0.5f / LutSize, 1f / LutSize);
 		return table;

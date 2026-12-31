@@ -33,6 +33,11 @@ public partial class Graphics
 	public void DrawLine(Pen pen, float x1, float y1, float x2, float y2)
 	{
 		Arguments.ThrowIfNull(pen);
+		if (this.CanCalculateShapes && this.TryStrokeLine(pen, new PointF(x1, y1), new PointF(x2, y2)))
+		{
+			return;
+		}
+
 		GraphicsPath path = this.RentPath();
 		path.AddLine(x1, y1, x2, y2);
 		if (this.recorder is { } recorder)

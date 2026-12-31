@@ -24,6 +24,11 @@ public sealed partial class Graphics
 			return;
 		}
 
+		if (this.CanCalculateShapes && this.TryStrokeShape(pen, rect, SizeF.Empty))
+		{
+			return;
+		}
+
 		GraphicsPath path = this.RentPath();
 		path.AddRectangle(rect);
 		this.DrawPathCore(pen, path);
@@ -41,6 +46,11 @@ public sealed partial class Graphics
 		if (this.recorder is { } recorder)
 		{
 			recorder.DrawRects(this, pen, [rect]);
+			return;
+		}
+
+		if (this.CanCalculateShapes && this.TryStrokeShape(pen, rect, SizeF.Empty))
+		{
 			return;
 		}
 

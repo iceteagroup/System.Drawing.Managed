@@ -1,5 +1,7 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Engine.Pixels;
+
 namespace System.Drawing.Engine.Paint;
 
 /// <summary>
@@ -19,6 +21,21 @@ internal interface IPaintSource
 	/// <c>Half</c>).
 	/// </summary>
 	void GetSpan(int x, int y, Span<uint> destination);
+}
+
+/// <summary>A paint source that copies the pixels of a buffer.</summary>
+internal interface ICopyPaintSource : IPaintSource
+{
+	/// <summary>
+	/// Returns the buffer when its pixels are copied unchanged: the pixel (x, y) of the device is (x - dx, y - dy) there.
+	/// </summary>
+	bool TryGetSource(out PixelBuffer source, out int dx, out int dy);
+
+	/// <summary>
+	/// Returns the buffer as <see cref="TryGetSource"/> does when its premultiplied pixels are only multiplied by factors
+	/// (<see cref="ColorTransform.TryDescribe"/>).
+	/// </summary>
+	bool TryGetScaled(out PixelBuffer source, out int dx, out int dy, out System.Numerics.Vector4 factors, out bool ofAlpha);
 }
 
 /// <summary>A paint source that can blend its pixels itself, faster than through a span of colours.</summary>

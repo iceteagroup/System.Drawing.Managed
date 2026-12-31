@@ -60,12 +60,12 @@ public class TextFontTests
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void LaterRequestedFamilyIsPreferredForMissingCharacters()
 	{
 		if (!IsInstalled("Liberation Sans"))
 		{
-			return;
+			throw new SkipException("Liberation Sans is not installed.");
 		}
 
 		// Liberation Sans has no Arabic; the next family in the list does.
@@ -77,12 +77,12 @@ public class TextFontTests
 		Assert.Equal("DejaVu Sans", fonts.GetFallbackFace(face, style, 0x0628).Family.Name);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void TextWithoutAnyCoveredCharacterStillRenders()
 	{
 		if (!IsInstalled("Liberation Serif"))
 		{
-			return;
+			throw new SkipException("Liberation Serif is not installed.");
 		}
 
 		// The font engine alone draws nothing for a string whose first character the font lacks.
@@ -94,12 +94,12 @@ public class TextFontTests
 		Assert.InRange(b.Bottom, 190f, 240f);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void MixedScriptsKeepLogicalOrderAcrossFaces()
 	{
 		if (!IsInstalled("Liberation Serif"))
 		{
-			return;
+			throw new SkipException("Liberation Serif is not installed.");
 		}
 
 		// "A" (Liberation Serif), then Arabic (fallback face) to its right.
@@ -110,12 +110,12 @@ public class TextFontTests
 		Assert.True(both.Right > latin.Right + (0.3f * Fs));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void FontTheEngineCannotReadFallsBack()
 	{
 		if (!IsInstalled("Unifont"))
 		{
-			return;
+			throw new SkipException("Unifont is not installed.");
 		}
 
 		// Unifont is a CID-keyed CFF font that the font engine throws on: the text falls back instead of failing.
@@ -124,12 +124,12 @@ public class TextFontTests
 		Assert.False(run.Glyphs.IsEmpty);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void VerdanaMapsToAVeraMetricFace()
 	{
 		if (IsInstalled("Verdana") || !IsInstalled("DejaVu Sans"))
 		{
-			return;
+			throw new SkipException("Verdana is installed, or DejaVu Sans is not.");
 		}
 
 		using var fonts = new SvgTextFonts("Arial");

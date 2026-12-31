@@ -302,6 +302,83 @@ public class PathGradientPaintTests
 		Assert.All(Span(d.CreatePaint(new Matrix3x2(float.NaN, 0, 0, 1, 0, 0), 0), 0, 0, 50), c => Assert.Equal(0u, c));
 	}
 
+	private static PathGradientDescription Ellipse(int count, float cx, float cy, float rx, float ry) =>
+		new([.. Enumerable.Range(0, count).Select(i => new PointF((float)(cx + (rx * Math.Cos(i * 2 * Math.PI / count))), (float)(cy + (ry * Math.Sin(i * 2 * Math.PI / count)))))])
+		{
+			CenterColor = 0xFFFFE082u,
+			SurroundColors = [0xE01E3A88u],
+			CenterPoint = new PointF(cx, cy),
+		};
+
+	// The colours of an ellipse are calculated from the distance to the centre, those of a tiled one from the triangles.
+	[Theory]
+	[InlineData(0f, 0f, 0f)]
+	[InlineData(0.3f, -0.2f, 0f)]
+	[InlineData(-0.6f, 0.5f, 0f)]
+	[InlineData(0f, 0f, 0.4f)]
+	[InlineData(0.2f, 0.4f, 0.7f)]
+	public void EllipsesHaveTheColoursAndTheOutlineOfTheirTriangles(float offsetX, float offsetY, float focusScale)
+	{
+		PathGradientDescription d = Ellipse(400, 150.3f, 110.6f, 140, 100);
+		d.CenterPoint = new PointF(150.3f + (140 * offsetX), 110.6f + (100 * offsetY));
+		d.FocusScales = new PointF(focusScale, focusScale);
+		foreach (bool interpolation in new[] { false, true })
+		{
+			d.InterpolationColors = interpolation ? new GradientColorBlend([0xFFFF0000, 0x8000FF00, 0xFF0000FF], [0f, 0.4f, 1f]) : null;
+			d.WrapMode = PaintWrapMode.Clamp;
+			IPaintSource ellipse = d.CreatePaint(Matrix3x2.Identity, 0.5f);
+			d.WrapMode = PaintWrapMode.Tile;
+			IPaintSource triangles = d.CreatePaint(Matrix3x2.Identity, 0.5f);
+			for (int y = 11; y < 210; y++)
+			{
+				uint[] actual = Span(ellipse, 11, y, 279), expected = Span(triangles, 11, y, 279);
+				for (int i = 0; i < actual.Length; i++)
+				{
+					Assert.Equal(expected[i] == 0, actual[i] == 0);
+
+					// The next entry of the colour table, at most: 2 with the rounding of translucent colours.
+					Near(expected[i], actual[i], 2);
+				}
+			}
+		}
+	}
+
+	[Fact]
+	public void PixelsOfAnEllipseDoNotDependOnTheSpan()
+	{
+		PathGradientDescription d = Ellipse(400, 150, 110, 140, 100);
+		d.CenterPoint = new PointF(120, 130);
+		IPaintSource paint = d.CreatePaint(Matrix3x2.CreateRotation(0.3f), 0.5f);
+		uint[] span = Span(paint, -150, 140, 600);
+		for (int i = 0; i < span.Length; i++)
+		{
+			Assert.Equal(Pixel(paint, -150 + i, 140), span[i]);
+		}
+	}
+
+	// A single pixel searches all triangles, a span starts at the triangle of the pixel before.
+	[Theory]
+	[InlineData(0f)]
+	[InlineData(0.4f)]
+	public void SpansFindTheTrianglesOfSinglePixels(float rotation)
+	{
+		foreach (int count in new[] { 3, 5, 12, 100, 1257 })
+		{
+			PathGradientDescription d = Ellipse(count, 100, 100, 90, 70);
+			d.SurroundColors = [.. Enumerable.Range(0, count).Select(i => 0xFF000000u | ((uint)i * 6_700_417))];
+			d.FocusScales = new PointF(0, 0.001f);
+			IPaintSource paint = d.CreatePaint(Matrix3x2.CreateRotation(rotation, new Vector2(100, 100)), 0.5f);
+			for (int y = 0; y < 200; y += 3)
+			{
+				uint[] span = Span(paint, 0, y, 200);
+				for (int x = 0; x < span.Length; x++)
+				{
+					Assert.Equal(Pixel(paint, x, y), span[x]);
+				}
+			}
+		}
+	}
+
 	[Fact]
 	public void SpansMatchSinglePixels()
 	{
@@ -313,6 +390,69 @@ public class PathGradientPaintTests
 		for (int i = 0; i < span.Length; i += 7)
 		{
 			Assert.Equal(Pixel(paint, -200 + i, 40), span[i]);
+		}
+	}
+
+	// A large gradient around the centre has a table by angle, a tiled one asks the triangles.
+	[Theory]
+	[InlineData(0f, 0f, false)]
+	[InlineData(0.4f, -0.3f, false)]
+	[InlineData(0f, 0f, true)]
+	[InlineData(-0.3f, 0.5f, true)]
+	public void GradientsAroundTheCentreHaveTheColoursOfTheirTriangles(float offsetX, float offsetY, bool steps)
+	{
+		const int Count = 257;
+		PathGradientDescription d = Ellipse(Count, 200.3f, 160.6f, 190, 150);
+		d.CenterPoint = new PointF(200.3f + (190 * offsetX), 160.6f + (150 * offsetY));
+		uint[] around = new uint[Count];
+		for (int i = 0; i < Count; i++)
+		{
+			// Without steps the colours go up and down again; with them there are steps at two places and at the start, and
+			// one vertex has a colour of its own.
+			uint c = (uint)(i < 128 ? i : 256 - i);
+			around[i] = !steps ? 0xFF000000u | (c << 17) | (200 - c) : i == 77 ? 0xFFFFFFFFu : i < 60 ? 0xFF102030u : i < 190 ? 0x80C04000u + (uint)i : 0xFF00FF00u;
+		}
+
+		d.SurroundColors = around;
+		d.Blend = new GradientBlend([0f, 0f], [0f, 1f]);
+		foreach (float scale in new[] { 1f, 1.7f })
+		{
+			Matrix3x2 world = Matrix3x2.CreateScale(scale);
+			d.WrapMode = PaintWrapMode.Clamp;
+			IPaintSource table = d.CreatePaint(world, 0.5f);
+			d.WrapMode = PaintWrapMode.Tile;
+			IPaintSource triangles = d.CreatePaint(world, 0.5f);
+			Assert.Equal(!steps, ((PathGradientPaint)table).TryBlend(100, 100, new uint[10]));
+			int left = (int)(11 * scale) + 1, width = (int)(378 * scale);
+			for (int y = (int)(11 * scale) + 1; y < 309 * scale; y += 2)
+			{
+				uint[] actual = Span(table, left, y, width), expected = Span(triangles, left, y, width);
+				for (int i = 0; i < actual.Length; i++)
+				{
+					Assert.Equal(expected[i] == 0, actual[i] == 0);
+					Near(expected[i], actual[i], 1);
+				}
+			}
+		}
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void BlendingAnEllipseGivesThePixelsOfItsColours(bool translucent)
+	{
+		PathGradientDescription d = Ellipse(400, 150, 110, 140, 100);
+		d.InterpolationColors = new GradientColorBlend([0xFFFF0000, translucent ? 0x8000FF00 : 0xFF00FF00, 0xFF0000FF], [0f, 0.4f, 1f]);
+		var paint = (PathGradientPaint)d.CreatePaint(Matrix3x2.Identity, 0.5f);
+		for (int y = 0; y < 220; y += 3)
+		{
+			uint[] pixels = [.. Enumerable.Range(0, 290).Select(i => 0x80402010u + (uint)(i & 15))], expected = [.. pixels];
+			Engine.Raster.PixelMath.Over(expected, Span(paint, 5, y, 290));
+			Assert.Equal(!translucent, paint.TryBlend(5, y, pixels));
+			if (!translucent)
+			{
+				Assert.Equal(expected, pixels);
+			}
 		}
 	}
 }

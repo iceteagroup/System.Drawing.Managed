@@ -116,7 +116,7 @@ public sealed class W3CSuiteTests : IClassFixture<W3CSuiteFixture>
 	/// Renders one W3C test and compares it to its reference.
 	/// </summary>
 	/// <param name="name">The test name.</param>
-	[Theory]
+	[SkippableTheory]
 	[MemberData(nameof(TestNames))]
 	public void W3C(string name)
 	{
@@ -128,8 +128,7 @@ public sealed class W3CSuiteTests : IClassFixture<W3CSuiteFixture>
 				Assert.Fail(message);
 			}
 
-			this.output.WriteLine(message + " (set SVG_W3C_REQUIRED=1 to fail instead).");
-			return;
+			throw new SkipException(message + " (set SVG_W3C_REQUIRED=1 to fail instead).");
 		}
 
 		W3CTestCase? test = this.fixture.Suite.Find(name);

@@ -1,1 +1,5 @@
 #nullable enable
+static System.Drawing.Imaging.WindowPresenter.ForMetalLayer(System.IntPtr layer, bool opaque) -> System.Drawing.Imaging.WindowPresenter!
+static System.Drawing.Imaging.WindowPresenter.ForWaylandSurface(System.IntPtr display, System.IntPtr surface, bool opaque) -> System.Drawing.Imaging.WindowPresenter!
+static System.Drawing.Imaging.WindowPresenter.ForWin32Window(System.IntPtr hwnd, bool opaque) -> System.Drawing.Imaging.WindowPresenter!
+static System.Drawing.Imaging.WindowPresenter.ForX11Window(System.IntPtr display, System.IntPtr window, bool opaque) -> System.Drawing.Imaging.WindowPresenter!

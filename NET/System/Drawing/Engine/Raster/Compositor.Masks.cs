@@ -31,6 +31,12 @@ internal sealed partial class Compositor
 	public void BlendMask(int x, int y, ReadOnlySpan<byte> coverage, int width, int height, ReadOnlySpan<short> rowStart, ReadOnlySpan<short> rowEnd, ReadOnlySpan<short> vectorStart = default, ReadOnlySpan<short> vectorEnd = default)
 	{
 		this.Prepare();
+		if (this.Canvas is { } canvas)
+		{
+			this.CanvasMask(canvas, x, y, coverage, width, height);
+			return;
+		}
+
 		PixelLayout layout = this.target.Layout;
 		bool inside = x >= 0 && y >= this.originY && (long)x + width <= this.target.Width && (long)y + height <= this.windowBottom;
 		if (inside && this.Clip != null)

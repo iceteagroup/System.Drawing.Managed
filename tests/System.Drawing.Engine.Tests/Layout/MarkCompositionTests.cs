@@ -28,14 +28,14 @@ public class MarkCompositionTests
 		Assert.Equal(expected, UnicodeComposition.Compose(first, second));
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void MarksTheFontLacksAreComposedInsteadOfFallingBack()
 	{
 		OpenTypeFace? mono = TestFonts.Load("NotoMono-Regular.ttf");
 		OpenTypeFace? other = TestFonts.Load("DejaVuSans.ttf");
 		if (mono is null || other is null || mono.GetGlyphIndex(0x0308) != 0 || mono.GetGlyphIndex(0x00E4) == 0)
 		{
-			return;
+			throw new SkipException("No installed font lacks the character.");
 		}
 
 		var face = new LayoutFace(mono, false, false);
@@ -56,7 +56,7 @@ public class MarkCompositionTests
 		Assert.Equal((8 * cell) + q, layout.Size.Width, 0.01F);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void LettersTheFontLacksAreDecomposedInsteadOfFallingBack()
 	{
 		// Noto Mono has no U+01F5 (g with acute) but g and U+0301: HarfBuzz draws the letter with them. Georgia in
@@ -65,7 +65,7 @@ public class MarkCompositionTests
 		OpenTypeFace? other = TestFonts.Load("DejaVuSans.ttf");
 		if (mono is null || other is null || mono.GetGlyphIndex(0x01F5) != 0 || mono.GetGlyphIndex(0x0301) == 0)
 		{
-			return;
+			throw new SkipException("No installed font lacks the character.");
 		}
 
 		Assert.True(UnicodeComposition.TryDecompose(0x01F5, out int first, out int second));

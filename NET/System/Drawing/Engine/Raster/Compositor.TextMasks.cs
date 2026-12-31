@@ -45,6 +45,19 @@ internal sealed partial class Compositor
 		}
 
 		TextGammaTable? table = gamma > 1.0001F ? TextGammaTable.Get(gamma) : null;
+		if (this.Canvas is { } any)
+		{
+			if (any is not PictureCanvas canvas || this.additive)
+			{
+				// Blurred and added glyphs have one coverage for all channels.
+				this.CanvasMask(any, x, y, gray, width, height);
+				return;
+			}
+
+			this.CanvasText(canvas, x, y, coverage, channels, gray, width, height, bgr, table, contrast);
+			return;
+		}
+
 		uint source = this.solidStraight;
 		int sa = (int)(source >> 24);
 		RasterClip? clip = this.Clip;

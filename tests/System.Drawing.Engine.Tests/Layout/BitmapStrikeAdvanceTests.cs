@@ -15,7 +15,7 @@ public class BitmapStrikeAdvanceTests
 {
 	private const string Text = "The quick brown fox 0123456789";
 
-	[Theory]
+	[SkippableTheory]
 	[InlineData(12F)]
 	[InlineData(13.333333F)]
 	[InlineData(14.67F)]
@@ -25,7 +25,7 @@ public class BitmapStrikeAdvanceTests
 		OpenTypeFace? face = Load();
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		var layoutFace = new LayoutFace(face, false, false);
@@ -47,7 +47,7 @@ public class BitmapStrikeAdvanceTests
 		Assert.Equal(expected + Text.Length, Measure(new LayoutFace(face, true, false), px), 0.001F);
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[InlineData(11F)]
 	[InlineData(11.67F)]
 	[InlineData(17F)]
@@ -56,7 +56,7 @@ public class BitmapStrikeAdvanceTests
 		OpenTypeFace? face = Load();
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		var layoutFace = new LayoutFace(face, false, false);

@@ -304,6 +304,100 @@ internal static class PixelMath
 		}
 	}
 
+	/// <summary>A coverage per pixel: <c>d[i] = Scale(d[i], coverage[i])</c> (vectorized).</summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	public static void ScaleByCoverage(Span<uint> destination, ReadOnlySpan<byte> coverage)
+	{
+		int n = Math.Min(destination.Length, coverage.Length);
+		int i = 0;
+		ref uint d = ref MemoryMarshal.GetReference(destination);
+		ref byte c = ref MemoryMarshal.GetReference(coverage);
+#if NET
+		if (SimdMath.UseVector256)
+		{
+			Vector256<uint> lanes = Vector256.Create(0x00FF00FFu);
+			Vector256<ushort> half = Vector256.Create((ushort)128);
+			Vector256<ushort> high = Vector256.Create((ushort)0xFF00);
+			for (; i <= n - 8; i += 8)
+			{
+				Vector256<uint> dv = Vector256.LoadUnsafe(ref d, (nuint)i);
+				Vector256<uint> cv = Vector256.WidenLower(Vector128.WidenLower(Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref c, i))).AsByte()).ToVector256Unsafe());
+				Vector256<ushort> f = (cv * Vector256.Create(0x00010001u)).AsUInt16();
+				Vector256<ushort> rb = ((dv & lanes).AsUInt16() * f) + half;
+				rb = Vector256.ShiftRightLogical(rb + Vector256.ShiftRightLogical(rb, 8), 8);
+				Vector256<ushort> ag = ((Vector256.ShiftRightLogical(dv, 8) & lanes).AsUInt16() * f) + half;
+				ag = (ag + Vector256.ShiftRightLogical(ag, 8)) & high;
+				(rb.AsUInt32() | ag.AsUInt32()).StoreUnsafe(ref d, (nuint)i);
+			}
+		}
+
+		if (SimdMath.UseVector128)
+		{
+			Vector128<uint> lanes = Vector128.Create(0x00FF00FFu);
+			Vector128<ushort> half = Vector128.Create((ushort)128);
+			Vector128<ushort> high = Vector128.Create((ushort)0xFF00);
+			for (; i <= n - 4; i += 4)
+			{
+				Vector128<uint> dv = Vector128.LoadUnsafe(ref d, (nuint)i);
+				Vector128<uint> cv = Vector128.WidenLower(Vector128.WidenLower(Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref c, i))).AsByte()));
+				Vector128<ushort> f = (cv * Vector128.Create(0x00010001u)).AsUInt16();
+				Vector128<ushort> rb = ((dv & lanes).AsUInt16() * f) + half;
+				rb = Vector128.ShiftRightLogical(rb + Vector128.ShiftRightLogical(rb, 8), 8);
+				Vector128<ushort> ag = ((Vector128.ShiftRightLogical(dv, 8) & lanes).AsUInt16() * f) + half;
+				ag = (ag + Vector128.ShiftRightLogical(ag, 8)) & high;
+				(rb.AsUInt32() | ag.AsUInt32()).StoreUnsafe(ref d, (nuint)i);
+			}
+		}
+#endif
+
+		for (; i < n; i++)
+		{
+			ref uint p = ref Unsafe.Add(ref d, i);
+			p = Scale(p, Unsafe.Add(ref c, i));
+		}
+	}
+
+	/// <summary>Adds colours: every byte is the sum, at most 255 (vectorized).</summary>
+	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
+	public static void AddSaturated(Span<uint> destination, ReadOnlySpan<uint> source)
+	{
+		int n = Math.Min(destination.Length, source.Length);
+		int i = 0;
+		ref uint d = ref MemoryMarshal.GetReference(destination);
+		ref uint s = ref MemoryMarshal.GetReference(source);
+#if NET
+		if (SimdMath.UseVector256)
+		{
+			for (; i <= n - 8; i += 8)
+			{
+				Vector256<byte> a = Vector256.LoadUnsafe(ref d, (nuint)i).AsByte(), b = Vector256.LoadUnsafe(ref s, (nuint)i).AsByte();
+
+				// a + min(b, 255 - a)
+				(a + Vector256.Min(b, ~a)).AsUInt32().StoreUnsafe(ref d, (nuint)i);
+			}
+		}
+
+		if (SimdMath.UseVector128)
+		{
+			for (; i <= n - 4; i += 4)
+			{
+				Vector128<byte> a = Vector128.LoadUnsafe(ref d, (nuint)i).AsByte(), b = Vector128.LoadUnsafe(ref s, (nuint)i).AsByte();
+				(a + Vector128.Min(b, ~a)).AsUInt32().StoreUnsafe(ref d, (nuint)i);
+			}
+		}
+#endif
+
+		for (; i < n; i++)
+		{
+			ref uint p = ref Unsafe.Add(ref d, i);
+			uint a = p, b = Unsafe.Add(ref s, i);
+			p = Math.Min((a & 0xFF) + (b & 0xFF), 0xFF)
+				| Math.Min((a & 0xFF00) + (b & 0xFF00), 0xFF00)
+				| Math.Min((a & 0xFF0000) + (b & 0xFF0000), 0xFF0000)
+				| (Math.Min((a >> 24) + (b >> 24), 0xFF) << 24);
+		}
+	}
+
 	/// <summary>
 	/// Source over for a span of opaque pixels drawn with an opacity: <c>d[i] = Scale(s[i], opacity) +
 	/// Scale(d[i], 255 - opacity)</c>, what scaling the source and <see cref="Over(Span{uint}, ReadOnlySpan{uint})"/>

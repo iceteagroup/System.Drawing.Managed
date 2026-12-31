@@ -204,6 +204,7 @@ public class SharedObjectTests
 		using Font font = new(family, 12f);
 		using Bitmap bitmap = new(1, 1);
 		float lineSpacing = family.GetLineSpacing(FontStyle.Bold);
+		bool italic = family.IsStyleAvailable(FontStyle.Italic);
 		SizeF size;
 		using (Graphics g = Graphics.FromImage(bitmap))
 		{
@@ -218,18 +219,18 @@ public class SharedObjectTests
 			{
 				Assert.Equal(lineSpacing, family.GetLineSpacing(FontStyle.Bold));
 				Assert.Equal(size, g.MeasureString(WorkloadInputs.Texts[2], font));
-				Assert.True(family.IsStyleAvailable(FontStyle.Italic) || !family.IsStyleAvailable(FontStyle.Italic));
+				Assert.Equal(italic, family.IsStyleAvailable(FontStyle.Italic));
 			}
 		});
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void FontIndexLookupsWhileFacesAreAddedNeverFail()
 	{
 		string? path = new[] { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf" }.FirstOrDefault(File.Exists);
 		if (path == null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		IReadOnlyList<FontFaceInfo> faces = FontInfoReader.ReadFile(path);
@@ -309,7 +310,7 @@ public class SharedObjectTests
 			a.Verbs.SequenceEqual(b.Verbs) && a.Points.SequenceEqual(b.Points) && a.Bounds == b.Bounds;
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[InlineData("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")]
 	[InlineData("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf")]
 	[InlineData("/usr/share/fonts/opentype/unifont/unifont_sample.otf")]
@@ -319,7 +320,7 @@ public class SharedObjectTests
 		// decoding state (glyf points, CFF charstring interpreter, outline builder) per call or per thread.
 		if (!File.Exists(path))
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		OpenTypeFace face = FontFile.Load(path).GetFace(0);

@@ -34,14 +34,14 @@ public class ShapedLayoutTests
 		return rects[0];
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void DevanagariClusterIsPlacedAndSplitForHitTesting()
 	{
 		// "hindii": clusters [hi] and [ndii]; five glyphs, the i matra first (left of ha).
 		TextLayout? layout = Run("FreeSerif.ttf", "\u0939\u093F\u0928\u094D\u0926\u0940", RectangleF.Empty, TextLayoutFormat.Typographic);
 		if (layout is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(5, layout.Glyphs.Length);
@@ -61,14 +61,14 @@ public class ShapedLayoutTests
 		Assert.Equal(layout.Size.Width, second.Right, 0.01F);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ArabicLigatureSplitsRightToLeft()
 	{
 		// lam + alef: one ligature glyph; lam (first in logical order) gets the right half.
 		TextLayout? layout = Run("DejaVuSans.ttf", "\u0644\u0627", RectangleF.Empty, TextLayoutFormat.Typographic);
 		if (layout is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(1, layout.Glyphs.Length);
@@ -78,7 +78,7 @@ public class ShapedLayoutTests
 		Assert.Equal(alef.Right, lam.Left, 0.01F);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void ArabicWordIsJoinedAndRightToLeft()
 	{
 		// beh yeh teh: initial, medial, final forms; the first letter at the right.
@@ -86,7 +86,7 @@ public class ShapedLayoutTests
 		TextLayout? layout = Run("DejaVuSans.ttf", "\u0628\u064A\u062A", RectangleF.Empty, TextLayoutFormat.Typographic);
 		if (layout is null || face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.Equal(3, layout.Glyphs.Length);
@@ -94,13 +94,13 @@ public class ShapedLayoutTests
 		Assert.Equal(["uniFE96", "uniFEF4", "uniFE91"], names);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void MarksOnLatinUseTheDefaultShaperAndPlainLatinIsUnchanged()
 	{
 		TextLayout? plain = Run("DejaVuSans.ttf", "office", RectangleF.Empty, TextLayoutFormat.Typographic);
 		if (plain is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		// No optional ligatures (GDI+ applies none): six glyphs.
@@ -117,7 +117,7 @@ public class ShapedLayoutTests
 		Assert.True(Math.Abs(marked.Glyphs[0].X + e - marked.Glyphs[1].X) > 0.5F);
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void GridFittedClustersUseHintedWholePixelAdvances()
 	{
 		// FreeSerif is a hinted TrueType face: with grid fitting (1 px per unit, monochrome hinting) every glyph of a
@@ -126,7 +126,7 @@ public class ShapedLayoutTests
 		OpenTypeFace? face = TestFonts.Load("FreeSerif.ttf");
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		var layout = new TextLayout { GridFitScale = 1F, GridFit = GridFitMode.Monochrome };
@@ -141,7 +141,7 @@ public class ShapedLayoutTests
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void LineBreaksNeverSplitAShapedCluster()
 	{
 		// A long Devanagari word without break opportunities in a narrow rectangle: every line starts at a cluster.
@@ -149,7 +149,7 @@ public class ShapedLayoutTests
 		TextLayout? layout = Run("FreeSerif.ttf", word, new RectangleF(0, 0, 60, 1000), TextLayoutFormat.Default);
 		if (layout is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		Assert.True(layout.LinesFilled > 1);
@@ -162,13 +162,13 @@ public class ShapedLayoutTests
 		}
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void RandomComplexTextNeverThrows()
 	{
 		OpenTypeFace? face = TestFonts.Load("FreeSerif.ttf");
 		if (face is null)
 		{
-			return;
+			throw new SkipException("The font of the test is not installed.");
 		}
 
 		var random = new Random(42);

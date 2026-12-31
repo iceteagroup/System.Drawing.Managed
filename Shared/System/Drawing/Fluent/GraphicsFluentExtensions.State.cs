@@ -254,6 +254,28 @@ public static partial class GraphicsFluentExtensions
 		return graphics;
 	}
 
+	/// <summary>Sets <see cref="Graphics.AdditiveBlending"/>.</summary>
+	/// <param name="graphics">The graphics.</param>
+	/// <param name="value">The value.</param>
+	/// <returns><paramref name="graphics"/>.</returns>
+	public static Graphics AdditiveBlending(this Graphics graphics, bool value = true)
+	{
+		Arguments.ThrowIfNull(graphics);
+		graphics.AdditiveBlending = value;
+		return graphics;
+	}
+
+	/// <summary>Sets <see cref="Graphics.BlurRadius"/>.</summary>
+	/// <param name="graphics">The graphics.</param>
+	/// <param name="value">The value.</param>
+	/// <returns><paramref name="graphics"/>.</returns>
+	public static Graphics BlurRadius(this Graphics graphics, float value)
+	{
+		Arguments.ThrowIfNull(graphics);
+		graphics.BlurRadius = value;
+		return graphics;
+	}
+
 	/// <summary>Sets <see cref="Graphics.CrispRoundedRectangles"/>.</summary>
 	/// <param name="graphics">The graphics.</param>
 	/// <param name="value">The value.</param>

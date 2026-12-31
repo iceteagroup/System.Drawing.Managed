@@ -1,3 +1,7 @@
 #nullable enable
 static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Imaging.Effects.Effect! effect) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Image(this System.Drawing.Graphics! graphics, System.Drawing.Image! image, System.Drawing.Imaging.Effects.Effect! effect, System.Drawing.RectangleF srcRect = default(System.Drawing.RectangleF), System.Drawing.Drawing2D.Matrix? transform = null, System.Drawing.GraphicsUnit srcUnit = System.Drawing.GraphicsUnit.Pixel, System.Drawing.Imaging.ImageAttributes? imageAttr = null) -> System.Drawing.Graphics!
+static System.Drawing.Imaging.WindowPresenter.ForMetalLayer(nint layer, bool opaque) -> System.Drawing.Imaging.WindowPresenter!
+static System.Drawing.Imaging.WindowPresenter.ForWaylandSurface(nint display, nint surface, bool opaque) -> System.Drawing.Imaging.WindowPresenter!
+static System.Drawing.Imaging.WindowPresenter.ForWin32Window(nint hwnd, bool opaque) -> System.Drawing.Imaging.WindowPresenter!
+static System.Drawing.Imaging.WindowPresenter.ForX11Window(nint display, nint window, bool opaque) -> System.Drawing.Imaging.WindowPresenter!

@@ -327,6 +327,19 @@ public class RasterSimdPathTests
 			descriptions.Add(new(ring) { CenterColor = 0xFFFFFFFFu, SurroundColors = [0xFF1E88E5u], CenterPoint = new PointF(52, 24) });
 			descriptions.Add(new(ring) { CenterColor = 0xC0FFE082u, SurroundColors = Enumerable.Range(0, count).Select(i => 0xFF000000u | (uint)(i * 6_700_417)).ToArray() });
 		}
+
+		// Ellipses, calculated without the triangles: with the centre point in the middle and elsewhere.
+		PointF[] ellipse = Enumerable.Range(0, 200).Select(i => new PointF(40 + (36 * MathF.Cos(i * MathF.PI / 100)), 30 + (29 * MathF.Sin(i * MathF.PI / 100)))).ToArray();
+		descriptions.Add(new(ellipse) { CenterColor = 0xFFFFFFFFu, SurroundColors = [0xFF1E88E5u] });
+		descriptions.Add(new(ellipse) { CenterColor = 0xC0FFE082u, SurroundColors = [0xFF1E88E5u], CenterPoint = new PointF(58, 20), FocusScales = new PointF(0.2f, 0.2f) });
+
+		// A large one with colours around the centre point only: calculated from the angle.
+		PointF[] large = Enumerable.Range(0, 256).Select(i => new PointF(40 + (200 * MathF.Cos(i * MathF.PI / 128)), 30 + (150 * MathF.Sin(i * MathF.PI / 128)))).ToArray();
+		uint[] around = Enumerable.Range(0, 256).Select(i => 0xC0204060u + (uint)(i < 128 ? i : 255 - i)).ToArray();
+		descriptions.Add(new(large) { SurroundColors = around, CenterPoint = new PointF(35, 25), Blend = new GradientBlend([0f, 0f], [0f, 1f]) });
+
+		// A large one with the centre point in the middle: whole blocks of pixels are inside.
+		descriptions.Add(new(large) { CenterColor = 0xFFFFFFFFu, SurroundColors = [0xFF1E88E5u] });
 		foreach (PathGradientDescription description in descriptions)
 		{
 			SimdPaths.AssertSame(

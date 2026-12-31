@@ -34,14 +34,14 @@ public unsafe class JpegDctTests
 		return result;
 	}
 
-	[Theory]
+	[SkippableTheory]
 	[InlineData(false)]
 	[InlineData(true)]
 	public void InverseMatchesTheFormula(bool vector)
 	{
 		if (vector && !System.Runtime.Intrinsics.X86.Avx2.IsSupported)
 		{
-			return;
+			throw new SkipException("The processor has no AVX2.");
 		}
 
 		var random = new Random(1234);
@@ -94,12 +94,12 @@ public unsafe class JpegDctTests
 		Assert.True(worst <= 1, $"worst error {worst}");
 	}
 
-	[Fact]
+	[SkippableFact]
 	public void TransposeTransposes()
 	{
 		if (!System.Runtime.Intrinsics.X86.Avx.IsSupported)
 		{
-			return;
+			throw new SkipException("The processor has no AVX.");
 		}
 
 		var r = new Vector256<float>[8];

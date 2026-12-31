@@ -13,4 +13,7 @@ internal enum AcceleratorMode
 
 	/// <summary>Never.</summary>
 	Off,
+
+	/// <summary>Whole pictures (<see cref="PixelAccelerator.TryOpen"/>).</summary>
+	Full,
 }

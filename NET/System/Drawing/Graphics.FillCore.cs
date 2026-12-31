@@ -340,6 +340,7 @@ public sealed partial class Graphics
 			return;
 		}
 
+		bool held = this.HoldEffects(compositor);
 		Rectangle target = compositor.Window;
 		for (int band = 0; band < scans.BandCount; band++)
 		{
@@ -361,6 +362,8 @@ public sealed partial class Graphics
 				}
 			}
 		}
+
+		this.ReleaseEffects(held);
 	}
 
 	/// <summary>Fills device-space figures with a brush.</summary>
@@ -413,7 +416,9 @@ public sealed partial class Graphics
 	/// Returns the compositor bound to the image's pixels, with this graphics' compositing settings and the clip
 	/// converted to scans with <paramref name="pixelCenter"/>.
 	/// </summary>
-	private Compositor GetCompositor(float pixelCenter)
+	/// <param name="pixelCenter">The pixel centre offset.</param>
+	/// <param name="effects">Which of <see cref="BlurRadius"/> and <see cref="AdditiveBlending"/> apply.</param>
+	private Compositor GetCompositor(float pixelCenter, ShapeEffects effects = ShapeEffects.All)
 	{
 		this.ThrowIfDisposed();
 		PixelBuffer buffer = this.image.GetDrawingBuffer();
@@ -435,7 +440,65 @@ public sealed partial class Graphics
 		compositor.CompositingQuality = (EngineCompositingQuality)this.CompositingQuality;
 		compositor.BoxFilter = this.UseBoxFilter;
 		compositor.Clip = this.GetRasterClip(pixelCenter, buffer);
+		if (Engine.DrawingExtras.Used)
+		{
+			this.SetExtras(compositor, buffer, effects);
+		}
+
 		return compositor;
+	}
+
+	/// <summary>Sets the canvas of the GPU package and the effects.</summary>
+	private void SetExtras(Compositor compositor, PixelBuffer buffer, ShapeEffects effects)
+	{
+		if (Engine.PixelAccelerator.Current is { } accelerator)
+		{
+			compositor.Canvas = this.OpenCanvas(accelerator, buffer, compositor.Clip);
+		}
+
+		if (this.additiveBlending || this.blurRadius > 0F || compositor.HasEffects)
+		{
+			this.SetEffects(compositor, effects);
+		}
+	}
+
+	/// <summary>Returns the canvas of the GPU package that draws instead of the memory of the image, if any.</summary>
+	private PictureCanvas? OpenCanvas(Engine.PixelAccelerator accelerator, PixelBuffer buffer, RasterClip? clip)
+	{
+		// Pixels that something keeps reading while they are drawn would be copied back and forth: they stay in memory.
+		// Many drawings between the copies, or large ones, are worth them.
+		const int MaxOpens = 4, ManyDrawings = 16, ManyTimes = 2;
+		if (this.bandTop != 0 || this.canvasOpens > MaxOpens)
+		{
+			return null;
+		}
+
+		Rectangle area = new(0, 0, buffer.Width, buffer.Height);
+		bool open = buffer.Remote is null;
+		PictureCanvas? canvas = accelerator.TryOpen(buffer, clip is null ? area : Rectangle.Intersect(area, clip.Bounds), this.Acceleration);
+		if (open && canvas is not null)
+		{
+			bool worth = this.canvasDrawings >= ManyDrawings || this.lastCanvas?.PaintedPixels >= ManyTimes * (long)buffer.Width * buffer.Height;
+			this.canvasOpens = worth ? 1 : this.canvasOpens + 1;
+			this.canvasDrawings = 0;
+			this.lastCanvas = canvas;
+		}
+
+		this.canvasDrawings++;
+
+		return canvas;
+	}
+
+	/// <summary>
+	/// Completes the drawing of the GPU package on memory of the caller, who reads it without a call to this library.
+	/// The pixels of other bitmaps, and of those that a window shows, come back when something reads them.
+	/// </summary>
+	private void FinishCanvas()
+	{
+		if (Engine.DrawingExtras.Used && this.compositor?.Target is { IsExternal: true, IsPresented: false, Remote: { } remote })
+		{
+			remote.Fetch();
+		}
 	}
 
 	/// <summary>Gives the compositor back to the pool of this thread when this graphics is disposed.</summary>

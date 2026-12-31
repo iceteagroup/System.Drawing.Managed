@@ -82,6 +82,11 @@ public partial class Graphics
 			return;
 		}
 
+		if (this.CanCalculateShapes && this.TryFillShape(brush, rect, radius))
+		{
+			return;
+		}
+
 		GraphicsPath path = this.RentPath();
 		path.AddRoundedRectangle(rect, radius);
 		this.FillPathCore(brush, path);
@@ -112,6 +117,11 @@ public partial class Graphics
 		if (this.CrispRoundedRectangles && rect.Width > 0 && rect.Height > 0 && radius.Width > 0 && radius.Height > 0)
 		{
 			this.DrawCrispRoundedRectangle(pen, rect, radius);
+			return;
+		}
+
+		if (this.CanCalculateShapes && this.TryStrokeShape(pen, rect, radius))
+		{
 			return;
 		}
 
@@ -153,6 +163,11 @@ public partial class Graphics
 		(SmoothingMode smoothing, PixelOffsetMode offset, bool strict) = this.BeginCrisp();
 		try
 		{
+			if (this.CanCalculateShapes && this.TryStrokeShape(pen, rect, radius))
+			{
+				return;
+			}
+
 			GraphicsPath path = this.RentPath();
 			path.AddRoundedRectangle(rect, radius);
 			this.DrawPathCore(pen, path);
@@ -172,6 +187,11 @@ public partial class Graphics
 		(SmoothingMode smoothing, PixelOffsetMode offset, bool strict) = this.BeginCrisp();
 		try
 		{
+			if (this.CanCalculateShapes && this.TryFillShape(brush, rect, radius))
+			{
+				return;
+			}
+
 			GraphicsPath path = this.RentPath();
 			path.AddRoundedRectangle(rect, radius);
 			this.FillPathCore(brush, path);

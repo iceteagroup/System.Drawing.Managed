@@ -28,6 +28,10 @@ public partial class Graphics
 	public void DrawEllipse(Pen pen, float x, float y, float width, float height)
 	{
 		Arguments.ThrowIfNull(pen);
+		if (this.CanCalculateShapes && this.TryStrokeShape(pen, new RectangleF(x, y, width, height), new SizeF(width, height)))
+		{
+			return;
+		}
 
 		GraphicsPath path = this.RentPath();
 		path.AddEllipse(x, y, width, height);
