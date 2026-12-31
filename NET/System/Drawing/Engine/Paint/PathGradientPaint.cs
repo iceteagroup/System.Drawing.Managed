@@ -33,6 +33,11 @@ internal sealed class PathGradientPaint : IPaintSource
 	private const double RadialTolerance = 1.0 / TableSize;
 	private const float RadialEdge = (float)RadialTolerance + 1e-4f;
 
+	// The values of radial.
+	private const int RadialUnknown = 0;
+	private const int RadialNo = 1;
+	private const int RadialYes = 2;
+
 	private readonly PaintAffine toBrush;
 	private readonly bool valid;
 	private readonly float pixelOffset;
@@ -59,10 +64,6 @@ internal sealed class PathGradientPaint : IPaintSource
 	private readonly int sectorCount;
 	private readonly double certain; // see WalkToSector
 
-	// The outline is an ellipse and the colour depends on the blend position only; the centre point in its unit circle.
-	private readonly bool radial;
-	private readonly Vector2 radialFocus;
-
 	// Focus.
 	private readonly double focusX;
 	private readonly double focusY;
@@ -77,6 +78,10 @@ internal sealed class PathGradientPaint : IPaintSource
 #if NET
 	private Vector128<float>[]? fanEdges;
 #endif
+
+	// Whether the outline is an ellipse and the colour depends on the blend position only: found out by the first span,
+	// because the GPU does not ask for one. Threads that find it out at the same time get the same result.
+	private int radial;
 
 	/// <summary>Initializes a new instance of the <see cref="PathGradientPaint"/> class.</summary>
 	public PathGradientPaint(PathGradientDescription description, Matrix3x2 worldToDevice, float pixelOffset)
@@ -161,15 +166,6 @@ internal sealed class PathGradientPaint : IPaintSource
 		PaintAffine toDevice = PaintAffine.From(description.Transform).Then(PaintAffine.From(worldToDevice));
 		this.valid = toDevice.TryInvert(out this.toBrush)
 			&& (!this.tiled || (this.tileW > 0 && this.tileH > 0));
-
-		if (this.valid && this.colorTable is not null && this.starShaped && this.uniformFocus && this.focusX < 1 && !this.tiled
-			&& n >= 8 && this.tileW > 0 && this.tileH > 0)
-		{
-			// The blend position is relative to the distance of the outline from the centre point: at least 1 - |focus|.
-			this.radialFocus = this.FocusInCircle();
-			double nearest = 1 - this.radialFocus.Length();
-			this.radial = nearest > 0.05 && this.EllipseDeviation(this.radialFocus) <= RadialTolerance * nearest;
-		}
 	}
 
 	/// <inheritdoc/>
@@ -249,7 +245,7 @@ internal sealed class PathGradientPaint : IPaintSource
 		double by0 = m.Y(px, py);
 		if (!this.tiled && this.starShaped && this.uniformFocus)
 		{
-			if (this.radial)
+			if (this.IsRadial())
 			{
 				this.RadialSpan(x, py, destination);
 			}
@@ -283,22 +279,48 @@ internal sealed class PathGradientPaint : IPaintSource
 		return new Vector2((float)((this.cx - this.tileX - rx) / rx), (float)((this.cy - this.tileY - ry) / ry));
 	}
 
+	/// <summary>Whether <see cref="RadialSpan"/> can draw the spans; for a star-shaped fan with a uniform focus and no tiling.</summary>
+	private bool IsRadial()
+	{
+		if (this.radial == RadialUnknown)
+		{
+			bool result = false;
+			if (this.colorTable is not null && this.focusX < 1 && this.sectorCount >= 8 && this.tileW > 0 && this.tileH > 0)
+			{
+				// The blend position is relative to the distance of the outline from the centre point: at least 1 - |focus|.
+				Vector2 focus = this.FocusInCircle();
+				double nearest = 1 - focus.Length();
+				result = nearest > 0.05 && this.EllipseDeviation(focus) <= RadialTolerance * nearest;
+			}
+
+			this.radial = result ? RadialYes : RadialNo;
+		}
+
+		return this.radial == RadialYes;
+	}
+
 	/// <summary>
 	/// How far the outline is from the ellipse that fills its bounds, at most, relative to the radius: at the vertices and
 	/// in the middle of the edges.
 	/// </summary>
 	private double EllipseDeviation(Vector2 focus)
 	{
-		double rx = this.tileW / 2, ry = this.tileH / 2, deviation = 0;
+		double sx = 2 / this.tileW, sy = 2 / this.tileH, fx = focus.X, fy = focus.Y;
+		double nearest = 1, farthest = 1; // squares of distances from the middle
 		for (int i = 0; i < this.sectorCount; i++)
 		{
-			deviation = Math.Max(deviation, Off(this.e1x[i] / rx, this.e1y[i] / ry));
-			deviation = Math.Max(deviation, Off((this.e1x[i] + this.e2x[i]) / (2 * rx), (this.e1y[i] + this.e2y[i]) / (2 * ry)));
+			double x = (this.e1x[i] * sx) + fx, y = (this.e1y[i] * sy) + fy;
+			double square = (x * x) + (y * y);
+			nearest = square < nearest ? square : nearest;
+			farthest = square > farthest ? square : farthest;
+			x = ((this.e1x[i] + this.e2x[i]) * 0.5 * sx) + fx;
+			y = ((this.e1y[i] + this.e2y[i]) * 0.5 * sy) + fy;
+			square = (x * x) + (y * y);
+			nearest = square < nearest ? square : nearest;
+			farthest = square > farthest ? square : farthest;
 		}
 
-		return deviation;
-
-		double Off(double px, double py) => Math.Abs(Math.Sqrt(((px + focus.X) * (px + focus.X)) + ((py + focus.Y) * (py + focus.Y))) - 1);
+		return Math.Max(1 - Math.Sqrt(nearest), Math.Sqrt(farthest) - 1);
 	}
 
 	/// <summary>
@@ -354,7 +376,8 @@ internal sealed class PathGradientPaint : IPaintSource
 	[MethodImpl(MethodImplOptions.AggressiveOptimization)]
 	private void RadialBlock(float x0, float y0, float stepX, float stepY, Span<int> ks)
 	{
-		float fx = this.radialFocus.X, fy = this.radialFocus.Y;
+		Vector2 focus = this.FocusInCircle();
+		float fx = focus.X, fy = focus.Y;
 		float q = 1 - ((fx * fx) + (fy * fy)), scale = 1 / q;
 		float f = (float)this.focusX, focusScale = 1 / (1 - f);
 		int i = 0;
