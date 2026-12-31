@@ -49,7 +49,7 @@ struct Varying {
 	@location(4) @interpolate(flat) a: vec4<i32>,
 	@location(5) @interpolate(flat) whole: vec4<i32>,
 	@location(6) @interpolate(flat) fraction: vec4<f32>,
-	@location(7) @interpolate(flat) matrix: vec4<f32>,
+	@location(7) @interpolate(flat) transform: vec4<f32>,
 }
 
 fn cornerOf(index: u32, corner: u32) -> Varying {
@@ -65,7 +65,7 @@ fn cornerOf(index: u32, corner: u32) -> Varying {
 	v.a = p.a;
 	v.whole = vec4<i32>(p.whole, p.anchor);
 	v.fraction = vec4<f32>(p.fraction, p.scale);
-	v.matrix = p.matrix;
+	v.transform = p.matrix;
 	return v;
 }
 
@@ -76,14 +76,14 @@ fn vs(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -
 struct ShapeVarying {
 	@builtin(position) position: vec4<f32>,
 	@location(0) @interpolate(flat) center: vec4<f32>,     // And the axis,
-	@location(1) @interpolate(flat) half: vec4<f32>,       // the radii,
+	@location(1) @interpolate(flat) halfSize: vec4<f32>,   // the radii,
 	@location(2) @interpolate(flat) hole: vec4<f32>,       // the line and the deviation of GpuShape.
 	@location(3) @interpolate(flat) kind: vec4<u32>,
 	@location(4) @interpolate(flat) head: vec4<u32>,
 	@location(5) @interpolate(flat) a: vec4<i32>,
 	@location(6) @interpolate(flat) whole: vec4<i32>,
 	@location(7) @interpolate(flat) fraction: vec4<f32>,
-	@location(8) @interpolate(flat) matrix: vec4<f32>,
+	@location(8) @interpolate(flat) transform: vec4<f32>,
 }
 
 @vertex
@@ -93,19 +93,19 @@ fn vsShape(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u
 	var s: ShapeVarying;
 	s.position = v.position;
 	s.center = vec4<f32>(pair(at), pair(at + 2u));
-	s.half = vec4<f32>(pair(at + 4u), pair(at + 6u));
+	s.halfSize = vec4<f32>(pair(at + 4u), pair(at + 6u));
 	s.hole = vec4<f32>(pair(at + 8u), pair(at + 10u));
 	s.kind = vec4<u32>(data[at + 12u], data[at + 13u], data[at + 14u], 0u);
 	s.head = v.head;
 	s.a = v.a;
 	s.whole = v.whole;
 	s.fraction = v.fraction;
-	s.matrix = v.matrix;
+	s.transform = v.transform;
 	return s;
 }
 
 fn paintOf(v: Varying) -> Paint {
-	return Paint(v.head.x, v.head.y, v.head.z, v.head.w, v.a, v.whole.xy, v.fraction.xy, v.matrix, v.whole.zw, v.fraction.zw);
+	return Paint(v.head.x, v.head.y, v.head.z, v.head.w, v.a, v.whole.xy, v.fraction.xy, v.transform, v.whole.zw, v.fraction.zw);
 }
 
 fn unpack(c: u32) -> vec4<f32> {
@@ -378,17 +378,17 @@ fn shapeCoverage(v: ShapeVarying) -> f32 {
 	}
 	let axis = v.center.zw;
 	let p = vec2<f32>(dot(d, axis), d.y * axis.x - d.x * axis.y);
-	let half = v.half.xy;
-	let radii = v.half.zw;
+	let halfSize = v.halfSize.xy;
+	let radii = v.halfSize.zw;
 	let line = v.hole.z;
 	let sigma = v.hole.w;
 	if (sigma > 0.0) {
-		var c = softCoverage(p, half, radii, sigma);
-		if (line > 0.0) { c -= softCoverage(p, half - line, v.hole.xy, sigma); }
+		var c = softCoverage(p, halfSize, radii, sigma);
+		if (line > 0.0) { c -= softCoverage(p, halfSize - line, v.hole.xy, sigma); }
 		return max(c, 0.0);
 	}
-	var c = roundCoverage(p, half, radii);
-	if (line > 0.0) { c -= roundCoverage(p, half - line, v.hole.xy); }
+	var c = roundCoverage(p, halfSize, radii);
+	if (line > 0.0) { c -= roundCoverage(p, halfSize - line, v.hole.xy); }
 	return max(c, 0.0);
 }
 
@@ -396,7 +396,7 @@ fn shapeCoverage(v: ShapeVarying) -> f32 {
 fn fsShape(v: ShapeVarying) -> @location(0) vec4<f32> {
 	let coverage = shapeCoverage(v);
 	if (coverage <= 0.0) { discard; }
-	let p = Paint(v.head.x, v.head.y, v.head.z, v.head.w, v.a, v.whole.xy, v.fraction.xy, v.matrix, v.whole.zw, v.fraction.zw);
+	let p = Paint(v.head.x, v.head.y, v.head.z, v.head.w, v.a, v.whole.xy, v.fraction.xy, v.transform, v.whole.zw, v.fraction.zw);
 	return scaled(color(p, vec2<i32>(v.position.xy)), coverage * 255.0);
 }
 
