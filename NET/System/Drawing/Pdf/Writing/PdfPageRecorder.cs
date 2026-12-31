@@ -11,6 +11,7 @@ using System.Drawing.Text;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using ScanRegion = System.Drawing.Engine.Raster.ScanRegion;
 using EngineCombineMode = System.Drawing.Engine.Raster.CombineMode;
 
 namespace System.Drawing.Pdf.Writing;
@@ -29,7 +30,7 @@ namespace System.Drawing.Pdf.Writing;
 /// <para>
 /// Mapped to PDF (specification 8.4, 8.5): paths and fill modes; solid colours and alpha (ExtGState); pens whose caps,
 /// joins, miter limit and dashes PDF has (other pens are widened to outlines); clips as clipping paths (combinations
-/// other than intersections as their scans); bitmaps as image XObjects. Brushes other than solid ones (gradients,
+/// other than intersections and exclusions as their scans); bitmaps as image XObjects. Brushes other than solid ones (gradients,
 /// hatches, textures) are drawn as a raster of the shape at twice the device resolution, clipped by the shape's
 /// vector outline. Text is written as glyph outlines (vector, not selectable yet). Metafiles and SVG images drawn on
 /// the page are played as vectors through the graphics.
@@ -46,6 +47,12 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 	/// <summary>The largest raster island, in pixels.</summary>
 	private const long MaxIslandPixels = 16L * 1024 * 1024;
 
+	/// <summary>The steps per device pixel of a region that is written as the rectangles of its scans.</summary>
+	private const float RegionScale = 4F;
+
+	/// <summary>The clip that lets nothing through.</summary>
+	private const string NoArea = "0 0 0 0 re W n\n";
+
 	private readonly PdfObjectWriter writer;
 	private readonly double widthPoints;
 	private readonly double heightPoints;
@@ -58,6 +65,8 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 	private readonly Dictionary<string, string> patternKeys = new();
 	private readonly Dictionary<(Image Image, Rectangle Texels), int> textureImages = new();
 	private string currentClip = string.Empty;
+	private RegionNode? lastClipNode;
+	private string lastClip = string.Empty;
 	private bool completed;
 
 	/// <summary>Initializes a new instance of the <see cref="PdfPageRecorder"/> class.</summary>
@@ -290,29 +299,34 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 	/// <inheritdoc/>
 	public override void FillRegion(Graphics g, Brush brush, Region region)
 	{
-		if (region.IsEmpty())
+		Matrix3x2 worldToDevice = g.GetWorldToDevice();
+		if (!Matrix3x2.Invert(worldToDevice, out Matrix3x2 inverse))
 		{
 			return;
 		}
 
-		Matrix3x2 worldToDevice = g.GetWorldToDevice();
-		RectangleF bounds;
-		if (region.IsInfinite())
+		// The scans of a region are whole units, so they are taken on the page: a unit of the world can be an inch.
+		ScanRegion scans = FineScans(region, worldToDevice);
+		if (scans.IsEmpty)
 		{
-			// The whole page, in world coordinates.
-			if (!Matrix3x2.Invert(worldToDevice, out Matrix3x2 inverse))
-			{
-				return;
-			}
-
-			bounds = TransformBounds(new RectangleF(PointF.Empty, this.DeviceSize), inverse);
+			return;
 		}
-		else
+
+		RectangleF bounds;
+		if (region.Node is RectRegionNode or PathRegionNode)
 		{
 			bounds = region.GetBounds();
 		}
+		else
+		{
+			// Only the part on the page: excluding from the infinite region leaves one that is as large.
+			RectangleF device = scans.GetBounds();
+			device = new RectangleF(device.X / RegionScale, device.Y / RegionScale, device.Width / RegionScale, device.Height / RegionScale);
+			device.Intersect(new RectangleF(PointF.Empty, this.DeviceSize));
+			bounds = TransformBounds(device, inverse);
+		}
 
-		string? clip = ClipOperators(region);
+		string? clip = this.ClipOperators(region, worldToDevice);
 		PathGeometry rect = new(FillRule.NonZero);
 		rect.AddRectangle(bounds);
 		this.Fill(g, brush, rect, clip);
@@ -1086,7 +1100,14 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 	private void BeginDraw(Graphics g)
 	{
 		Region clip = g.EffectiveClip;
-		this.SetClip(clip.IsInfiniteNode ? string.Empty : ClipOperators(clip) ?? string.Empty);
+		if (!ReferenceEquals(clip.Node, this.lastClipNode))
+		{
+			// The nodes never change, and most drawings have the clip of the one before.
+			this.lastClip = this.ClipOperators(clip, Matrix3x2.Identity) ?? string.Empty;
+			this.lastClipNode = clip.Node;
+		}
+
+		this.SetClip(this.lastClip);
 	}
 
 	private void SetClip(string clip)
@@ -1109,47 +1130,75 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 		this.currentClip = clip;
 	}
 
+	/// <summary>Returns the scans of a region on the page, <see cref="RegionScale"/> to a device pixel.</summary>
+	/// <param name="region">The region.</param>
+	/// <param name="toDevice">Maps the region to device space.</param>
+	private static ScanRegion FineScans(Region region, in Matrix3x2 toDevice)
+	{
+		using Region fine = region.Clone();
+		fine.Transform(toDevice * Matrix3x2.CreateScale(RegionScale));
+		return fine.GetScans(0.5F, null);
+	}
+
 	/// <summary>
 	/// Returns the clipping operators of a region in its own coordinates: rectangles and paths as clipping paths, an
-	/// intersection as both, other combinations as the rectangles of their scans; <see langword="null"/> for an infinite
-	/// region.
+	/// intersection as both, a part taken out as the page with a hole, other combinations as the rectangles of their
+	/// scans; <see langword="null"/> for an infinite region.
 	/// </summary>
-	private static string? ClipOperators(Region region)
+	/// <param name="region">The region.</param>
+	/// <param name="toDevice">Maps the region to device space.</param>
+	private string? ClipOperators(Region region, in Matrix3x2 toDevice)
 	{
 		if (region.IsInfiniteNode)
 		{
 			return null;
 		}
 
-		StringBuilder text = new();
-		if (!AppendClip(text, region.Node))
+		if (!Matrix3x2.Invert(toDevice, out Matrix3x2 inverse))
 		{
-			text.Clear();
-			RectangleF[] scans = region.GetRegionScans(null);
-			if (scans.Length == 0)
-			{
-				return "0 0 0 0 re W n\n";
-			}
-
-			foreach (RectangleF r in scans)
-			{
-				text.Append(N(r.X)).Append(' ').Append(N(r.Y)).Append(' ').Append(N(r.Width)).Append(' ').Append(N(r.Height)).Append(" re\n");
-			}
-
-			text.Append("W n\n");
+			return NoArea;
 		}
 
-		return text.ToString();
+		SizeF size = this.DeviceSize;
+		RectangleF page = TransformBounds(new RectangleF(-1, -1, size.Width + 2, size.Height + 2), inverse);
+		StringBuilder text = new();
+		if (AppendClip(text, region.Node, page))
+		{
+			return text.ToString();
+		}
+
+		text.Clear();
+		Rectangle visible = new(0, 0, (int)Math.Ceiling(size.Width * RegionScale), (int)Math.Ceiling(size.Height * RegionScale));
+		Matrix3x2 back = Matrix3x2.CreateScale(1F / RegionScale) * inverse;
+		foreach (Rectangle r in FineScans(region, toDevice).Intersect(visible).GetRegionScans())
+		{
+			if (back.M12 == 0 && back.M21 == 0)
+			{
+				AppendRectangle(text, TransformBounds(r, back));
+				continue;
+			}
+
+			Vector2 a = Vector2.Transform(new Vector2(r.Left, r.Top), back), b = Vector2.Transform(new Vector2(r.Right, r.Top), back);
+			Vector2 c = Vector2.Transform(new Vector2(r.Right, r.Bottom), back), d = Vector2.Transform(new Vector2(r.Left, r.Bottom), back);
+			text.Append(N(a.X)).Append(' ').Append(N(a.Y)).Append(" m ").Append(N(b.X)).Append(' ').Append(N(b.Y)).Append(" l ")
+				.Append(N(c.X)).Append(' ').Append(N(c.Y)).Append(" l ").Append(N(d.X)).Append(' ').Append(N(d.Y)).Append(" l h\n");
+		}
+
+		return text.Length == 0 ? NoArea : text.Append("W n\n").ToString();
 	}
 
-	private static bool AppendClip(StringBuilder text, RegionNode node)
+	private static void AppendRectangle(StringBuilder text, RectangleF r)
+		=> text.Append(N(r.X)).Append(' ').Append(N(r.Y)).Append(' ').Append(N(r.Width)).Append(' ').Append(N(r.Height)).Append(" re\n");
+
+	/// <summary>Appends the clip to a region; <see langword="false"/> when clipping paths can't say it.</summary>
+	private static bool AppendClip(StringBuilder text, RegionNode node, RectangleF page)
 	{
 		switch (node)
 		{
 			case InfiniteRegionNode:
 				return true;
 			case EmptyRegionNode:
-				text.Append("0 0 0 0 re W n\n");
+				text.Append(NoArea);
 				return true;
 			case RectRegionNode rect:
 				text.Append(N(rect.Rect.X)).Append(' ').Append(N(rect.Rect.Y)).Append(' ').Append(N(rect.Rect.Width)).Append(' ').Append(N(rect.Rect.Height)).Append(" re W n\n");
@@ -1157,7 +1206,7 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 			case PathRegionNode path:
 				if (path.Path.Count == 0)
 				{
-					text.Append("0 0 0 0 re W n\n");
+					text.Append(NoArea);
 					return true;
 				}
 
@@ -1165,9 +1214,45 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 				text.Append(path.Path.FillRule == FillRule.EvenOdd ? "W* n\n" : "W n\n");
 				return true;
 			case CombineRegionNode { Mode: EngineCombineMode.Intersect } combine:
-				return AppendClip(text, combine.Left) && AppendClip(text, combine.Right);
+				return AppendClip(text, combine.Left, page) && AppendClip(text, combine.Right, page);
+			case CombineRegionNode { Mode: EngineCombineMode.Exclude } exclude:
+				return AppendClip(text, exclude.Left, page) && AppendClipOutside(text, exclude.Right, page);
+			case CombineRegionNode { Mode: EngineCombineMode.Complement } complement:
+				return AppendClip(text, complement.Right, page) && AppendClipOutside(text, complement.Left, page);
 			case CombineRegionNode { Mode: EngineCombineMode.Replace } replace:
-				return AppendClip(text, replace.Right);
+				return AppendClip(text, replace.Right, page);
+			default:
+				return false;
+		}
+	}
+
+	/// <summary>
+	/// Appends the clip to everything outside a region: with the even-odd rule, the page and the shape in one path leave
+	/// the shape out. That holds for rectangles and for paths that are filled with that rule themselves.
+	/// </summary>
+	private static bool AppendClipOutside(StringBuilder text, RegionNode node, RectangleF page)
+	{
+		switch (node)
+		{
+			case InfiniteRegionNode:
+				text.Append(NoArea);
+				return true;
+			case EmptyRegionNode:
+			case RectRegionNode { Rect: { Width: <= 0 } or { Height: <= 0 } }:
+			case PathRegionNode { Path.Count: 0 }:
+				return true;
+			case RectRegionNode rect:
+				AppendRectangle(text, page);
+				AppendRectangle(text, rect.Rect);
+				text.Append("W* n\n");
+				return true;
+			case PathRegionNode { Path.FillRule: FillRule.EvenOdd } path:
+				AppendRectangle(text, page);
+				AppendPath(text, path.Path);
+				text.Append("W* n\n");
+				return true;
+			case CombineRegionNode { Mode: EngineCombineMode.Union } union:
+				return AppendClipOutside(text, union.Left, page) && AppendClipOutside(text, union.Right, page);
 			default:
 				return false;
 		}
