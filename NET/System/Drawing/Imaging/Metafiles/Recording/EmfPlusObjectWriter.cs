@@ -354,7 +354,7 @@ internal static class EmfPlusObjectWriter
 
 	/// <summary>
 	/// Writes an EmfPlusImageAttributes object ([MS-EMFPLUS] 2.2.1.5): the wrap mode and the clamp colour. The format
-	/// has no colour adjustments (colour matrix, gamma, remap tables, ...), so they are not recorded.
+	/// has no colour adjustments (colour matrix, gamma, remap tables, ...): the recorder applies them to the image.
 	/// </summary>
 	/// <param name="b">The buffer.</param>
 	/// <param name="attributes">The attributes.</param>

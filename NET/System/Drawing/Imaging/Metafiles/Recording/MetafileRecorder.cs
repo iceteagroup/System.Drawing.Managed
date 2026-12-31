@@ -726,7 +726,9 @@ internal sealed class MetafileRecorder : GraphicsRecorder
 	/// <param name="attributes">The image attributes, or <see langword="null"/>.</param>
 	public override void DrawImage(Graphics g, Image image, PointF upperLeft, PointF upperRight, PointF lowerLeft, RectangleF srcRect, ImageAttributes? attributes)
 	{
-		int imageId = this.UseObject(ObjectKind.Image, b => EmfPlusObjectWriter.WriteImage(b, image));
+		// The format has no colour adjustments (2.2.1.5), so the image is recorded with them applied.
+		using Bitmap? adjusted = attributes?.GetColorAdjuster(ColorAdjustType.Bitmap) is null ? null : ApplyColors(image, attributes);
+		int imageId = this.UseObject(ObjectKind.Image, b => EmfPlusObjectWriter.WriteImage(b, adjusted ?? image));
 		uint attributesId = attributes is null
 			? EmfPlusObjectWriter.NoObject
 			: (uint)this.UseObject(ObjectKind.ImageAttributes, b => EmfPlusObjectWriter.WriteImageAttributes(b, attributes));
@@ -744,6 +746,22 @@ internal sealed class MetafileRecorder : GraphicsRecorder
 		PointF lowerRight = new(upperRight.X + lowerLeft.X - upperLeft.X, upperRight.Y + lowerLeft.Y - upperLeft.Y);
 		this.AddPointBounds(g, [upperLeft, upperRight, lowerRight, lowerLeft], 0);
 		this.gdi?.DrawImage(g, image, upperLeft, upperRight, lowerLeft, srcRect, attributes);
+	}
+
+	/// <summary>Returns a copy of an image in its size, with the colour adjustments of the attributes.</summary>
+	private static Bitmap ApplyColors(Image image, ImageAttributes attributes)
+	{
+		// The wrap mode belongs to the drawing.
+		using ImageAttributes colors = (ImageAttributes)attributes.Clone();
+		colors.SetWrapMode(WrapMode.TileFlipXY);
+		Bitmap result = new(image.Width, image.Height, PixelFormat.Format32bppArgb);
+		result.SetResolution(image.HorizontalResolution, image.VerticalResolution);
+		using Graphics g = Graphics.FromImage(result);
+		g.CompositingMode = CompositingMode.SourceCopy;
+		g.InterpolationMode = InterpolationMode.NearestNeighbor;
+		g.PixelOffsetMode = PixelOffsetMode.Half;
+		g.DrawImage(image, new Rectangle(0, 0, image.Width, image.Height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, colors);
+		return result;
 	}
 
 	// ---------------------------------------------------------------- assembly
