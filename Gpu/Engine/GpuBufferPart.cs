@@ -6,10 +6,6 @@ namespace System.Drawing.Gpu;
 internal struct GpuBufferPart
 {
 	public nint Handle;
-	public ulong Capacity;
 	public ulong Start;
 	public ulong Size;
-
-	/// <summary>The submission whose commands read it.</summary>
-	public int Batch;
 }

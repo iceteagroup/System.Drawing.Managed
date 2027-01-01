@@ -17,12 +17,10 @@ internal sealed unsafe partial class GpuDevice
 	// The drawings and the uploads of a submission.
 	private const int MaxBatchParts = 16;
 	private const ulong MaxBatchBytes = 4 << 20;
-	private const ulong PartAlignment = 256;
 	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend", "fsCover", "fsSolid", "fsFlat", "fsLinear", "fsLinear", "fsCubic", "fsCubic", "fsSolidShape", "fsSolidShape", "fsGradient", "fsGradient", "fsGradient", "fsRadial", "fsRadial", "fsRadial", "fsRadialSlope", "fsRadialSlope", "fsRadialSlope", "fsGradientShape", "fsGradientShape", "fsRadialShape", "fsRadialShape", "fsStroke" };
 	private static readonly string[] SoftenPrograms = { "fsReduce", "fsSoftenX", "fsSoftenY" };
 
 	private readonly List<GpuTexture> free = new();
-	private readonly Dictionary<string, GpuBufferPart> parts = new();
 	private readonly List<GpuRead> reads = new();
 	private readonly Dictionary<(GpuProgram Program, GpuTexture? Image), nint> bound = new();
 	private readonly (nint Pipeline, nint Layout)[] programs = new (nint, nint)[Programs.Length];
@@ -216,7 +214,7 @@ internal sealed unsafe partial class GpuDevice
 			int[] globals = new int[4];
 			System.Buffer.BlockCopy(size, 0, globals, 0, 8);
 			globals[2] = opaque ? 1 : 0;
-			this.UploadList("globals", globals, globals.Length, Uniform);
+			this.UploadList("globals", globals, globals.Length);
 			this.UploadList("instances", instances, recording.Instances.Count);
 			this.UploadList("paints", recording.Paints.Items, recording.Paints.Count);
 			this.UploadList("data", recording.Data.Items, Math.Max(16, (recording.Data.Count + 3) & ~3));
@@ -346,6 +344,7 @@ internal sealed unsafe partial class GpuDevice
 			return;
 		}
 
+		this.CloseUploads();
 		nint commands = wgpuCommandEncoderFinish(this.encoder, 0);
 		ThrowIfFailed();
 		_ = wgpuQueueSubmitForIndex(this.queue, 1, &commands);
@@ -389,6 +388,7 @@ internal sealed unsafe partial class GpuDevice
 
 	private void Submit(GpuRead read, ulong size, int stride)
 	{
+		this.CloseUploads();
 		nint commands = wgpuCommandEncoderFinish(this.encoder, 0);
 		ThrowIfFailed();
 		ulong submission = wgpuQueueSubmitForIndex(this.queue, 1, &commands);
@@ -568,59 +568,6 @@ internal sealed unsafe partial class GpuDevice
 		return new GpuTexture(handle, width, height, bytesPerPixel).Share();
 	}
 
-	/// <summary>
-	/// Uploads the items for the passes that follow. The queue writes them before all commands of the submission, so every
-	/// drawing in it has a part of the buffer to itself.
-	/// </summary>
-	private void UploadList<T>(string buffer, T[] items, int count, ulong usage = Storage)
-		where T : unmanaged
-	{
-		ulong size = (ulong)count * (ulong)sizeof(T);
-		this.parts.TryGetValue(buffer, out GpuBufferPart part);
-		ulong start = part.Batch == this.batch ? (part.Start + part.Size + PartAlignment - 1) & ~(PartAlignment - 1) : 0;
-		if (start + size > part.Capacity)
-		{
-			// Room for the next, somewhat larger drawings. The commands keep the buffer before.
-			ulong capacity = Math.Max(part.Capacity, 1 << 14);
-			while (capacity < start + size)
-			{
-				capacity *= 2;
-			}
-
-			if (!this.Fits((long)capacity))
-			{
-				capacity = (size + 15) & ~15UL;
-			}
-
-			if (part.Handle != 0)
-			{
-				this.parts.Remove(buffer);
-				wgpuBufferRelease(part.Handle);
-			}
-
-			BufferDescriptor descriptor = new() { Usage = usage | CopyDst, Size = capacity };
-			part = new GpuBufferPart { Handle = wgpuDeviceCreateBuffer(this.device, &descriptor), Capacity = capacity };
-			ThrowIfFailed();
-			start = 0;
-		}
-
-		part.Batch = this.batch;
-		part.Start = start;
-		part.Size = (size + 15) & ~15UL;
-		this.parts[buffer] = part;
-		this.batchBytes += size;
-		fixed (T* p = items)
-		{
-			wgpuQueueWriteBuffer(this.queue, part.Handle, start, p, (nuint)size);
-		}
-	}
-
-	private BindGroupEntry Part(uint binding, string buffer)
-	{
-		GpuBufferPart part = this.parts[buffer];
-		return new BindGroupEntry { Binding = binding, Buffer = part.Handle, Offset = part.Start, Size = part.Size };
-	}
-
 	private nint Bind(GpuProgram program, GpuTexture? image, GpuTexture? before, string? dataBuffer)
 	{
 		if (this.bound.TryGetValue((program, image), out nint known))
@@ -699,6 +646,7 @@ internal sealed unsafe partial class GpuDevice
 		wgpuCommandBufferRelease(commands);
 		wgpuCommandEncoderRelease(this.encoder);
 		this.encoder = 0;
+		this.ReuseUploads();
 		foreach (nint group in this.groups)
 		{
 			wgpuBindGroupRelease(group);
@@ -710,12 +658,7 @@ internal sealed unsafe partial class GpuDevice
 
 	private void ReleaseTextures()
 	{
-		foreach (GpuBufferPart part in this.parts.Values)
-		{
-			wgpuBufferRelease(part.Handle);
-		}
-
-		this.parts.Clear();
+		this.ReleaseUploads();
 		foreach (GpuRead read in this.reads)
 		{
 			read.Free();

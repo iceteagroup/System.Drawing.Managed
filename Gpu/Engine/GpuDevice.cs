@@ -42,12 +42,13 @@ internal sealed unsafe partial class GpuDevice
 	private nint encoder;
 	private bool released;
 
-	private GpuDevice(nint device, string description, Limits limits)
+	private GpuDevice(nint device, string description, Limits limits, bool mapsUploads)
 	{
 		this.device = device;
 		this.queue = wgpuDeviceGetQueue(device);
 		this.Description = description;
 		this.limits = limits;
+		this.mapsUploads = mapsUploads;
 		this.trimmer = new Timer(static state => ((GpuDevice)state!).Trim(), this, Timeout.Infinite, Timeout.Infinite);
 	}
 
@@ -114,6 +115,16 @@ internal sealed unsafe partial class GpuDevice
 		_ = wgpuAdapterGetLimits(adapter, &limits);
 		limits.Next = 0;
 		DeviceDescriptor descriptor = new() { Limits = &limits };
+
+		// The GPU of a Mac has the memory of the processor. Those of Windows that have it too are not measured.
+		int feature = MappableBuffers;
+		bool maps = (MapsUploadsForTests ?? !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) && info.Type != 1 && wgpuAdapterHasFeature(adapter, feature) != 0;
+		if (maps)
+		{
+			descriptor.FeatureCount = 1;
+			descriptor.Features = (nint)(&feature);
+		}
+
 		nint onError = Marshal.GetFunctionPointerForDelegate(ErrorReported);
 		descriptor.Lost = new CallbackInfo { Mode = 3, Callback = onError };
 		descriptor.Error = new ErrorCallbackInfo { Callback = onError };
@@ -126,7 +137,7 @@ internal sealed unsafe partial class GpuDevice
 		}
 
 		string driver = info.Description.ToString();
-		return new GpuDevice(device, $"{name} ({api})", limits)
+		return new GpuDevice(device, $"{name} ({api})", limits, maps)
 		{
 			adapter = adapter,
 			Identity = $"{name} ({api})\t{(driver.Length == 0 ? GpuSpeedCache.WindowsDrivers() : driver)}\t{info.VendorId:x4}:{info.DeviceId:x4}",
