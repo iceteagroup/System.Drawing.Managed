@@ -141,4 +141,49 @@ public class AliasedRasterTests
 			this.Runs++;
 		}
 	}
+
+	/// <summary>A horizontal or vertical line is one rectangle with the pixels of the line.</summary>
+	[Fact]
+	public void AStraightHairlineIsARectangle()
+	{
+		var random = new Random(9);
+		var bounds = new Rectangle(3, 2, 40, 30);
+		float Next() => random.Next(3) switch { 0 => random.Next(-5, 50), 1 => random.Next(-10, 100) * 0.5f, _ => (float)(random.NextDouble() * 55) - 5 };
+		for (int round = 0; round < 2000; round++)
+		{
+			float x = Next(), y = Next(), to = random.Next(10) == 0 ? (round % 2 == 0 ? x : y) : Next(), center = round % 3 == 0 ? 0.5f : 0;
+			var lines = new Polylines();
+			lines.BeginFigure();
+			lines.Add(new PointF(x, y));
+			lines.Add(round % 2 == 0 ? new PointF(to, y) : new PointF(x, to));
+			lines.EndFigure(round % 5 == 0);
+			var grid = new CoverageGrid(bounds);
+			new HairlineRasterizer().Rasterize(lines, bounds, false, center, ref grid);
+			Assert.True(HairlineRasterizer.TryGetRun(lines, bounds, center, out Rectangle run));
+			for (int row = bounds.Top; row < bounds.Bottom; row++)
+			{
+				for (int column = bounds.Left; column < bounds.Right; column++)
+				{
+					Assert.Equal(run.Contains(column, row) ? 255 : 0, grid[column, row]);
+				}
+			}
+		}
+	}
+
+	[Fact]
+	public void OtherHairlinesAreNoRectangle()
+	{
+		foreach (PointF[] points in new PointF[][] { [new(1, 1), new(9, 2)], [new(1, 1), new(9, 1), new(9, 9)], [new(1, 1)], [new(1, 1), new(1, float.NaN)] })
+		{
+			var lines = new Polylines();
+			lines.BeginFigure();
+			foreach (PointF p in points)
+			{
+				lines.Add(p);
+			}
+
+			lines.EndFigure(false);
+			Assert.False(HairlineRasterizer.TryGetRun(lines, new Rectangle(0, 0, 20, 20), 0, out _));
+		}
+	}
 }

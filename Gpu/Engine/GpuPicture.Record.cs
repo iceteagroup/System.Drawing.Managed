@@ -15,6 +15,15 @@ internal sealed unsafe partial class GpuPicture
 	// Shapes from this many on are drawn while the next ones are recorded. The data of one shape is at most that of a
 	// picture (GpuEngine.MaxPixels) more.
 	private const int MaxInstances = 1 << 16;
+
+	/// <summary>The shapes after which the first part is drawn.</summary>
+	private const int FirstInstances = 1 << 10;
+
+	/// <summary>The shapes of every further part: few enough that little is left to draw after the last one is recorded.</summary>
+	private const int NextInstances = 1 << 12;
+
+	/// <summary>The shapes of every part on a GPU that draws in tiles.</summary>
+	private const int TileInstances = 1 << 14;
 	private const int MaxDataBytes = 1 << 24;
 
 	/// <summary>The size from which a rectangle is worth another pipeline.</summary>
@@ -23,12 +32,26 @@ internal sealed unsafe partial class GpuPicture
 	/// <summary>The width up to which a row of coverage is searched for one that is the same everywhere.</summary>
 	private const int UniformSpan = 64;
 
+	/// <summary>The shapes before that a new rectangle may continue: most of a row.</summary>
+	private const int RowSpans = 8;
+
+	/// <summary>The width from which it is always worth looking at all of them.</summary>
+	private const int WideRow = 32;
+
+	/// <summary>The narrow rectangles that look at all of them: at least, in a new shape, and after one that continued another.</summary>
+	private const int MinTries = 12;
+	private const int MaxTries = 32;
+
 	/// <summary>The glyphs that are searched for one that overlaps.</summary>
 	private const int MaxTextRun = 256;
 
 	// The columns of a cell of the levels: glyphs are a few pixels wide.
 	private const int CellShift = 3;
 
+	// A GPU that draws in tiles loads and stores all of them for every part: there only large ones save time.
+	private static readonly int FirstPart = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? TileInstances : FirstInstances;
+
+	private int partInstances = FirstPart;
 	private IPaintSource? paint;
 	private uint solid;
 	private bool opaque;
@@ -39,6 +62,9 @@ internal sealed unsafe partial class GpuPicture
 	// What the rectangles get instead of a coverage: the offset of a shape in the data, with its flags, or 0.
 	private uint shape;
 	private int first;
+
+	// The narrow rectangles that still look at all of the row before: those of slanted and round sides find nothing.
+	private int tries;
 	private GpuTexture? snapshot;
 
 	// The solid colour of the last paint, if it had one.
@@ -65,8 +91,11 @@ internal sealed unsafe partial class GpuPicture
 			this.Open();
 		}
 
-		if (this.recording.Instances.Count >= MaxInstances || this.recording.Data.Count >= MaxDataBytes)
+		// While other threads use the GPU, it has enough to do: more submissions would only take time.
+		int most = this.partInstances < MaxInstances && this.engine.IsShared ? MaxInstances : this.partInstances;
+		if (this.recording.Instances.Count >= most || this.recording.Data.Count >= MaxDataBytes)
 		{
+			this.partInstances = Math.Max(this.partInstances, NextInstances);
 			this.EndText();
 			this.Flush();
 		}
@@ -86,6 +115,10 @@ internal sealed unsafe partial class GpuPicture
 		}
 
 		this.first = this.recording.Instances.Count;
+		this.tries = Math.Max(this.tries, MinTries);
+		this.known = false;
+		this.keptData = this.keeps ? this.AlignData() : 0;
+		this.BeginTiles();
 	}
 
 	/// <inheritdoc/>
@@ -93,17 +126,27 @@ internal sealed unsafe partial class GpuPicture
 	{
 		GpuList<GpuInstance> all = this.recording.Instances;
 		uint value = this.shape != 0 ? this.shape : GpuInstance.Constant | coverage;
-		if (all.Count > this.first)
+		int oldest = Math.Max(this.first, all.Count - (width < WideRow && this.tries <= 0 ? 1 : RowSpans));
+		for (int i = all.Count - 1; i >= oldest; i--)
 		{
-			ref GpuInstance last = ref all.Items[all.Count - 1];
+			// The edges on both sides of the row before came after its middle.
+			ref GpuInstance last = ref all.Items[i];
 			if (last.Coverage == value && (last.Size & 0xFFFF) == (uint)width
 				&& last.Position + (last.Size & 0xFFFF0000u) == ((uint)x | ((uint)y << 16)))
 			{
 				last.Size += (uint)height << 16;
+				this.tries = MaxTries;
 				return;
 			}
 		}
 
+		if (height == 1 && width <= TileSize && this.tries <= 0 && this.tiled && this.shape == 0)
+		{
+			this.AddToTiles(x, y, width, coverage);
+			return;
+		}
+
+		this.tries--;
 		all.Add(new GpuInstance(x, y, width, height, 0, value));
 	}
 
@@ -114,6 +157,12 @@ internal sealed unsafe partial class GpuPicture
 		{
 			// The rows of an upright line, for example, become one rectangle.
 			this.Fill(x, y, width, 1, coverage[0]);
+			return;
+		}
+
+		if (height == 1 && width <= TileSize && this.tiled)
+		{
+			this.AddToTiles(x, y, coverage.Slice(0, width));
 			return;
 		}
 
@@ -219,6 +268,7 @@ internal sealed unsafe partial class GpuPicture
 	public override void End()
 	{
 		GpuRecording now = this.recording;
+		this.EndTiles();
 		int count = now.Instances.Count - this.first;
 		if (count > 0)
 		{
@@ -305,19 +355,31 @@ internal sealed unsafe partial class GpuPicture
 			items = now.Instances.Items;
 		}
 
-		Rectangle bounds = items[this.first].Bounds;
-		long area = 0;
-		for (int i = this.first; i < this.first + count; i++)
+		uint left = uint.MaxValue, top = uint.MaxValue, right = 0, bottom = 0;
+		long area = 0, filled = 0;
+		int fills = 0;
+		foreach (ref readonly GpuInstance one in items.AsSpan(this.first, count))
 		{
-			bounds = Rectangle.Union(bounds, items[i].Bounds);
-			area += items[i].Area;
+			uint x = one.Position & 0xFFFF, y = one.Position >> 16, w = one.Size & 0xFFFF, h = one.Size >> 16;
+			left = Math.Min(left, x);
+			top = Math.Min(top, y);
+			right = Math.Max(right, x + w);
+			bottom = Math.Max(bottom, y + h);
+			area += w * h;
+			if ((one.Coverage & GpuInstance.Shape) == GpuInstance.Constant)
+			{
+				filled += w * h;
+				fills++;
+			}
 		}
+
+		Rectangle bounds = Rectangle.FromLTRB((int)left, (int)top, (int)right, (int)bottom);
 
 		now.Bounds = Union(now.Bounds, bounds);
 
 		// The CPU needs many times as long for the pixels of a blur.
 		const int BlurredPixels = 8;
-		this.painted += this.blurred ? BlurredPixels * area : area;
+		this.painted += this.blurred ? BlurredPixels * area : area + this.tilePixels;
 
 		// What the coverage blends. An opaque colour replaces the pixels and is blended over them alike.
 		GpuReadMode mode = this.gamma ? (this.copy ? GpuReadMode.GammaCopy : GpuReadMode.Gamma) : this.copy && !this.opaque ? GpuReadMode.Copy : GpuReadMode.None;
@@ -340,14 +402,51 @@ internal sealed unsafe partial class GpuPicture
 			}
 		}
 
-		bool hides = this.opaque || (description.Kind == GpuPaintKind.Radial && this.Hides(description, bounds));
+		if (count == 1 && mode == GpuReadMode.None && description is { Kind: GpuPaintKind.Radial, Stride: 0, ScaleX: 0, ScaleY: 0 })
+		{
+			this.KeepInside(ref items[this.first], description);
+		}
+
+		bool hides = this.opaque || (!this.additive && description.Kind == GpuPaintKind.Radial && this.Hides(description, bounds));
+		if (hides && bounds == this.whole && count == 1 && items[this.first].Coverage == (GpuInstance.Constant | 255))
+		{
+			// Nothing before it is seen: the GPU need not read it.
+			now.Clear = this.noAlpha ? 0xFF000000u : 0;
+		}
+
 		uint index = 0;
 		if (!perInstance)
 		{
 			index = this.AddPaint(description);
+			if (!this.known && fills >= MinJoined && filled >= fills * (long)(description.Kind == GpuPaintKind.Solid ? SolidJoined : PaintJoined))
+			{
+				count = this.JoinRows(count);
+				items = now.Instances.Items;
+			}
 		}
 
-		bool simple = description.Kind is not (GpuPaintKind.Sample or GpuPaintKind.SamplePicture or GpuPaintKind.Circle or GpuPaintKind.Tile);
+		if (this.keeps && this.paint is null)
+		{
+			this.KeepShape(count);
+		}
+
+		bool simple = description.Kind is not (GpuPaintKind.Sample or GpuPaintKind.SamplePicture or GpuPaintKind.Circle or GpuPaintKind.Tile or GpuPaintKind.Fan);
+		bool solid = description.Kind == GpuPaintKind.Solid;
+
+		// The filters of the GPU do not reduce: the slack is that of a rotation.
+		const float Same = 1.0005F;
+		GpuProgram? sampled = description.Kind != GpuPaintKind.SamplePicture || description.A2 == (int)CanvasFilter.Nearest || description.ScaleX >= Same || description.ScaleY >= Same ? null
+			: description.A2 == (int)CanvasFilter.Cubic ? GpuProgram.Cubic : GpuProgram.Linear;
+		GpuProgram? ramp = description.Kind switch
+		{
+			GpuPaintKind.Gradient => GpuProgram.Gradient,
+			GpuPaintKind.Radial when description is { Stride: 0, ScaleX: 0, ScaleY: 0 } => GpuProgram.Radial,
+			_ => null,
+		};
+
+		// Shapes are small: they look their colours up.
+		GpuProgram? wide = ramp == GpuProgram.Radial && description.A2 == 1 ? GpuProgram.RadialSlope
+			: description.Kind is GpuPaintKind.CopyPicture or GpuPaintKind.ScalePicture ? GpuProgram.Picture : ramp;
 		GpuDraw draw = new() { First = this.first };
 		int firstDraw = now.Draws.Count;
 		for (int i = this.first; i < this.first + count; i++)
@@ -361,15 +460,22 @@ internal sealed unsafe partial class GpuPicture
 			}
 
 			instance.Paint = index;
-			bool full = instance.Coverage == (GpuInstance.Constant | 255);
+			bool large = (instance.Coverage & GpuInstance.Constant) != 0 && instance.Area >= PlainPixels;
+			bool full = (instance.Coverage & ~GpuInstance.Corners) == (GpuInstance.Constant | 255);
 			GpuProgram program = mode switch
 			{
-				_ when (instance.Coverage & GpuInstance.Shape) == GpuInstance.Shape => this.additive ? GpuProgram.AddShape : GpuProgram.Shape,
-				_ when this.additive => GpuProgram.AddBlend,
-				_ when full && hides && simple && instance.Area >= PlainPixels => GpuProgram.Cover,
-				_ when full && this.copy && !this.opaque => GpuProgram.Replace,
-				GpuReadMode.None => Blended(instance, simple),
-				_ when full && this.opaque => Blended(instance, simple),
+				_ when (instance.Coverage & GpuInstance.Shape) == GpuInstance.Shape => (this.additive, solid) switch
+				{
+					(true, true) => GpuProgram.AddSolidShape,
+					(true, false) => ramp is { } gradient ? ShapeOf(gradient) + 1 : GpuProgram.AddShape,
+					(false, true) => GpuProgram.SolidShape,
+					_ => ramp is { } gradient ? ShapeOf(gradient) : GpuProgram.Shape,
+				},
+				_ when this.additive => large && wide is { } gradient ? gradient + 2 : GpuProgram.AddBlend,
+				_ when full && hides && simple && large => solid ? GpuProgram.Flat : wide is { } gradient ? gradient + 1 : GpuProgram.Cover,
+				_ when full && this.copy && !this.opaque => sampled is { } filter ? filter + 1 : GpuProgram.Replace,
+				GpuReadMode.None => Blended(instance),
+				_ when full && this.opaque => Blended(instance),
 				_ => GpuProgram.Read,
 			};
 			if (program != draw.Program && draw.Count > 0)
@@ -389,20 +495,76 @@ internal sealed unsafe partial class GpuPicture
 			this.gpu.Return(image);
 		}
 
-		static GpuProgram Blended(in GpuInstance instance, bool simple)
-			=> simple && (instance.Coverage & GpuInstance.Constant) != 0 && instance.Area >= PlainPixels ? GpuProgram.Plain : GpuProgram.Blend;
+		static GpuProgram ShapeOf(GpuProgram gradient) => gradient == GpuProgram.Gradient ? GpuProgram.GradientShape : GpuProgram.RadialShape;
+
+		GpuProgram Blended(in GpuInstance instance)
+		{
+			if (solid)
+			{
+				return GpuProgram.Solid;
+			}
+
+			if ((instance.Coverage & GpuInstance.Constant) == 0)
+			{
+				return GpuProgram.Blend;
+			}
+
+			return sampled ?? (!simple || instance.Area < PlainPixels ? GpuProgram.Blend : wide ?? GpuProgram.Plain);
+		}
 	}
 
-	private uint Table(uint[] colors)
+	private uint Table(uint[] colors) => this.Table(colors, colors);
+
+	private uint Table(float[] numbers) => this.Table(numbers, MemoryMarshal.Cast<float, uint>(numbers));
+
+	private uint Table(object key, ReadOnlySpan<uint> words)
 	{
-		if (!this.recording.Tables.TryGetValue(colors, out uint table))
+		if (!this.recording.Tables.TryGetValue(key, out uint table))
 		{
-			table = this.recording.AddColors(colors.Length, out Span<uint> to);
-			colors.CopyTo(to);
-			this.recording.Tables.Add(colors, table);
+			table = this.recording.AddColors(words.Length, out Span<uint> to);
+			words.CopyTo(to);
+			this.recording.Tables.Add(key, table);
 		}
 
 		return table;
+	}
+
+	/// <summary>
+	/// Cuts a rectangle to the part where a gradient around a point has a colour: a glow in front of a large picture is
+	/// often transparent in most of it.
+	/// </summary>
+	private void KeepInside(ref GpuInstance instance, in GpuPaint gradient)
+	{
+		float det = (gradient.M11 * gradient.M22) - (gradient.M12 * gradient.M21);
+		if ((instance.Coverage & ~0xFFu) != GpuInstance.Constant || instance.Area < PlainPixels || det == 0)
+		{
+			return;
+		}
+
+		// The colours from the edge inwards: 1024 steps.
+		const int Steps = 1024;
+		ReadOnlySpan<uint> colors = MemoryMarshal.Cast<byte, uint>(this.recording.Data.Items.AsSpan((int)gradient.Offset * 4, (Steps + 1) * 4));
+		int empty = 0;
+		while (empty < Steps && colors[empty] == 0)
+		{
+			empty++;
+		}
+
+		// The box of the ellipse that is a circle of this radius in its own coordinates.
+		float radius = Math.Min(1F, 1F - ((empty - 2F) / Steps)) / Math.Abs(det);
+		float dx = (radius * MathF.Sqrt((gradient.M22 * gradient.M22) + (gradient.M21 * gradient.M21))) + 1, dy = (radius * MathF.Sqrt((gradient.M11 * gradient.M11) + (gradient.M12 * gradient.M12))) + 1;
+		float x = gradient.AnchorX + gradient.FractionX, y = gradient.AnchorY + gradient.FractionY;
+		Rectangle bounds = instance.Bounds;
+		if (!(dx < 1 << 20) || !(dy < 1 << 20) || !(Math.Abs(x) < 1 << 20) || !(Math.Abs(y) < 1 << 20))
+		{
+			return;
+		}
+
+		bounds.Intersect(Rectangle.FromLTRB((int)MathF.Floor(x - dx), (int)MathF.Floor(y - dy), (int)MathF.Ceiling(x + dx), (int)MathF.Ceiling(y + dy)));
+		if (bounds.Width > 0 && bounds.Height > 0)
+		{
+			instance = new GpuInstance(bounds.X, bounds.Y, bounds.Width, bounds.Height, instance.Paint, instance.Coverage);
+		}
 	}
 
 	/// <summary>Returns whether a gradient around a point has only opaque colours, and has them everywhere in an area.</summary>
@@ -460,13 +622,38 @@ internal sealed unsafe partial class GpuPicture
 				description.M21 = toCircle.M21;
 				description.M22 = toCircle.M22;
 
-				// The shader calculates with small numbers.
-				description.AnchorX = (int)Math.Max(-1e9, Math.Min(1e9, Math.Floor(centerX)));
-				description.AnchorY = (int)Math.Max(-1e9, Math.Min(1e9, Math.Floor(centerY)));
-				description.FractionX = (float)(centerX - description.AnchorX);
-				description.FractionY = (float)(centerY - description.AnchorY);
+				Anchor(ref description, centerX, centerY);
 				description.ScaleX = focus.X;
 				description.ScaleY = focus.Y;
+				if (!byDirection && gradient.Slope is { } slope)
+				{
+					// The part of the second colour is the distance from the centre times A0, plus A1.
+					float steep = 1F / (slope.End - slope.Start);
+					description.Color = slope.From;
+					description.WholeX = (int)slope.To;
+					description.A0 = MathCompat.SingleToInt32Bits(-steep);
+					description.A1 = MathCompat.SingleToInt32Bits((1F - slope.Start) * steep);
+					description.A2 = 1;
+				}
+
+				return true;
+
+			case PathGradientPaint gradient when gradient.TryDescribeFan(out float[] triangles, out uint[]? colors, out float[]? factors, out double centerX, out double centerY, out float focus):
+				description.Kind = GpuPaintKind.Fan;
+				description.Offset = colors is null ? this.Table(factors!) : this.Table(colors);
+				description.Stride = this.Table(triangles);
+				description.A0 = triangles.Length / 8;
+				description.A1 = colors is null ? 0 : 1;
+				Anchor(ref description, centerX, centerY);
+				description.ScaleX = focus;
+				return true;
+
+			case HatchPaint hatch:
+				// The eight by eight pixels that repeat.
+				description.Kind = GpuPaintKind.Hatch;
+				description.Offset = this.Table(hatch.Cells);
+				description.AnchorX = hatch.Origin.X;
+				description.AnchorY = hatch.Origin.Y;
 				return true;
 
 			case ICopyPaintSource pixels when pixels.TryGetSource(out PixelBuffer source, out int dx, out int dy):
@@ -503,6 +690,15 @@ internal sealed unsafe partial class GpuPicture
 
 			default:
 				return false;
+		}
+
+		// The shader calculates with small numbers.
+		static void Anchor(ref GpuPaint description, double x, double y)
+		{
+			description.AnchorX = (int)Math.Max(-1e9, Math.Min(1e9, Math.Floor(x)));
+			description.AnchorY = (int)Math.Max(-1e9, Math.Min(1e9, Math.Floor(y)));
+			description.FractionX = (float)(x - description.AnchorX);
+			description.FractionY = (float)(y - description.AnchorY);
 		}
 	}
 
@@ -637,7 +833,13 @@ internal sealed unsafe partial class GpuPicture
 
 		if (sampler.RemoteSource is { } remote && (image = this.Picture(remote)) is not null)
 		{
+			if ((shape.ScaleX > 1 || shape.ScaleY > 1) && this.TryReduce(sampler, bounds, ref description, ref image))
+			{
+				return true;
+			}
+
 			description.Kind = GpuPaintKind.SamplePicture;
+			description.Color = (uint)image!.Width | ((uint)image.Height << 16);
 			description.Offset = (uint)sampler.Origin.X;
 			description.Stride = (uint)sampler.Origin.Y;
 			part = new Rectangle(Point.Empty, shape.Source);
@@ -677,6 +879,105 @@ internal sealed unsafe partial class GpuPicture
 		return true;
 
 		static double Clamp(double value) => Math.Max(-1e9, Math.Min(1e9, value));
+	}
+
+	/// <summary>
+	/// Makes the paint of a reduced image a copy of its result, which passes over the columns and the rows calculate first:
+	/// together they read far fewer texels.
+	/// </summary>
+	private bool TryReduce(ImageSampler sampler, Rectangle region, ref GpuPaint description, ref GpuTexture? image)
+	{
+		if (!sampler.TryDescribe(out SamplerKernel kernel) || !kernel.AxisAligned)
+		{
+			return false;
+		}
+
+		int reach = (int)Math.Ceiling(2 * Math.Max(kernel.ScaleX, kernel.ScaleY));
+		Rectangle part = GpuOperations.Texels(sampler, kernel.Source, reach + 1, region);
+		if (part.IsEmpty)
+		{
+			return false;
+		}
+
+		if (this.Rent(region.Size) is not { } target)
+		{
+			return false;
+		}
+
+		(double u, double v) = sampler.TexelAt(region.X, region.Y);
+		GpuRecording now = this.recording;
+		int step = now.Steps.Extend(2);
+		now.Steps.Items[step] = new GpuStep
+		{
+			Area = new Rectangle(sampler.Origin.X + part.X, sampler.Origin.Y + part.Y, part.Width, part.Height),
+			Place = new Rectangle(0, 0, part.Width, region.Height),
+		};
+		AddTaps(ref now.Steps.Items[step], v - part.Y, kernel.DeviceToSource.M22, region.Height, part.Height, kernel.ScaleY);
+		now.Steps.Items[step + 1] = new GpuStep { Area = new Rectangle(0, 0, part.Width, region.Height), Place = new Rectangle(Point.Empty, region.Size) };
+		AddTaps(ref now.Steps.Items[step + 1], u - part.X, kernel.DeviceToSource.M11, region.Width, part.Width, kernel.ScaleX);
+		now.Reduced.Add(new GpuReduced { Source = image!, Target = target, Step = step });
+		image = target.Share();
+		description.Kind = GpuPaintKind.CopyPicture;
+		description.AnchorX = region.X;
+		description.AnchorY = region.Y;
+		return true;
+
+		void AddTaps(ref GpuStep pass, double origin, double move, int count, int size, float scale)
+		{
+			(int[] first, float[] weights, int taps) = GpuOperations.Taps(origin, move, count, size, kernel, scale);
+			int reads = 0;
+			for (int i = 0; i < first.Length; i++)
+			{
+				reads = Math.Max(reads, Pair(weights.AsSpan(i * taps, taps), default));
+			}
+
+			pass.Count = reads;
+			int start = now.Numbers.Extend(first.Length * 2 * reads);
+			pass.First = start / 2;
+			for (int i = 0; i < first.Length; i++)
+			{
+				Span<float> own = now.Numbers.Items.AsSpan(start + (i * 2 * reads), 2 * reads);
+				own.Clear();
+				Pair(weights.AsSpan(i * taps, taps), own);
+				for (int k = 0; k < own.Length; k += 2)
+				{
+					own[k] += first[i];
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// Makes one read between two texels of two weights with the same sign: the distance from the first texel, and the weight.
+	/// </summary>
+	/// <returns>The number of reads.</returns>
+	private static int Pair(ReadOnlySpan<float> weights, Span<float> reads)
+	{
+		int count = 0;
+		for (int i = 0; i < weights.Length; i++)
+		{
+			float weight = weights[i], distance = i;
+			if (weight == 0)
+			{
+				continue;
+			}
+
+			if (i + 1 < weights.Length && weight * weights[i + 1] > 0)
+			{
+				weight += weights[++i];
+				distance += weights[i] / weight;
+			}
+
+			if (!reads.IsEmpty)
+			{
+				reads[2 * count] = distance;
+				reads[(2 * count) + 1] = weight;
+			}
+
+			count++;
+		}
+
+		return count;
 	}
 
 	private static void CopyTexels(ImageSampler sampler, Rectangle part, Span<uint> to)

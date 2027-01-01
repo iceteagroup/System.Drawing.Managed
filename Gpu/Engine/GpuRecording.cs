@@ -12,6 +12,10 @@ internal sealed class GpuRecording
 	private const int MaxKeptBytes = 1 << 26;
 	private static readonly Stack<GpuRecording> Kept = new();
 
+	// Scratch memory of GroupAdded.
+	private readonly GpuList<GpuInstance> grouped = new();
+	private readonly GpuList<GpuDraw> runs = new();
+
 	public GpuList<GpuInstance> Instances { get; } = new();
 
 	public GpuList<GpuPaint> Paints { get; } = new();
@@ -23,8 +27,20 @@ internal sealed class GpuRecording
 
 	public GpuList<GpuBlur> Blurs { get; } = new();
 
+	/// <summary>Gets the images to reduce first.</summary>
+	public GpuList<GpuReduced> Reduced { get; } = new();
+
+	/// <summary>Gets the passes that reduce them.</summary>
+	public GpuList<GpuStep> Steps { get; } = new();
+
+	/// <summary>Gets the weights of these passes.</summary>
+	public GpuList<float> Numbers { get; } = new();
+
 	/// <summary>Gets or sets the rows of the texture that <see cref="Blurs"/> take.</summary>
 	public int BlurRows { get; set; }
+
+	/// <summary>Gets or sets its columns that they take.</summary>
+	public int BlurColumns { get; set; }
 
 	/// <summary>Gets or sets where the next blur goes: right of the last one, or below this row of blurs.</summary>
 	public Point NextBlur { get; set; }
@@ -89,6 +105,70 @@ internal sealed class GpuRecording
 		return (uint)first / 4;
 	}
 
+	/// <summary>
+	/// Draws the shapes that are added to the pixels by program, whatever their order: the sum is the same. The sparks of a
+	/// firework have several shapes each, and every change of the program costs time.
+	/// </summary>
+	public void GroupAdded()
+	{
+		GpuDraw[] draws = this.Draws.Items;
+		int to = 0;
+		for (int i = 0; i < this.Draws.Count;)
+		{
+			int end = i;
+			ulong programs = 0;
+			while (end < this.Draws.Count && IsAdded(draws[end]) && draws[end].Level == draws[i].Level
+				&& (end == i || draws[end].First == draws[end - 1].First + draws[end - 1].Count))
+			{
+				programs |= 1UL << (int)draws[end].Program;
+				end++;
+			}
+
+			if (end - i <= 2)
+			{
+				end = Math.Max(end, i + 1);
+				for (; i < end; i++)
+				{
+					draws[to++] = draws[i];
+				}
+
+				continue;
+			}
+
+			// There is at most one draw for every program: they fit where the draws were.
+			GpuInstance[] items = this.Instances.Items;
+			int first = draws[i].First, level = draws[i].Level, count = draws[end - 1].First + draws[end - 1].Count - first, next = first;
+			this.grouped.Count = 0;
+			this.grouped.Extend(count);
+			items.AsSpan(first, count).CopyTo(this.grouped.Items);
+			this.runs.Count = 0;
+			this.runs.Extend(end - i);
+			Array.Copy(draws, i, this.runs.Items, 0, end - i);
+			for (int program = 0; programs >> program != 0; program++)
+			{
+				int start = next;
+				for (int k = 0; k < this.runs.Count; k++)
+				{
+					GpuDraw run = this.runs.Items[k];
+					if ((int)run.Program == program)
+					{
+						this.grouped.Items.AsSpan(run.First - first, run.Count).CopyTo(items.AsSpan(next));
+						next += run.Count;
+					}
+				}
+
+				if (next > start)
+				{
+					draws[to++] = new GpuDraw { First = start, Count = next - start, Level = level, Program = (GpuProgram)program };
+				}
+			}
+
+			i = end;
+		}
+
+		this.Draws.Count = to;
+	}
+
 	/// <summary>Forgets everything.</summary>
 	/// <param name="gpu">The device that gets the textures back.</param>
 	public void Reset(GpuDevice gpu)
@@ -103,16 +183,31 @@ internal sealed class GpuRecording
 			}
 		}
 
+		for (int i = 0; i < this.Reduced.Count; i++)
+		{
+			ref GpuReduced image = ref this.Reduced.Items[i];
+			gpu.Return(image.Source);
+			gpu.Return(image.Target);
+			image = default;
+		}
+
+		this.Reduced.Count = 0;
+		this.Steps.Count = 0;
+		this.Numbers.Count = 0;
 		this.Instances.Count = 0;
 		this.Paints.Count = 0;
 		this.Data.Count = 0;
 		this.Draws.Count = 0;
 		this.Blurs.Count = 0;
 		this.BlurRows = 0;
+		this.BlurColumns = 0;
 		this.NextBlur = Point.Empty;
 		this.Tables.Clear();
 		this.Bounds = Rectangle.Empty;
 		this.Clear = null;
 		this.MaxLevel = 0;
 	}
+
+	private static bool IsAdded(in GpuDraw draw) => draw.Image is null && draw.Program is GpuProgram.AddBlend or GpuProgram.AddShape or GpuProgram.AddSolidShape
+		or GpuProgram.GradientAdd or GpuProgram.RadialAdd or GpuProgram.RadialSlopeAdd or GpuProgram.AddGradientShape or GpuProgram.AddRadialShape;
 }

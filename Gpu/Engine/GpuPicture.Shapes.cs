@@ -83,6 +83,7 @@ internal sealed unsafe partial class GpuPicture
 		}
 
 		now.NextBlur = new Point(at.X + width + 2, at.Y);
+		now.BlurColumns = Math.Max(now.BlurColumns, at.X + width + 2);
 		now.BlurRows = Math.Max(now.BlurRows, at.Y + height + 2);
 		int offset = now.AddData(checked(area.Width * area.Height));
 		Span<byte> to = now.Data.Items.AsSpan(offset, area.Width * area.Height);

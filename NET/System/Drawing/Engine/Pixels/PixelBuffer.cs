@@ -155,6 +155,12 @@ internal sealed unsafe class PixelBuffer
 	/// </summary>
 	public int KeptReads { get; set; }
 
+	/// <summary>
+	/// Gets or sets how many of the pixels images on the GPU had, since something last read or changed them
+	/// (<see cref="PixelAccelerator.KeepSource"/>).
+	/// </summary>
+	public long DrawnTexels { get; set; }
+
 	/// <summary>Gets a value indicating whether nothing has touched the pixels: they are all zero, and have no memory yet.</summary>
 	public bool IsBlank => this.blank;
 
@@ -330,11 +336,18 @@ internal sealed unsafe class PixelBuffer
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private byte[]? Home()
 	{
-		if (Volatile.Read(ref this.remote) is { } place)
+		while (Volatile.Read(ref this.remote) is { } place)
 		{
 			place.Fetch();
+
+			// Another thread that draws the bitmap may move the pixels out again: their memory stays the same.
+			if (Volatile.Read(ref this.data) is { } array)
+			{
+				return array;
+			}
 		}
-		else if (this.blank)
+
+		if (this.blank)
 		{
 			lock (this)
 			{

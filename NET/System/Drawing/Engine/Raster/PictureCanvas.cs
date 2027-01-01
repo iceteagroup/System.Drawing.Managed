@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Engine.Geometry;
 using System.Drawing.Engine.Paint;
 using System.Drawing.Engine.Pixels;
 
@@ -37,6 +38,22 @@ internal abstract class PictureCanvas : RemotePixels, IShapeCanvas
 	/// </summary>
 	public abstract void BeginShape(in CanvasShape shape);
 
+	/// <summary>Makes the next shape, of one colour, leave its coverage for <see cref="TakeCoverage"/>.</summary>
+	public abstract void KeepCoverage();
+
+	/// <summary>Returns the coverage of the shape after <see cref="KeepCoverage"/>, and its bytes.</summary>
+	public abstract object? TakeCoverage(out long size);
+
+	/// <summary>Adds the coverage of an earlier shape to one that has none yet.</summary>
+	/// <returns><see langword="false"/> when nothing was added: the shape has to be rasterized.</returns>
+	public abstract bool TryAddCoverage(object coverage);
+
+	/// <summary>Adds the stroke of a line to the shape, whose colour is opaque and replaces or hides the pixels.</summary>
+	/// <param name="lines">The points, in device coordinates.</param>
+	/// <param name="style">The pen.</param>
+	/// <param name="limit">The pixels that may change.</param>
+	public abstract void Stroke(Polylines lines, in CanvasStroke style, Rectangle limit);
+
 	/// <summary>
 	/// Makes the next rectangles of the shape, up to <see cref="EndShape"/>, those the GPU blurs a coverage in.
 	/// </summary>
@@ -46,6 +63,13 @@ internal abstract class PictureCanvas : RemotePixels, IShapeCanvas
 	/// <param name="deviation">The standard deviation in pixels.</param>
 	/// <returns><see langword="false"/> when it is too large for the GPU.</returns>
 	public abstract bool BeginBlur(Rectangle area, ReadOnlySpan<byte> coverage, int stride, float deviation);
+
+	/// <summary>Adds the pixels whose centres are in a parallelogram.</summary>
+	/// <param name="corner">A corner, in pixels from the upper left corner of the first one.</param>
+	/// <param name="right">The next corner.</param>
+	/// <param name="down">The corner on the other side.</param>
+	/// <param name="area">The pixels of the target around it.</param>
+	public abstract void Box(PointF corner, PointF right, PointF down, Rectangle area);
 
 	/// <summary>Makes the next rectangles have the coverage they are given.</summary>
 	public abstract void EndShape();

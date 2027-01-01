@@ -14,6 +14,9 @@ internal abstract class RemotePixels
 	/// </summary>
 	public abstract void Fetch();
 
+	/// <summary>Waits until everything is drawn. The pixels stay where they are.</summary>
+	public abstract void Finish();
+
 	/// <summary>Moves the pixels of an area within it.</summary>
 	/// <returns><see langword="false"/> when nothing changed.</returns>
 	public abstract bool TryMove(Rectangle area, int dx, int dy);

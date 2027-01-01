@@ -89,7 +89,8 @@ public class PictureTests : GpuTest
 			path.AddRectangle(new Rectangle(130, 60, 200, 200));
 			g.FillPath(translucent, path);
 			g.DrawPath(pen, path);
-			g.DrawPath(Pens.Black, path);
+			using Pen thin = new(Color.FromArgb(250, 0, 0, 0));
+			g.DrawPath(thin, path);
 			pen.DashStyle = DashStyle.Dash;
 			g.DrawLine(pen, 3, 290, 390, 7);
 			g.FillPie(translucent, 200, 100, 180, 180, 30, 250);
@@ -375,6 +376,30 @@ public class PictureTests : GpuTest
 				}
 			}
 		}
+	}
+
+	[Fact]
+	public void SyncWaitsAndLeavesThePixelsOnTheGpu()
+	{
+		Start();
+		GpuAcceleration.Mode = GpuMode.Full;
+		using Bitmap b = new(Width, Height, PixelFormat.Format32bppPArgb);
+		using Graphics g = Graphics.FromImage(b);
+		g.Flush(FlushIntention.Sync);
+		g.Clear(Color.Red);
+		g.Flush(FlushIntention.Sync);
+		GpuPicture picture = Assert.IsType<GpuPicture>(b.Raster.Remote);
+		Assert.Equal(0, picture.Recorded);
+		g.FillRectangle(Brushes.Blue, 0, 0, 10, 10);
+		Assert.Equal(1, picture.Recorded);
+		g.Flush(FlushIntention.Sync);
+		g.Flush(FlushIntention.Sync);
+		Assert.Equal(0, picture.Recorded);
+		Assert.Same(picture, b.Raster.Remote);
+		Assert.Equal(Color.Blue.ToArgb(), b.GetPixel(0, 0).ToArgb());
+		Assert.Equal(Color.Red.ToArgb(), b.GetPixel(Width - 1, Height - 1).ToArgb());
+		Assert.Null(b.Raster.Remote);
+		g.Flush(FlushIntention.Sync);
 	}
 
 	[Fact]
@@ -680,6 +705,33 @@ public class PictureTests : GpuTest
 				g.DrawString("add", font, brush, 10 + (i * 15), 100);
 			}
 		},
+		["sparks"] = g =>
+		{
+			// Programs take turns; added shapes are drawn by program, the others stay in order.
+			g.Clear(Color.FromArgb(10, 20, 60));
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using SolidBrush brush = new(Color.FromArgb(120, 255, 90, 30));
+			using LinearGradientBrush linear = new(new Point(0, 0), new Point(400, 300), Color.FromArgb(90, Color.Teal), Color.FromArgb(40, Color.Yellow));
+			using GraphicsPath circle = new();
+			circle.AddEllipse(-40, -40, 80, 80);
+			using PathGradientBrush radial = new(circle) { CenterColor = Color.FromArgb(150, Color.White), SurroundColors = new[] { Color.FromArgb(0, 0, 60, 255) } };
+			for (int pass = 0; pass < 3; pass++)
+			{
+				g.AdditiveBlending = pass != 1;
+				for (int i = 0; i < 9; i++)
+				{
+					g.BlurRadius = i % 3 * 3;
+					g.ResetTransform();
+					g.FillEllipse(brush, 10 + (i * 33), 20 + (i * 20) + (pass * 40), 50, 50);
+					g.FillRoundedRectangle(linear, new RectangleF(300 - (i * 33), 10 + (i * 22), 90, 60), new SizeF(20, 20));
+					g.BlurRadius = 0;
+					g.FillRectangle(linear, 20 * i, 200 - (i * 10), 13, 17);
+					g.TranslateTransform(50 + (i * 35), 60 + (pass * 70));
+					g.FillEllipse(radial, -40, -40, 80, 80);
+					g.FillRectangle(radial, -38, -38, 76, 76);
+				}
+			}
+		},
 		["clipped glows"] = g =>
 		{
 			g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -734,6 +786,34 @@ public class PictureTests : GpuTest
 			g.FillRectangle(sweep, -100, -100, 200, 200);
 			sweep.CenterPoint = new PointF(40, 30);
 			g.FillEllipse(sweep, -140, -140, 280, 280);
+		},
+		["polygons"] = static g =>
+		{
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			PointF[] points = new PointF[] { new(70, 0), new(35, 60), new(-35, 60), new(-70, 0), new(-35, -60), new(35, -60) };
+			g.TranslateTransform(90, 80);
+			using (PathGradientBrush brush = new(points) { CenterColor = Color.White, SurroundColors = new[] { Color.Red, Color.Lime, Color.Blue, Color.FromArgb(90, 255, 255, 0), Color.Fuchsia, Color.Aqua } })
+			{
+				g.FillPolygon(brush, points);
+				brush.Blend = new Blend(3) { Factors = new[] { 0F, 0.8F, 1F }, Positions = new[] { 0F, 0.3F, 1F } };
+				brush.FocusScales = new PointF(0.3F, 0.3F);
+				brush.CenterPoint = new PointF(20, 10);
+				g.TranslateTransform(150, 20);
+				g.RotateTransform(25);
+				g.ScaleTransform(0.9F, 1.1F);
+				g.FillPolygon(brush, points);
+				brush.FocusScales = new PointF(1, 1);
+				g.TranslateTransform(-130, 110);
+				g.FillRectangle(brush, -50, -50, 100, 100);
+			}
+
+			// One colour at the corners, and a centre point on a side.
+			using PathGradientBrush one = new(points) { CenterColor = Color.Navy, SurroundColors = new[] { Color.Gold }, CenterPoint = new PointF(0, 60) };
+			g.TranslateTransform(170, 20);
+			g.FillPolygon(one, points);
+			one.CenterPoint = new PointF(-10, 5);
+			g.ScaleTransform(-0.5F, 0.5F);
+			g.FillPolygon(one, points);
 		},
 	};
 

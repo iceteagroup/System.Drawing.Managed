@@ -282,7 +282,8 @@ internal static unsafe class GpuOperations
 
 	private static int Bits(float value) => *(int*)&value;
 
-	private static int BoxSize(float deviation) => (int)Math.Floor((deviation * 3.0 * Math.Sqrt(2.0 * Math.PI) / 4.0) + 0.5);
+	/// <summary>Returns the size of the first two of the three boxes of a blur (BlurPlan.FromBoxSize).</summary>
+	public static int BoxSize(float deviation) => (int)Math.Floor((deviation * 3.0 * Math.Sqrt(2.0 * Math.PI) / 4.0) + 0.5);
 
 	/// <summary>Records one axis: <paramref name="lines"/> lines of <paramref name="length"/> pixels.</summary>
 	private static void BlurAxis(GpuDevice gpu, string shader, string id, float deviation, BlurEdge edge, int lines, int length, bool rows, string source, string result)
@@ -314,7 +315,7 @@ internal static unsafe class GpuOperations
 	/// The taps of one axis (ImageSampler.BuildTaps): per output pixel the first texel and the weights, those
 	/// outside the source left out (transparent).
 	/// </summary>
-	private static (int[] First, float[] Weights, int Taps) Taps(double origin, double step, int count, int size, in SamplerKernel kernel, float scale)
+	public static (int[] First, float[] Weights, int Taps) Taps(double origin, double step, int count, int size, in SamplerKernel kernel, float scale)
 	{
 		int taps = TapCount(kernel, scale);
 		float radius = Radius(kernel) * scale;

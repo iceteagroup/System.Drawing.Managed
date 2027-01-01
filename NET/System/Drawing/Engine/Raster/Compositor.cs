@@ -263,9 +263,13 @@ internal sealed partial class Compositor
 	public void FillBands(Polylines bands, float pixelCenter)
 	{
 		Arguments.ThrowIfNull(bands);
-		if (this.Canvas != null)
+		if (this.Canvas is { } canvas)
 		{
-			this.FillFigures(bands, FillRule.NonZero, true, pixelCenter);
+			if (!this.TryFillCanvasBands(canvas, bands, pixelCenter))
+			{
+				this.FillFigures(bands, FillRule.NonZero, true, pixelCenter);
+			}
+
 			return;
 		}
 
@@ -304,6 +308,14 @@ internal sealed partial class Compositor
 		if (this.Canvas is { } canvas)
 		{
 			this.BeginCanvas(canvas);
+			if (!antialias && HairlineRasterizer.TryGetRun(lines, bounds, pixelCenter, out Rectangle run))
+			{
+				// A grid line: one rectangle instead of one for every pixel of a vertical line.
+				this.CanvasFill(canvas, run.X, run.Y, run.Width, run.Height, 255);
+				canvas.End();
+				return;
+			}
+
 			var canvasSink = new CanvasSink(this, canvas);
 			(this.hairlineRasterizer ??= new HairlineRasterizer()).Rasterize(lines, bounds, antialias, pixelCenter, ref canvasSink);
 			canvas.End();
