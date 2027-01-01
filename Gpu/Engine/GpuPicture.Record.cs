@@ -16,8 +16,11 @@ internal sealed unsafe partial class GpuPicture
 	// picture (GpuEngine.MaxPixels) more.
 	private const int MaxInstances = 1 << 16;
 
-	/// <summary>The shapes after which the first part is drawn; every further part of the same pixels has four times as many.</summary>
+	/// <summary>The shapes after which the first part is drawn.</summary>
 	private const int FirstInstances = 1 << 10;
+
+	/// <summary>The shapes of every further part: few enough that little is left to draw after the last one is recorded.</summary>
+	private const int NextInstances = 1 << 12;
 	private const int MaxDataBytes = 1 << 24;
 
 	/// <summary>The size from which a rectangle is worth another pipeline.</summary>
@@ -89,7 +92,7 @@ internal sealed unsafe partial class GpuPicture
 		int most = this.partInstances < MaxInstances && this.engine.IsShared ? MaxInstances : this.partInstances;
 		if (this.recording.Instances.Count >= most || this.recording.Data.Count >= MaxDataBytes)
 		{
-			this.partInstances = Math.Min(this.partInstances * 4, MaxInstances);
+			this.partInstances = Math.Max(this.partInstances, NextInstances);
 			this.EndText();
 			this.Flush();
 		}
