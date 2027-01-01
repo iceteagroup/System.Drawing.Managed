@@ -209,7 +209,8 @@ internal sealed unsafe class JxlColorConverter
 		x = (logarithm + (Vector.ConvertToSingle(power) * (1f / (1 << 23)))) * exponent;
 
 		Vector<int> whole = Vector.ConvertToInt32(x);
-		whole += Vector.GreaterThan(Vector.ConvertToSingle(whole), x);
+		// Not whole += GreaterThan(...): Mono's ahead-of-time compiler (the browser) makes invalid LLVM code of a comparison of floats added to integers.
+		whole = Vector.ConditionalSelect(Vector.GreaterThan(Vector.ConvertToSingle(whole), x), whole - Vector<int>.One, whole);
 		Vector<float> scale = Vector.AsVectorSingle((whole + new Vector<int>(127)) * (1 << 23));
 		x -= Vector.ConvertToSingle(whole);
 		Vector<float> numerator = ((((x + new Vector<float>(1.01749063e+01f)) * x) + new Vector<float>(4.88687798e+01f)) * x) + new Vector<float>(9.85506591e+01f);
