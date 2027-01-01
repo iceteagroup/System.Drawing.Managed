@@ -440,7 +440,8 @@ internal sealed unsafe partial class GpuPicture
 		};
 
 		// Shapes are small: they look their colours up.
-		GpuProgram? wide = ramp == GpuProgram.Radial && description.A2 == 1 ? GpuProgram.RadialSlope : ramp;
+		GpuProgram? wide = ramp == GpuProgram.Radial && description.A2 == 1 ? GpuProgram.RadialSlope
+			: description.Kind is GpuPaintKind.CopyPicture or GpuPaintKind.ScalePicture ? GpuProgram.Picture : ramp;
 		GpuDraw draw = new() { First = this.first };
 		int firstDraw = now.Draws.Count;
 		for (int i = this.first; i < this.first + count; i++)

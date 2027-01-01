@@ -58,6 +58,15 @@ internal enum GpuProgram
 	/// <summary><see cref="AddShape"/> of one colour.</summary>
 	AddSolidShape,
 
+	/// <summary><see cref="Plain"/> with the pixels of another picture, or these times a colour.</summary>
+	Picture,
+
+	/// <summary><see cref="Picture"/>, but it replaces the pixels.</summary>
+	PictureCover,
+
+	/// <summary><see cref="Picture"/>, but the colours are added.</summary>
+	PictureAdd,
+
 	/// <summary><see cref="Plain"/> with a gradient along a line.</summary>
 	Gradient,
 

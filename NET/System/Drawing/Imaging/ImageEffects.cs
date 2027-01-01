@@ -156,6 +156,11 @@ namespace System.Drawing.Imaging
 				return;
 			}
 
+			if (graphics.TryDrawShadow(shape, color, radius, offset))
+			{
+				return;
+			}
+
 			Vector2 shift = Vector2.TransformNormal(new Vector2(offset.X, offset.Y), m);
 			int pad = BlurPlan.Create(deviation).Reach + 1;
 

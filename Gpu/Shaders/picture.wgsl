@@ -533,6 +533,35 @@ fn fsCubic(v: ImageVarying) -> @location(0) vec4<f32> {
 	return vec4<f32>(clamp(sum.xyz, vec3<f32>(0.0), vec3<f32>(a)) * v.amount.x, max(a * v.amount.x, v.amount.y));
 }
 
+// Another picture, pixel for pixel: as it is, times a colour, or its alpha times one. Layers are large.
+struct PictureVarying {
+	@builtin(position) position: vec4<f32>,
+	@location(0) @interpolate(flat) factors: vec4<f32>,
+	@location(1) @interpolate(flat) anchor: vec3<i32>,     // The pixel (0, 0), and 1 for the alpha.
+	@location(2) @interpolate(flat) coverage: f32,
+}
+
+@vertex
+fn vsPicture(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> PictureVarying {
+	let i = instances[index];
+	let p = paints[i.paint];
+	let at = place(i, corner);
+	let scales = p.kind == SCALE_PICTURE;
+	var v: PictureVarying;
+	v.position = vec4<f32>(at.x / globals.size.x * 2.0 - 1.0, 1.0 - at.y / globals.size.y * 2.0, 0.0, 1.0);
+	v.factors = select(vec4<f32>(1.0), p.matrix, scales) * 255.0;
+	v.anchor = vec3<i32>(p.anchor, select(0, 1, scales && p.stride == 1u));
+	v.coverage = f32(i.coverage & 0xffu) / 255.0;
+	return v;
+}
+
+@fragment
+fn fsPicture(v: PictureVarying) -> @location(0) vec4<f32> {
+	let c = textureLoad(image, vec2<i32>(v.position.xy) - v.anchor.xy, 0);
+	let scaled = floor(select(c, c.wwww, v.anchor.z != 0) * v.factors + 0.5);
+	return select(floor(scaled * v.coverage + 0.5), scaled, v.coverage == 1.0) / 255.0;
+}
+
 @fragment
 fn fsReplace(v: Varying) -> @location(0) vec4<f32> {
 	let c = color(paintOf(v), vec2<i32>(v.position.xy)) / 255.0;

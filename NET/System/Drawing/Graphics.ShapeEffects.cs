@@ -91,6 +91,76 @@ public sealed partial class Graphics
 
 	private bool IsGpuCanvas => Engine.DrawingExtras.Used && Engine.PixelAccelerator.Current is not null && this.recorder is null;
 
+	/// <summary>Draws a shadow as a shape with a blur, when the GPU package draws: a layer for it would take longer.</summary>
+	/// <param name="shape">The shape.</param>
+	/// <param name="color">The colour.</param>
+	/// <param name="radius">The standard deviation of the blur, in world units.</param>
+	/// <param name="offset">The offset, in world units.</param>
+	/// <returns><see langword="false"/> when nothing was drawn.</returns>
+	internal bool TryDrawShadow(GraphicsPath shape, Color color, float radius, PointF offset)
+	{
+		if (!this.IsGpuCanvas || this.additiveBlending || this.CompositingMode != Drawing2D.CompositingMode.SourceOver || this.CompositingQuality == Drawing2D.CompositingQuality.GammaCorrected
+			|| !this.GetCompositor(this.FillPixelCenter).HasShapes)
+		{
+			return false;
+		}
+
+		GraphicsState state = this.Save();
+		try
+		{
+			this.BlurRadius = radius;
+			this.TranslateTransform(offset.X, offset.Y);
+			using SolidBrush brush = new(color);
+			if (!TryGetEllipse(shape, out RectangleF ellipse) || !this.CanCalculateEllipses || !this.TryFillShape(brush, ellipse, ellipse.Size))
+			{
+				this.FillPath(brush, shape);
+			}
+		}
+		finally
+		{
+			this.Restore(state);
+		}
+
+		return true;
+	}
+
+	/// <summary>Returns the rectangle of a path that is what <see cref="GraphicsPath.AddEllipse(RectangleF)"/> adds.</summary>
+	private static bool TryGetEllipse(GraphicsPath path, out RectangleF ellipse)
+	{
+		ellipse = default;
+		if (path.PointCount != 13)
+		{
+			return false;
+		}
+
+		Engine.Geometry.PathGeometry geometry = path.ToGeometry();
+		ReadOnlySpan<PointF> points = geometry.Points;
+		ellipse = RectangleF.FromLTRB(Math.Min(points[0].X, points[6].X), Math.Min(points[3].Y, points[9].Y), Math.Max(points[0].X, points[6].X), Math.Max(points[3].Y, points[9].Y));
+		if (!(ellipse.Width > 0F) || !(ellipse.Height > 0F))
+		{
+			return false;
+		}
+
+		using GraphicsPath added = new();
+		added.AddEllipse(ellipse);
+		Engine.Geometry.PathGeometry expected = added.ToGeometry();
+		if (!geometry.Types.SequenceEqual(expected.Types))
+		{
+			return false;
+		}
+
+		float tolerance = Math.Max(ellipse.Width, ellipse.Height) * 1e-5F;
+		for (int i = 0; i < points.Length; i++)
+		{
+			if (!(Math.Abs(points[i].X - expected.Points[i].X) <= tolerance) || !(Math.Abs(points[i].Y - expected.Points[i].Y) <= tolerance))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	private void SetEffects(Compositor compositor, ShapeEffects effects)
 	{
 		float deviation = 0F;
