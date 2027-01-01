@@ -49,6 +49,7 @@ internal sealed class PathGradientDescription
 	private readonly PointF[] points;
 	private uint[] surroundColors = [0xFFFFFFFFu];
 	private PointF? centerPoint;
+	private PointF? centroid;
 	private PointF focusScales;
 	private PaintWrapMode wrapMode = PaintWrapMode.Clamp;
 	private Matrix3x2 transform = Matrix3x2.Identity;
@@ -81,7 +82,6 @@ internal sealed class PathGradientDescription
 
 		this.points = (PointF[])points.Clone();
 		this.Rectangle = RectangleF.FromLTRB(minX, minY, maxX, maxY);
-		this.Centroid = ComputeCentroid(this.points);
 	}
 
 	/// <summary>Gets a copy of the boundary points.</summary>
@@ -92,7 +92,7 @@ internal sealed class PathGradientDescription
 
 	/// <summary>Gets the area centroid of the boundary (the vertex average when the area is zero).</summary>
 	/// <remarks>GDI+ parity: unverified (GDI+ documents "the centroid of the boundary path"; area versus vertex centroid).</remarks>
-	public PointF Centroid { get; }
+	public PointF Centroid => this.centroid ??= ComputeCentroid(this.points);
 
 	/// <summary>Gets or sets the centre point; defaults to <see cref="Centroid"/>.</summary>
 	/// <exception cref="ArgumentException">A coordinate is not finite.</exception>

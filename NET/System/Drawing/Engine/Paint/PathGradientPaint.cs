@@ -1378,7 +1378,7 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 		int n = this.sectorCount;
 		int sign = 0;
 		bool consistent = true;
-		double angle = 0;
+		int up = 0, down = 0;
 		for (int i = 0; i < n; i++)
 		{
 			PointF v0 = description.PointAt(i);
@@ -1394,20 +1394,23 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 			this.det[i] = cross;
 			double inv = cross != 0 ? 1 / cross : 0;
 			this.invDet[i] = MathCompat.IsFinite(inv) ? inv : 0;
-			angle += Math.Atan2(cross, (ax * bx) + (ay * by));
+			up += ay < 0 && by >= 0 ? 1 : 0;
+			down += ay >= 0 && by < 0 ? 1 : 0;
 			if (cross != 0)
 			{
 				int s = Math.Sign(cross);
 				consistent &= sign == 0 || s == sign;
 				sign = s;
 			}
-			else if ((ax * bx) + (ay * by) < 0)
+			else if ((ax * bx) + (ay * by) <= 0)
 			{
-				// The centre lies on this edge: the fan folds back.
+				// The centre lies on this edge or is a point of it: the fan folds back.
 				consistent = false;
 			}
 		}
 
-		return consistent && sign != 0 && Math.Abs(Math.Abs(angle) - (2 * Math.PI)) < 1e-6;
+		// When every edge turns the same way, by less than half a turn, it is once around when the ray to the right is
+		// crossed once.
+		return consistent && sign != 0 && (sign > 0 ? up : down) == 1;
 	}
 }
