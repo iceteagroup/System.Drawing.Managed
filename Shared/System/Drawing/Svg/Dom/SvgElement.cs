@@ -147,6 +147,17 @@ internal sealed class SvgElement : SvgNode
 		this.children.Add(node);
 	}
 
+	// Replaces the children: nodes can come from another element, which must not be used after it.
+	internal void SetChildren(IEnumerable<SvgNode> nodes)
+	{
+		SvgNode[] added = nodes.ToArray();
+		this.children?.Clear();
+		foreach (SvgNode node in added)
+		{
+			this.AppendChild(node);
+		}
+	}
+
 	/// <inheritdoc/>
 	public override string ToString() => this.Id is { } id ? $"<{this.LocalName} id=\"{id}\">" : $"<{this.LocalName}>";
 }

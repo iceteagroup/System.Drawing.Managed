@@ -42,7 +42,7 @@ public sealed class MarkupDocument
 	private StyleComputer styles = null!;
 	private Box root = null!;
 
-	// The source of Markdown, and what it was parsed to. HTML keeps its elements.
+	// The source, and what Markdown was parsed to.
 	private string source = string.Empty;
 	private List<MarkdownBlock> markdown = new();
 	private SvgElement body = null!;
@@ -109,7 +109,7 @@ public sealed class MarkupDocument
 	/// <summary>Creates a document from Markdown.</summary>
 	/// <param name="text">
 	/// The text: CommonMark, with the tables, task lists, strikethrough and bare links of GitHub. HTML in it is shown as
-	/// text.
+	/// text, except the tags of <see cref="MarkupStyle.TagHandlers"/>.
 	/// </param>
 	/// <param name="font">The font of the text; its size is that of <c>1em</c>.</param>
 	/// <param name="style">The look, or <see langword="null"/> for the default one.</param>
@@ -120,7 +120,6 @@ public sealed class MarkupDocument
 		Arguments.ThrowIfNull(text);
 		var document = new MarkupDocument(true, font, style);
 		document.source = text;
-		document.markdown = MarkdownParser.Parse(text);
 		document.Build();
 		return document;
 	}
@@ -138,7 +137,7 @@ public sealed class MarkupDocument
 	{
 		Arguments.ThrowIfNull(html);
 		var document = new MarkupDocument(false, font, style);
-		document.body = HtmlReader.Read(html, document.styleSheets);
+		document.source = html;
 		document.Build();
 		return document;
 	}
@@ -161,7 +160,7 @@ public sealed class MarkupDocument
 		if (text.Length > 0)
 		{
 			string next = this.source + text;
-			this.markdown = MarkdownParser.Continue(this.markdown, this.source, next);
+			this.markdown = MarkdownParser.Continue(this.markdown, this.source, next, this.style.TagNames);
 			this.source = next;
 			this.BuildBlocks();
 		}
@@ -520,17 +519,27 @@ public sealed class MarkupDocument
 
 	private void Build()
 	{
+		// The source is read again: the tags of the application can be others, and what it gave for them is in the elements.
+		if (!this.isMarkdown)
+		{
+			this.styleSheets.Clear();
+			this.body = HtmlReader.Read(this.source, this.styleSheets, this.style.TagNames);
+		}
+
 		this.styles = new StyleComputer(this.font, this.style, this.isMarkdown, this.styleSheets);
 		if (this.isMarkdown)
 		{
+			this.markdown = MarkdownParser.Parse(this.source, this.style.TagNames);
 			var old = new List<Block>(this.blocks);
 			this.blocks.Clear();
 			this.BuildBlocks(old);
 			return;
 		}
 
+		var extender = new MarkupExtender(this.style, isMarkdown: false);
+		extender.Apply(this.body);
 		BoxStyle bodyStyle = this.styles.Compute(this.body, this.styles.Initial);
-		var builder = new BoxBuilder(this.styles, this.style.ImageResolver);
+		var builder = new BoxBuilder(this.styles, this.style.ImageResolver, extender);
 		foreach (MarkupObject target in this.objects)
 		{
 			builder.Reusable.Enqueue(target);
@@ -565,9 +574,11 @@ public sealed class MarkupDocument
 			parent.AppendChild(block.Element);
 		}
 
+		var extender = new MarkupExtender(this.style, isMarkdown: true);
 		for (int i = kept; i < this.markdown.Count; i++)
 		{
 			MarkupTree.AddBlock(this.markdown[i], parent, this.style.ObjectNames);
+			extender.Apply((SvgElement)parent.Children[i]);
 		}
 
 		this.styles.TreeChanged();
@@ -590,7 +601,7 @@ public sealed class MarkupDocument
 		for (int i = kept; i < this.markdown.Count; i++)
 		{
 			var element = (SvgElement)parent.Children[i];
-			var builder = new BoxBuilder(this.styles, this.style.ImageResolver);
+			var builder = new BoxBuilder(this.styles, this.style.ImageResolver, extender);
 			while (reusable.Count > 0)
 			{
 				builder.Reusable.Enqueue(reusable.Dequeue());

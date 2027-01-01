@@ -49,6 +49,25 @@ internal sealed class MarkdownSpan(MarkdownEmphasis emphasis, IReadOnlyList<Mark
 	public IReadOnlyList<MarkdownInline> Inlines { get; } = inlines;
 }
 
+/// <summary>An HTML tag that the application shows (<see cref="MarkupStyle.TagHandlers"/>).</summary>
+internal sealed class MarkdownTag(string name, IReadOnlyList<KeyValuePair<string, string>> attributes, string start, string end, IReadOnlyList<MarkdownInline> inlines) : MarkdownInline
+{
+	/// <summary>Gets the name, in lowercase.</summary>
+	public string Name { get; } = name;
+
+	/// <summary>Gets the attributes.</summary>
+	public IReadOnlyList<KeyValuePair<string, string>> Attributes { get; } = attributes;
+
+	/// <summary>Gets the source of the start tag.</summary>
+	public string Start { get; } = start;
+
+	/// <summary>Gets the source of the end tag, empty when there is none.</summary>
+	public string End { get; } = end;
+
+	/// <summary>Gets the content.</summary>
+	public IReadOnlyList<MarkdownInline> Inlines { get; } = inlines;
+}
+
 /// <summary>A link, or an image (its content is the alternative text).</summary>
 internal sealed class MarkdownLink(string url, string? title, bool isImage, IReadOnlyList<MarkdownInline> inlines) : MarkdownInline
 {

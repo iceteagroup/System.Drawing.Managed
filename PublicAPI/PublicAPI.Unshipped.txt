@@ -189,6 +189,22 @@ System.Drawing.Markup.MarkupStyle.SelectionColor.get -> System.Drawing.Color
 System.Drawing.Markup.MarkupStyle.SelectionColor.set -> void
 System.Drawing.Markup.MarkupStyle.StyleSheet.get -> string?
 System.Drawing.Markup.MarkupStyle.StyleSheet.set -> void
+System.Drawing.Markup.MarkupHighlight
+System.Drawing.Markup.MarkupHighlight.BackColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupHighlight.FontStyle.get -> System.Drawing.FontStyle
+System.Drawing.Markup.MarkupHighlight.ForeColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupHighlight.Length.get -> int
+System.Drawing.Markup.MarkupHighlight.MarkupHighlight() -> void
+System.Drawing.Markup.MarkupHighlight.MarkupHighlight(int start, int length, System.Drawing.Color foreColor, System.Drawing.FontStyle fontStyle = System.Drawing.FontStyle.Regular, System.Drawing.Color backColor = default(System.Drawing.Color)) -> void
+System.Drawing.Markup.MarkupHighlight.Start.get -> int
+System.Drawing.Markup.MarkupStyle.CodeHighlighter.get -> System.Func<string!, string!, System.Collections.Generic.IEnumerable<System.Drawing.Markup.MarkupHighlight>?>?
+System.Drawing.Markup.MarkupStyle.CodeHighlighter.set -> void
+System.Drawing.Markup.MarkupStyle.TagHandlers.get -> System.Collections.Generic.IDictionary<string!, System.Func<System.Drawing.Markup.MarkupTag!, System.Drawing.Markup.MarkupTagContent?>!>!
+System.Drawing.Markup.MarkupTag
+System.Drawing.Markup.MarkupTag.Attributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+System.Drawing.Markup.MarkupTag.Name.get -> string!
+System.Drawing.Markup.MarkupTag.Text.get -> string!
+System.Drawing.Markup.MarkupTagContent
 System.Drawing.Svg.SvgLimits.MaxLayerPixels.get -> long
 System.Drawing.Svg.SvgLimits.MaxLayerPixels.set -> void
 System.Drawing.Svg.SvgLimits.MaxReferenceInstances.get -> int
@@ -503,6 +519,10 @@ static System.Drawing.Imaging.ImageFormat.JpegXl.get -> System.Drawing.Imaging.I
 static System.Drawing.Imaging.ImageFormat.Psd.get -> System.Drawing.Imaging.ImageFormat!
 static System.Drawing.Markup.MarkupDocument.FromHtml(string! html, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
 static System.Drawing.Markup.MarkupDocument.FromMarkdown(string! text, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
+static System.Drawing.Markup.MarkupTagContent.FromContent(string? style = null) -> System.Drawing.Markup.MarkupTagContent!
+static System.Drawing.Markup.MarkupTagContent.FromHtml(string! html) -> System.Drawing.Markup.MarkupTagContent!
+static System.Drawing.Markup.MarkupTagContent.FromObject(System.Drawing.SizeF size, object? tag = null, bool isBlock = false) -> System.Drawing.Markup.MarkupTagContent!
+static System.Drawing.Markup.MarkupTagContent.FromText(string! text, string? style = null) -> System.Drawing.Markup.MarkupTagContent!
 static System.Drawing.Text.CssTextMeasurer.Measure(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, System.Drawing.Text.CssTextOptions? options = null) -> System.Drawing.Text.CssTextMetrics!
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, out int charactersFitted, out int linesFilled, float dpi = 96) -> System.Drawing.SizeF

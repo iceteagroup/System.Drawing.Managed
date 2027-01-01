@@ -4,8 +4,8 @@ namespace System.Drawing.Markup;
 
 /// <summary>
 /// Room a <see cref="MarkupDocument"/> leaves for something the application shows itself, such as a control: a fenced
-/// Markdown block whose name is in <see cref="MarkupStyle.ObjectNames"/>, or an HTML <c>object</c> element with a
-/// <c>name</c>. This is an extension of System.Drawing.Managed.
+/// Markdown block whose name is in <see cref="MarkupStyle.ObjectNames"/>, an HTML <c>object</c> element with a
+/// <c>name</c>, or a tag whose handler returned <see cref="MarkupTagContent.FromObject"/>. This is an extension of System.Drawing.Managed.
 /// </summary>
 /// <remarks>
 /// The application sets the <see cref="Size"/> and lays the document out, which sets the <see cref="Bounds"/>. When text
@@ -27,10 +27,10 @@ public sealed class MarkupObject
 	/// <summary>Gets the name.</summary>
 	public string Name { get; }
 
-	/// <summary>Gets what follows the name of the fenced block, or the <c>title</c> of the element.</summary>
+	/// <summary>Gets what follows the name of the fenced block, or the <c>title</c> of the element or tag.</summary>
 	public string Info { get; internal set; } = string.Empty;
 
-	/// <summary>Gets the text of the fenced block or of the element.</summary>
+	/// <summary>Gets the text of the fenced block, of the element or of the tag.</summary>
 	public string Text { get; internal set; } = string.Empty;
 
 	/// <summary>Gets a value indicating whether the end of the fenced block was read: false while its text is still arriving.</summary>

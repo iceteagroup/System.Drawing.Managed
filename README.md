@@ -1247,12 +1247,39 @@ string selected = document.GetText(start, length);
   are only reported. An image that arrives later goes in with `SetImage`.
 - The fenced code blocks named in `MarkupStyle.ObjectNames` are left to the application: `Objects` has their text and
   the place to show a chart, a card or a control in, of the size the application gives.
+- `MarkupStyle.CodeHighlighter` colors code, and `MarkupStyle.TagHandlers` shows tags of the application: see below.
 - The font size is in CSS pixels; `Scale` is the units of the drawing per CSS pixel (1.5 on a display at 150 %).
 - Metafiles, PDF pages and printed pages get text and shapes, with the text where the screen has it. Metafiles record it
   as EMF+ text; other players than SDM lay that text out themselves, so words can be slightly off in them.
 
+The application can color code. SDM has no rules for any language: the function gets the language (`cs` for ` ```cs `) and
+the code, in Markdown and in the `<pre><code class="language-cs">` of HTML, and returns the parts that look different. The
+text stays the same, so it wraps, selects and copies as before:
+
+```csharp
+style.CodeHighlighter = (language, code) => language != "cs" ? null        // null: as without the function
+    : Regex.Matches(code, @"\b(class|return|var)\b").Cast<Match>()
+        .Select(m => new MarkupHighlight(m.Index, m.Length, Color.Blue, FontStyle.Bold));
+```
+
+It can also show tags of its own, in HTML and in Markdown, by their name:
+
+```csharp
+// Hello <mention id="5">Ann</mention>, sales are <spark values="1,4,2"/> today.
+style.TagHandlers["mention"] = tag => MarkupTagContent.FromText("@" + tag.Text, "color: teal; font-weight: bold");
+style.TagHandlers["spark"] = tag => MarkupTagContent.FromObject(new SizeF(60, 14), tag.Attributes["values"]);
+```
+
+- `FromContent` keeps what is between the tags, with a style; `FromText` and `FromHtml` show something else instead. All
+  three are text of the document, and the rules of the style sheets for the name of the tag apply to them.
+- `FromObject` leaves room, in the line or as a block. The application draws in it, or puts a control there: it is in
+  `Objects`, as the fenced blocks of `ObjectNames` are.
+- A handler that returns null leaves the tag as it is without one.
+- In Markdown a tag begins and ends in one paragraph, heading or table cell. Without its end it is text, and so are the
+  tags that have no handler.
+
 Markdown is CommonMark's blocks and inlines with GitHub's tables, task lists, strikethrough and bare links. HTML in
-Markdown is shown as text, never interpreted; link reference definitions (`[a]: url`) and syntax colors are not
+Markdown is shown as text, except the tags of `TagHandlers`; link reference definitions (`[a]: url`) are not
 supported. HTML has the elements of documents and mail, `<style>` and `style` with type, class, id, attribute and
 structural selectors, `!important`, fonts, colors, margins, padding, borders, widths, lists, tables with spans and
 collapsed borders, `inline-block` and flexbox (`flex`, `flex-wrap`, `gap`, `order`, `justify-content`, `align-items`,
