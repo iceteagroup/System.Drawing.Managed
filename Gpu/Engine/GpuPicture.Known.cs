@@ -36,7 +36,9 @@ internal sealed unsafe partial class GpuPicture
 			return false;
 		}
 
-		shape.Data.CopyTo(now.Data.Items, now.Data.Extend(shape.Data.Length));
+		// First the place: the array may be another one after it.
+		int data = now.Data.Extend(shape.Data.Length);
+		shape.Data.CopyTo(now.Data.Items, data);
 		int first = now.Instances.Extend(shape.Instances.Length);
 		Span<GpuInstance> to = now.Instances.Items.AsSpan(first, shape.Instances.Length);
 		shape.Instances.CopyTo(to);
