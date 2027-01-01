@@ -23,6 +23,7 @@ public class UploadTests : GpuTest
 			for (int round = 0; round < 12; round++)
 			{
 				int shapes = round % 3 == 0 ? 3000 : 20;
+				// Every layer is rounded again: on a Radeon Pro WX 2100 two pixels are off by 2.
 				AssertSame(1, () =>
 				{
 					Bitmap bitmap = new(300, 280, PixelFormat.Format32bppPArgb);
@@ -48,7 +49,7 @@ public class UploadTests : GpuTest
 					}
 
 					return bitmap;
-				});
+				}, others: 4);
 			}
 		}
 		finally
