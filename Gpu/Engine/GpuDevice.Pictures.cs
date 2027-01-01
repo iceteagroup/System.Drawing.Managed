@@ -45,6 +45,15 @@ internal sealed unsafe partial class GpuDevice
 		}
 	}
 
+	/// <summary>Returns whether a picture of this size can be here, and come back to memory in one buffer.</summary>
+	public bool Holds(int width, int height)
+	{
+		// 64 million pixels are 256 MB, and a picture that others read needs them twice.
+		const long MaxPixels = 1 << 26;
+		long stride = ((width * 4L) + 255) & ~255L;
+		return Math.Max(width, height) <= this.MaxTextureSize && (long)width * height <= MaxPixels && (ulong)(stride * height) <= this.limits.MaxBufferSize;
+	}
+
 	/// <summary>Gets the largest width and height of the texture of the blurs.</summary>
 	public int BlurTextureSize => Math.Min(4096, this.MaxTextureSize);
 

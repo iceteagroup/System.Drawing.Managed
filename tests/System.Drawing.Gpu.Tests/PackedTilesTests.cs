@@ -101,6 +101,25 @@ public class PackedTilesTests : GpuTest
 		}));
 	}
 
+	[Fact]
+	public void ALargePicture()
+	{
+		AssertSame(1, () =>
+		{
+			// More than the 16 million pixels that other operations take.
+			Bitmap b = new(4352, 4096, PixelFormat.Format32bppPArgb);
+			using (Graphics g = Graphics.FromImage(b))
+			{
+				g.SmoothingMode = SmoothingMode.AntiAlias;
+				g.Clear(Color.White);
+				g.FillPolygon(Brushes.Navy, [new PointF(3.5F, 7.25F), new PointF(4300, 900), new PointF(3100.5F, 4090), new PointF(60, 2500)]);
+			}
+
+			Assert.Equal(GpuAcceleration.Mode == GpuMode.Full, b.Raster.Remote is not null);
+			return b;
+		});
+	}
+
 	private static GraphicsPath Shapes()
 	{
 		Random random = new(7);

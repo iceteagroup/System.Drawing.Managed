@@ -97,7 +97,9 @@ internal sealed partial class Compositor
 			}
 
 			// Large areas inside need no calculation: the hole of an outline has no coverage, the middle of a filled box all.
-			const int MinimumInside = 16;
+			// A filled middle is worth a rectangle of its own only from a size on: between the edges of many shapes, each one
+			// makes the GPU change its program twice.
+			const int MinimumInside = 16, MinimumFilled = 1 << 15;
 			Rectangle inside = Rectangle.Empty;
 			if (shape.Line > 0)
 			{
@@ -109,7 +111,8 @@ internal sealed partial class Compositor
 				inside = shape.GetInside((shape.Radii * 0.3F) + new System.Numerics.Vector2((3 * shape.Deviation) + 1), bounds);
 			}
 
-			if (inside.Width < MinimumInside || inside.Height < MinimumInside)
+			if (inside.Width < MinimumInside || inside.Height < MinimumInside
+				|| (shape.Line <= 0 && shape.Deviation <= 0 && (long)inside.Width * inside.Height < MinimumFilled))
 			{
 				inside = Rectangle.Empty;
 			}

@@ -17,7 +17,7 @@ internal sealed class GpuEngine : PixelAccelerator
 	/// <summary>Smaller results never start or use the GPU: the CPU needs less time than a job on any GPU.</summary>
 	private const int MinimumPixels = 1 << 16;
 
-	/// <summary>Larger bitmaps are drawn in memory: their pixels would not fit one buffer of many GPUs.</summary>
+	/// <summary>Larger images come from memory, and operations on larger bitmaps run there: many GPUs have no buffer for them.</summary>
 	public const int MaxPixels = 1 << 24;
 
 	// Flags of AcceleratorTiming.Slot, above the slots of GpuSpeed.
@@ -237,9 +237,9 @@ internal sealed class GpuEngine : PixelAccelerator
 		long pixels = (long)source.Width * source.Height;
 		texels = Math.Min(texels, pixels);
 		GpuDevice? gpu = this.device;
-		if (texels < Small || pixels > MaxPixels || this.state != State.Ready || gpu is null || source.IsExternal || source.IsBlank || source.IsLocked
+		if (texels < Small || this.state != State.Ready || gpu is null || source.IsExternal || source.IsBlank || source.IsLocked
 			|| source.Layout is not (PixelLayout.Format32bppPArgb or PixelLayout.Format32bppArgb or PixelLayout.Format32bppRgb or PixelLayout.Format24bppRgb)
-			|| Math.Max(source.Width, source.Height) > gpu.MaxTextureSize)
+			|| !gpu.Holds(source.Width, source.Height))
 		{
 			return;
 		}
@@ -324,7 +324,7 @@ internal sealed class GpuEngine : PixelAccelerator
 
 		if (area.Width <= 0 || area.Height <= 0 || buffer.IsLocked
 			|| buffer.Layout is not (PixelLayout.Format32bppPArgb or PixelLayout.Format32bppArgb or PixelLayout.Format32bppRgb)
-			|| Math.Max(buffer.Width, buffer.Height) > gpu!.MaxTextureSize || (long)buffer.Width * buffer.Height > MaxPixels)
+			|| !gpu!.Holds(buffer.Width, buffer.Height))
 		{
 			return null;
 		}
@@ -402,7 +402,7 @@ internal sealed class GpuEngine : PixelAccelerator
 			}
 		}
 
-		GpuPicture? picture = this.Picture(buffer, area);
+		GpuPicture? picture = (long)buffer.Width * buffer.Height > MaxPixels ? null : this.Picture(buffer, area);
 		picture?.IsKept = true;
 		return picture;
 	}

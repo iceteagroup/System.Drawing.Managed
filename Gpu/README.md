@@ -100,7 +100,7 @@ GPU. With the pixels read back after every frame, windows full of text, enlarged
 the CPU, and large rotated photos half to a third of the time. Time your application with both settings. These stay on the
 CPU:
 
-- Bitmaps with a clip or a size below 65,536 pixels (256 x 256), and bitmaps above 16 million pixels.
+- Bitmaps with a clip or a size below 65,536 pixels (256 x 256), and bitmaps above 64 million pixels (16 million with `GpuMode.Auto`).
 - Pixel formats other than `Format32bppPArgb`, `Format32bppArgb` and `Format32bppRgb`.
 - A bitmap that is read again and again while one `Graphics` draws into it, after the fifth time. Reads after
   at least 16 drawing calls, or after drawing twice the pixels of the bitmap (glows count more), do not count.
