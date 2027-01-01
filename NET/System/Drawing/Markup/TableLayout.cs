@@ -15,6 +15,15 @@ internal sealed record TableCell(Box Box, int Row, int Column, int RowSpan, int 
 /// <param name="Group">The group it is in, or null.</param>
 internal sealed record TableRow(Box Box, Box? Group);
 
+/// <summary>A border of a table whose borders collapse.</summary>
+/// <param name="Line">The line it is in the middle of, in the table: as wide as the widest border there.</param>
+/// <param name="IsHorizontal">Whether the line is above or below cells.</param>
+/// <param name="Width">The width of the border.</param>
+/// <param name="Style">The style.</param>
+/// <param name="Color">The color.</param>
+/// <param name="Level">What it is a border of: 0 for the table, 1 for a group of rows, 2 for a row, 3 for a cell.</param>
+internal readonly record struct TableBorder(RectangleF Line, bool IsHorizontal, float Width, BoxBorderStyle Style, Color Color, int Level);
+
 /// <summary>The rows and columns of a table.</summary>
 internal sealed class TableGrid
 {
@@ -80,6 +89,179 @@ internal sealed class TableGrid
 	/// <summary>Gets or sets the height of the captions.</summary>
 	public float CaptionHeight { get; set; }
 
+	/// <summary>
+	/// Returns the borders of a table that is laid out and whose borders collapse. Where some meet, the one browsers show
+	/// (CSS 2.1, 17.6.2.1) comes last: the widest, then the one of a cell, then the first.
+	/// </summary>
+	/// <param name="table">The box of the table.</param>
+	/// <returns>The borders, in the order to draw them.</returns>
+	public List<TableBorder> GetBorders(Box table)
+	{
+		var borders = new List<TableBorder>();
+		if (this.ColumnCount == 0)
+		{
+			return borders;
+		}
+
+		var all = new RectangleF(0F, this.CaptionHeight, table.Width, table.Height - this.CaptionHeight);
+		float leftLine = this.ColumnLines[table.Style.RightToLeft ? this.ColumnCount : 0], rightLine = this.ColumnLines[table.Style.RightToLeft ? 0 : this.ColumnCount];
+		if (!table.Style.Hidden)
+		{
+			Add(table.Style, all, new BoxSides<float> { Top = this.RowLines[0], Right = rightLine, Bottom = this.RowLines[this.Rows.Count], Left = leftLine }, 0);
+		}
+
+		// The cells that go on below the row, by their place among the cells.
+		var open = new List<(TableCell Cell, RectangleF Bounds)>();
+		int next = 0;
+		for (int i = 0; i < this.Rows.Count; i++)
+		{
+			TableRow row = this.Rows[i];
+			var bounds = new RectangleF(row.Box.X + (row.Group?.X ?? 0F), row.Box.Y + (row.Group?.Y ?? 0F), row.Box.Width, row.Box.Height);
+			var lines = new BoxSides<float> { Top = this.RowLines[i], Right = rightLine, Bottom = this.RowLines[i + 1], Left = leftLine };
+			BoxStyle? group = row.Group is { Style: { Hidden: false, HasDecoration: true } } ? row.Group.Style : null;
+			BoxStyle? own = row.Box.Style is { Hidden: false, HasDecoration: true } ? row.Box.Style : null;
+			AddRow(this.IsFirst(i) ? group : null, BoxSide.Top, 1);
+			AddRow(own, BoxSide.Top, 2);
+
+			open.RemoveAll(item => item.Cell.Row + item.Cell.RowSpan <= i + 1);
+			for (; next < this.Cells.Count && this.Cells[next].Row == i; next++)
+			{
+				TableCell cell = this.Cells[next];
+				var place = new RectangleF(bounds.X + cell.Box.X, bounds.Y + cell.Box.Y, cell.Box.Width, cell.Box.Height);
+				if (!cell.Box.Style.Hidden)
+				{
+					Add(cell.Box.Style, place, cell.Box.SharedBorders ?? default, 3);
+				}
+
+				if (cell.RowSpan > 1)
+				{
+					open.Add((cell, place));
+				}
+			}
+
+			AddRow(this.IsLast(i) ? group : null, BoxSide.Bottom, 1);
+			AddRow(own, BoxSide.Bottom, 2);
+			AddEnds(group, 1);
+			AddEnds(own, 2);
+
+			void AddRow(BoxStyle? style, BoxSide side, int level)
+			{
+				if (style is not null)
+				{
+					AddRowLine(borders, style, side, bounds, lines, open, level);
+				}
+			}
+
+			void AddEnds(BoxStyle? style, int level)
+			{
+				if (style is not null)
+				{
+					AddSide(style, BoxSide.Left, bounds, lines, level);
+					AddSide(style, BoxSide.Right, bounds, lines, level);
+				}
+			}
+		}
+
+		// The sort keeps the order of equal ones only with their index.
+		int[] order = new int[borders.Count];
+		for (int i = 0; i < order.Length; i++)
+		{
+			order[i] = i;
+		}
+
+		Array.Sort(order, (a, b) =>
+		{
+			TableBorder first = borders[a], second = borders[b];
+			int result = first.Width.CompareTo(second.Width);
+			result = result != 0 ? result : GetStrength(first.Style).CompareTo(GetStrength(second.Style));
+			result = result != 0 ? result : first.Level.CompareTo(second.Level);
+			return result != 0 ? result : b.CompareTo(a);
+		});
+		var sorted = new List<TableBorder>(order.Length);
+		foreach (int index in order)
+		{
+			sorted.Add(borders[index]);
+		}
+
+		return sorted;
+
+		static int GetStrength(BoxBorderStyle style) => style switch
+		{
+			BoxBorderStyle.Dotted => 0,
+			BoxBorderStyle.Dashed => 1,
+			_ => 2,
+		};
+
+		void Add(BoxStyle style, RectangleF box, BoxSides<float> lines, int level)
+		{
+			AddSide(style, BoxSide.Top, box, lines, level);
+			AddSide(style, BoxSide.Left, box, lines, level);
+			AddSide(style, BoxSide.Right, box, lines, level);
+			AddSide(style, BoxSide.Bottom, box, lines, level);
+		}
+
+		void AddSide(BoxStyle style, BoxSide side, RectangleF box, BoxSides<float> lines, int level)
+		{
+			if (style.BorderWidth(side) > 0F)
+			{
+				borders.Add(CreateBorder(style, side, box, lines, level));
+			}
+		}
+	}
+
+	private bool IsFirst(int row) => row == 0 || this.Rows[row - 1].Group != this.Rows[row].Group;
+
+	private bool IsLast(int row) => row == this.Rows.Count - 1 || this.Rows[row + 1].Group != this.Rows[row].Group;
+
+	private static TableBorder CreateBorder(BoxStyle style, BoxSide side, RectangleF box, BoxSides<float> lines, int level)
+	{
+		float width = style.BorderWidth(side);
+		bool isHorizontal = side is BoxSide.Top or BoxSide.Bottom;
+
+		// It ends where one as wide across it does, in the middle of a wider line.
+		float start = GetRest(isHorizontal ? lines.Left : lines.Top), end = GetRest(isHorizontal ? lines.Right : lines.Bottom);
+		RectangleF line = side switch
+		{
+			BoxSide.Top => new RectangleF(box.X + start, box.Y, box.Width - start - end, lines.Top),
+			BoxSide.Bottom => new RectangleF(box.X + start, box.Bottom - lines.Bottom, box.Width - start - end, lines.Bottom),
+			BoxSide.Left => new RectangleF(box.X, box.Y + start, lines.Left, box.Height - start - end),
+			_ => new RectangleF(box.Right - lines.Right, box.Y + start, lines.Right, box.Height - start - end),
+		};
+		return new TableBorder(line, isHorizontal, width, style.BorderStyles[side], style.BorderColors[side] ?? style.Color, level);
+
+		float GetRest(float across) => Math.Max(0F, across - width) / 2F;
+	}
+
+	// The line above or below a row, without the cells it would go through.
+	private static void AddRowLine(List<TableBorder> borders, BoxStyle style, BoxSide side, RectangleF row, BoxSides<float> lines, List<(TableCell Cell, RectangleF Bounds)> open, int level)
+	{
+		if (style.BorderWidth(side) <= 0F)
+		{
+			return;
+		}
+
+		open.Sort(static (a, b) => a.Bounds.X.CompareTo(b.Bounds.X));
+		TableBorder whole = CreateBorder(style, side, row, lines, level);
+		float left = whole.Line.X;
+		foreach ((TableCell cell, RectangleF bounds) in open)
+		{
+			// Up to the middle of the lines beside the cell.
+			BoxSides<float> beside = cell.Box.SharedBorders ?? default;
+			AddPart(bounds.X + (beside.Left / 2F));
+			left = Math.Max(left, bounds.Right - (beside.Right / 2F));
+		}
+
+		AddPart(whole.Line.Right);
+
+		void AddPart(float right)
+		{
+			if (right > left)
+			{
+				borders.Add(whole with { Line = new RectangleF(left, whole.Line.Y, right - left, whole.Line.Height) });
+			}
+		}
+	}
+
 	private void PlaceCells()
 	{
 		// For each column, the row after the last one a cell above takes.
@@ -130,6 +312,11 @@ internal sealed class TableGrid
 		{
 			Widen(this.RowLines, i, this.Rows[i].Box.Style.BorderWidth(BoxSide.Top));
 			Widen(this.RowLines, i + 1, this.Rows[i].Box.Style.BorderWidth(BoxSide.Bottom));
+			if (this.Rows[i].Group is { } group)
+			{
+				Widen(this.RowLines, i, this.IsFirst(i) ? group.Style.BorderWidth(BoxSide.Top) : 0F);
+				Widen(this.RowLines, i + 1, this.IsLast(i) ? group.Style.BorderWidth(BoxSide.Bottom) : 0F);
+			}
 		}
 
 		foreach (TableCell cell in this.Cells)

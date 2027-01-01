@@ -60,7 +60,10 @@ internal sealed class MarkupPainter : IDisposable
 	/// <param name="box">The box.</param>
 	/// <param name="x">The left edge of the box around it.</param>
 	/// <param name="y">The top edge of the box around it.</param>
-	public void Draw(Box box, float x, float y)
+	public void Draw(Box box, float x, float y) => this.Draw(box, x, y, true);
+
+	// The background and borders of a cell are drawn before, with those of the table.
+	private void Draw(Box box, float x, float y, bool hasDecoration)
 	{
 		x += box.X;
 		y += box.Y;
@@ -82,9 +85,17 @@ internal sealed class MarkupPainter : IDisposable
 		{
 			float captions = box.Grid?.CaptionHeight ?? 0F;
 			var bounds = new RectangleF(x, y + captions, box.Width, box.Height - captions);
-			if (this.IsVisible(bounds.Y, bounds.Height))
+			if (hasDecoration && this.IsVisible(bounds.Y, bounds.Height))
 			{
-				this.DrawBox(style, bounds);
+				// The borders of a table that collapse are drawn with those of its cells.
+				if (box.Grid is not null && style.Collapse)
+				{
+					this.DrawBackground(style, this.Snap(bounds));
+				}
+				else
+				{
+					this.DrawBox(style, bounds);
+				}
 			}
 
 			if (box.Marker is { } marker)
@@ -105,9 +116,16 @@ internal sealed class MarkupPainter : IDisposable
 				y + box.Height - style.BorderWidth(BoxSide.Bottom))));
 		}
 
-		foreach (Box child in GetShown(box))
+		if (box.Grid is { } grid)
 		{
-			this.Draw(child, x, y + box.ContentOffset);
+			this.DrawTable(box, grid, x, y);
+		}
+		else
+		{
+			foreach (Box child in GetShown(box))
+			{
+				this.Draw(child, x, y + box.ContentOffset);
+			}
 		}
 
 		if (state is not null)
@@ -230,19 +248,30 @@ internal sealed class MarkupPainter : IDisposable
 		}
 
 		bounds = this.Snap(bounds);
-		if (style.BackColor.A != 0 && bounds.Width > 0F && bounds.Height > 0F)
+		this.DrawBackground(style, bounds);
+		this.DrawBorders(style, bounds, hasLeft, hasRight);
+	}
+
+	private void DrawBackground(BoxStyle style, RectangleF bounds)
+	{
+		if (style.BackColor.A == 0 || bounds.Width <= 0F || bounds.Height <= 0F)
 		{
-			if (style.Radius > 0F)
-			{
-				using GraphicsPath path = CreateRounded(bounds, style.Radius);
-				this.graphics.FillPath(this.GetBrush(style.BackColor), path);
-			}
-			else
-			{
-				this.Fill(style.BackColor, bounds);
-			}
+			return;
 		}
 
+		if (style.Radius > 0F)
+		{
+			using GraphicsPath path = CreateRounded(bounds, style.Radius);
+			this.graphics.FillPath(this.GetBrush(style.BackColor), path);
+		}
+		else
+		{
+			this.Fill(style.BackColor, bounds);
+		}
+	}
+
+	private void DrawBorders(BoxStyle style, RectangleF bounds, bool hasLeft = true, bool hasRight = true)
+	{
 		float top = this.SnapWidth(style.BorderWidth(BoxSide.Top)), bottom = this.SnapWidth(style.BorderWidth(BoxSide.Bottom));
 		float left = hasLeft ? this.SnapWidth(style.BorderWidth(BoxSide.Left)) : 0F, right = hasRight ? this.SnapWidth(style.BorderWidth(BoxSide.Right)) : 0F;
 		Color color = style.BorderColors.Top ?? style.Color;
@@ -277,6 +306,111 @@ internal sealed class MarkupPainter : IDisposable
 		float between = Math.Max(0F, bounds.Height - top - bottom);
 		this.DrawBorder(style.BorderColors.Left ?? style.Color, style.BorderStyles.Left, new RectangleF(bounds.X, bounds.Y + top, left, between), false);
 		this.DrawBorder(style.BorderColors.Right ?? style.Color, style.BorderStyles.Right, new RectangleF(bounds.Right - right, bounds.Y + top, right, between), false);
+	}
+
+	// A table in the layers of CSS 2.1, 17.5.1: a cell of several rows is above the backgrounds of all of them.
+	private void DrawTable(Box table, TableGrid grid, float x, float y)
+	{
+		foreach (Box caption in grid.Captions)
+		{
+			this.Draw(caption, x, y);
+		}
+
+		bool collapse = table.Style.Collapse;
+		if (!collapse)
+		{
+			Box? group = null;
+			foreach (TableRow row in grid.Rows)
+			{
+				if (row.Group is not null && row.Group != group)
+				{
+					this.DrawRowBorders(row.Group, x, y);
+				}
+
+				group = row.Group;
+				this.DrawRowBorders(row.Box, x + (group?.X ?? 0F), y + (group?.Y ?? 0F));
+			}
+		}
+
+		foreach (TableCell cell in grid.Cells)
+		{
+			// The background of a row is that of the cells that start in it.
+			TableRow row = grid.Rows[cell.Row];
+			PointF origin = GetOrigin(row);
+			var bounds = new RectangleF(x + origin.X + cell.Box.X, y + origin.Y + cell.Box.Y, cell.Box.Width, cell.Box.Height);
+			if (!this.IsVisible(bounds.Y, bounds.Height))
+			{
+				continue;
+			}
+
+			RectangleF snapped = this.Snap(bounds);
+			if (row.Group is { Style.Hidden: false })
+			{
+				this.DrawBackground(row.Group.Style, snapped);
+			}
+
+			if (!row.Box.Style.Hidden)
+			{
+				this.DrawBackground(row.Box.Style, snapped);
+			}
+
+			if (!cell.Box.Style.Hidden)
+			{
+				this.DrawBackground(cell.Box.Style, snapped);
+				if (!collapse)
+				{
+					this.DrawBorders(cell.Box.Style, snapped);
+				}
+			}
+		}
+
+		if (collapse)
+		{
+			foreach (TableBorder border in grid.GetBorders(table))
+			{
+				RectangleF line = border.Line;
+				line.Offset(x, y);
+				if (this.IsVisible(line.Y, line.Height))
+				{
+					this.DrawCollapsedBorder(border, line);
+				}
+			}
+		}
+
+		foreach (TableCell cell in grid.Cells)
+		{
+			PointF origin = GetOrigin(grid.Rows[cell.Row]);
+			this.Draw(cell.Box, x + origin.X, y + origin.Y, false);
+		}
+
+		static PointF GetOrigin(TableRow row) => new(row.Box.X + (row.Group?.X ?? 0F), row.Box.Y + (row.Group?.Y ?? 0F));
+	}
+
+	private void DrawRowBorders(Box box, float x, float y)
+	{
+		if (!box.Style.Hidden && box.Style.HasDecoration)
+		{
+			this.DrawBorders(box.Style, this.Snap(new RectangleF(x + box.X, y + box.Y, box.Width, box.Height)));
+		}
+	}
+
+	// A border is in the middle of a line made for the widest one.
+	private void DrawCollapsedBorder(TableBorder border, RectangleF line)
+	{
+		line = this.Snap(line);
+		float width = this.SnapWidth(border.Width);
+		if (border.IsHorizontal)
+		{
+			float top = line.Y + ((line.Height - width) / 2F);
+			line = new RectangleF(line.X, this.snaps ? this.SnapY(top) : top, line.Width, width);
+		}
+		else
+		{
+			float left = line.X + ((line.Width - width) / 2F);
+			line = new RectangleF(this.snaps ? this.SnapX(left) : left, line.Y, width, line.Height);
+		}
+
+		this.DrawBorder(border.Color, border.Style, line, border.IsHorizontal);
 	}
 
 	private static Pen CreatePen(Color color, float width, BoxBorderStyle style) => new(color, width)

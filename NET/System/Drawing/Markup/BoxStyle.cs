@@ -171,7 +171,7 @@ internal sealed class BoxStyle
 	public float FontSize;
 	public bool Bold;
 
-	/// <summary>The weight set on the font of the document, or 0; a <c>font-weight</c> replaces it.</summary>
+	/// <summary>The weight, from the font of the document or a <c>font-weight</c>, or 0 for that of <see cref="Bold"/>.</summary>
 	public int Weight;
 	public bool Italic;
 	public bool Underline;
