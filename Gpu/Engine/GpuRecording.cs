@@ -115,11 +115,12 @@ internal sealed class GpuRecording
 		int to = 0;
 		for (int i = 0; i < this.Draws.Count;)
 		{
-			int end = i, programs = 0;
+			int end = i;
+			ulong programs = 0;
 			while (end < this.Draws.Count && IsAdded(draws[end]) && draws[end].Level == draws[i].Level
 				&& (end == i || draws[end].First == draws[end - 1].First + draws[end - 1].Count))
 			{
-				programs |= 1 << (int)draws[end].Program;
+				programs |= 1UL << (int)draws[end].Program;
 				end++;
 			}
 

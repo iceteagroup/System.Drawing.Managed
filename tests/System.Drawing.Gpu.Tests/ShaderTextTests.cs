@@ -39,6 +39,34 @@ public class ShaderTextTests : GpuTest
 		}
 	}
 
+	/// <summary>Shapes that are added to the pixels are drawn by program: none of them is lost, whatever its number.</summary>
+	[Fact]
+	public void AddedShapesOfEveryProgram() => AssertSame(12, others: 1500, draw: () =>
+	{
+		Bitmap bitmap = new(360, 320, PixelFormat.Format32bppPArgb);
+		using Graphics g = Graphics.FromImage(bitmap);
+		g.Clear(Color.Black);
+		g.SmoothingMode = SmoothingMode.AntiAlias;
+		g.AdditiveBlending = true;
+		using SolidBrush even = new(Color.FromArgb(60, 200, 40, 90));
+		for (int i = 0; i < 4; i++)
+		{
+			Rectangle place = new(10 + (80 * i), 10 + (20 * i), 90, 200);
+			using GraphicsPath round = new();
+			round.AddEllipse(place);
+			using PathGradientBrush glow = new(round) { CenterPoint = new PointF(place.X + 45, place.Y + 100), CenterColor = Color.FromArgb(140, Color.Gold), SurroundColors = [Color.FromArgb(0, Color.Gold)] };
+			using LinearGradientBrush line = new(place, Color.FromArgb(90, Color.Navy), Color.FromArgb(90, Color.Green), 30F);
+			g.FillEllipse(glow, place);
+			g.FillEllipse(line, place);
+			g.FillEllipse(even, place);
+			g.FillRectangle(glow, place);
+			g.FillRectangle(line, place);
+			g.FillRectangle(even, place);
+		}
+
+		return bitmap;
+	});
+
 	[Fact]
 	public void WhatIsInterpolatedStaysSo()
 	{
