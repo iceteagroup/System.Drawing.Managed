@@ -192,6 +192,51 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	}
 
 	/// <inheritdoc/>
+	public override void Finish()
+	{
+		GpuRead? read = null;
+		if (this.engine.Take(this.gpu))
+		{
+			try
+			{
+				this.engine.Run(() =>
+				{
+					if (this.closed || (this.recording.IsEmpty && this.texture is null))
+					{
+						return;
+					}
+
+					// One pixel of the picture is there when all of it is drawn.
+					this.Draw(Rectangle.Empty);
+					this.partInstances = FirstPart;
+					read = this.gpu.Read(this.texture!, new Rectangle(0, 0, 1, 1));
+				});
+			}
+			finally
+			{
+				this.engine.Exit();
+			}
+		}
+
+		if (read is null)
+		{
+			return;
+		}
+
+		// Other threads can draw while this one waits.
+		this.engine.Run(this.gpu, () => read.Wait(this.engine.IsShared));
+		if (this.engine.Take(this.gpu))
+		{
+			this.gpu.Return(read);
+			this.engine.Exit();
+		}
+		else
+		{
+			read.Free();
+		}
+	}
+
+	/// <inheritdoc/>
 	public override bool TryMove(Rectangle area, int dx, int dy)
 	{
 		if (!this.TryDraw())

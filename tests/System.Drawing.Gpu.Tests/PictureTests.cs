@@ -378,6 +378,30 @@ public class PictureTests : GpuTest
 	}
 
 	[Fact]
+	public void SyncWaitsAndLeavesThePixelsOnTheGpu()
+	{
+		Start();
+		GpuAcceleration.Mode = GpuMode.Full;
+		using Bitmap b = new(Width, Height, PixelFormat.Format32bppPArgb);
+		using Graphics g = Graphics.FromImage(b);
+		g.Flush(FlushIntention.Sync);
+		g.Clear(Color.Red);
+		g.Flush(FlushIntention.Sync);
+		GpuPicture picture = Assert.IsType<GpuPicture>(b.Raster.Remote);
+		Assert.Equal(0, picture.Recorded);
+		g.FillRectangle(Brushes.Blue, 0, 0, 10, 10);
+		Assert.Equal(1, picture.Recorded);
+		g.Flush(FlushIntention.Sync);
+		g.Flush(FlushIntention.Sync);
+		Assert.Equal(0, picture.Recorded);
+		Assert.Same(picture, b.Raster.Remote);
+		Assert.Equal(Color.Blue.ToArgb(), b.GetPixel(0, 0).ToArgb());
+		Assert.Equal(Color.Red.ToArgb(), b.GetPixel(Width - 1, Height - 1).ToArgb());
+		Assert.Null(b.Raster.Remote);
+		g.Flush(FlushIntention.Sync);
+	}
+
+	[Fact]
 	public void MemoryOfTheCallerIsCompleteAfterFlushAndDispose()
 	{
 		Start();

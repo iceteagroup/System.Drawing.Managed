@@ -92,7 +92,7 @@ colours, gradients, blending, images and blurs, for all shapes of a picture toge
 `GetPixel`, `Save`, or drawing the bitmap into one that is in memory. A bitmap drawn into another one on the GPU, such as
 a layer, is not copied back at all. `ImageEffects.ApplyOpacityMask` on all of a layer leaves it there too. A bitmap in memory that is drawn repeatedly, such as a photo, gets a copy on the GPU until
 it changes, is disposed, or 256 MB of others were drawn after it. A `Bitmap` over your own memory (`scan0`) is complete after `Graphics.Flush` and
-`Graphics.Dispose`.
+`Graphics.Dispose`. `Graphics.Flush(FlushIntention.Sync)` waits until the GPU has drawn everything, and leaves the pixels there.
 
 It is never chosen for you, because it does not measure. On an Apple M1 at 1920 x 1080 it drew 15 animated games and
 effects in less time than the CPU, all of them, from 1.3 to 15 times as fast: many shapes, glows and gradients, kept on the

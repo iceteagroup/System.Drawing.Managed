@@ -54,13 +54,18 @@ public sealed partial class Graphics
 	/// <summary>
 	/// Forces execution of all pending graphics operations, waiting or not, as specified, to return before the
 	/// operations finish. This library draws synchronously, so there is nothing pending: the call only checks that the
-	/// <see cref="Graphics"/> is not disposed.
+	/// <see cref="Graphics"/> is not disposed. Only a graphics card that draws whole pictures works while the program
+	/// goes on: <see cref="FlushIntention.Sync"/> waits until it has drawn everything.
 	/// </summary>
 	/// <param name="intention">Whether the method returns immediately or waits for the operations to finish.</param>
 	public void Flush(FlushIntention intention)
 	{
 		this.ThrowIfDisposed();
 		this.FinishCanvas();
+		if (intention == FlushIntention.Sync && Engine.DrawingExtras.Used)
+		{
+			this.compositor?.Target?.Remote?.Finish();
+		}
 
 		// A graphics of a device context or a window (Windows) copies what was drawn to it.
 		this.FlushDeviceContext();
