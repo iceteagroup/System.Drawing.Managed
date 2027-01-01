@@ -71,7 +71,9 @@ public class PackedTilesTests : GpuTest
 	{
 		AssertSame(1, () => Draw(true, g =>
 		{
-			using FontFamily family = new("DejaVu Sans");
+			// Another font takes its place where it is missing.
+			using Font font = new("DejaVu Sans", 15);
+			FontFamily family = font.FontFamily;
 			using GraphicsPath path = new();
 			for (int i = 0; i < 12; i++)
 			{
