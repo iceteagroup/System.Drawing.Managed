@@ -66,6 +66,7 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 	private readonly double tileH;
 
 	// Fan: centre and, per triangle i, the edge vectors from the centre and the inverse determinant.
+	private readonly PathGradientFan fan;
 	private readonly double cx;
 	private readonly double cy;
 	private readonly double[] e1x;
@@ -109,19 +110,20 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 		this.gamma = description.GammaCorrection;
 
 		int n = description.PointCount;
-		this.e1x = new double[n];
-		this.e1y = new double[n];
-		this.e2x = new double[n];
-		this.e2y = new double[n];
-		this.det = new double[n];
-		this.invDet = new double[n];
 		this.sectorCount = n;
 
 		PointF center = description.CenterPoint;
 		this.cx = center.X;
 		this.cy = center.Y;
-		this.starShaped = this.BuildFan(description, out double reach);
-		this.certain = 4 * Epsilon * reach;
+		this.fan = description.Outline.FanAround(center);
+		this.e1x = this.fan.E1X;
+		this.e1y = this.fan.E1Y;
+		this.e2x = this.fan.E2X;
+		this.e2y = this.fan.E2Y;
+		this.det = this.fan.Det;
+		this.invDet = this.fan.InvDet;
+		this.starShaped = this.fan.IsStarShaped;
+		this.certain = 4 * Epsilon * this.fan.Reach;
 
 		this.focusX = MathCompat.Clamp((double)description.FocusScales.X, 0, 1);
 		this.focusY = MathCompat.Clamp((double)description.FocusScales.Y, 0, 1);
@@ -265,6 +267,12 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 		if (!(focus.Length() < 0.95F) || this.EllipseDeviation(focus) > tolerance)
 		{
 			return false;
+		}
+
+		if (focus.Length() < 1e-5F)
+		{
+			// The middle but for the rounding of the points: an accelerator has less to calculate without a focus.
+			focus = default;
 		}
 
 		if (byDirection)
@@ -549,6 +557,11 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 	/// </summary>
 	private double EllipseDeviation(Vector2 focus)
 	{
+		if (this.fan.EllipseDeviation is >= 0 and double known)
+		{
+			return known;
+		}
+
 		double sx = 2 / this.tileW, sy = 2 / this.tileH, fx = focus.X, fy = focus.Y;
 		double nearest = 1, farthest = 1; // squares of distances from the middle
 		for (int i = 0; i < this.sectorCount; i++)
@@ -564,7 +577,9 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 			farthest = square > farthest ? square : farthest;
 		}
 
-		return Math.Max(1 - Math.Sqrt(nearest), Math.Sqrt(farthest) - 1);
+		double deviation = Math.Max(1 - Math.Sqrt(nearest), Math.Sqrt(farthest) - 1);
+		this.fan.EllipseDeviation = deviation;
+		return deviation;
 	}
 
 	/// <summary>
@@ -1368,49 +1383,5 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 		double gg = (gx * gx) + (gy * gy);
 		u = gg > 0 ? MathCompat.Clamp(((qx * gx) + (qy * gy)) / gg, 0, 1) : 0;
 		return level;
-	}
-
-	// Builds the fan triangles and reports whether they tile the polygon without overlap (star-shaped from the
-	// centre, all turning the same way once around), and the square of the longest edge vector.
-	private bool BuildFan(PathGradientDescription description, out double reach)
-	{
-		reach = 0;
-		int n = this.sectorCount;
-		int sign = 0;
-		bool consistent = true;
-		int up = 0, down = 0;
-		for (int i = 0; i < n; i++)
-		{
-			PointF v0 = description.PointAt(i);
-			PointF v1 = description.PointAt((i + 1) % n);
-			double ax = v0.X - this.cx, ay = v0.Y - this.cy;
-			double bx = v1.X - this.cx, by = v1.Y - this.cy;
-			this.e1x[i] = ax;
-			this.e1y[i] = ay;
-			this.e2x[i] = bx;
-			this.e2y[i] = by;
-			reach = Math.Max(reach, (ax * ax) + (ay * ay));
-			double cross = (ax * by) - (ay * bx);
-			this.det[i] = cross;
-			double inv = cross != 0 ? 1 / cross : 0;
-			this.invDet[i] = MathCompat.IsFinite(inv) ? inv : 0;
-			up += ay < 0 && by >= 0 ? 1 : 0;
-			down += ay >= 0 && by < 0 ? 1 : 0;
-			if (cross != 0)
-			{
-				int s = Math.Sign(cross);
-				consistent &= sign == 0 || s == sign;
-				sign = s;
-			}
-			else if ((ax * bx) + (ay * by) <= 0)
-			{
-				// The centre lies on this edge or is a point of it: the fan folds back.
-				consistent = false;
-			}
-		}
-
-		// When every edge turns the same way, by less than half a turn, it is once around when the ray to the right is
-		// crossed once.
-		return consistent && sign != 0 && (sign > 0 ? up : down) == 1;
 	}
 }

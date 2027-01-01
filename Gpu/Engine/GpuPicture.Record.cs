@@ -402,6 +402,11 @@ internal sealed unsafe partial class GpuPicture
 			}
 		}
 
+		if (count == 1 && mode == GpuReadMode.None && description is { Kind: GpuPaintKind.Radial, Stride: 0, ScaleX: 0, ScaleY: 0 })
+		{
+			this.KeepInside(ref items[this.first], description);
+		}
+
 		bool hides = this.opaque || (!this.additive && description.Kind == GpuPaintKind.Radial && this.Hides(description, bounds));
 		if (hides && bounds == this.whole && count == 1 && items[this.first].Coverage == (GpuInstance.Constant | 255))
 		{
@@ -522,6 +527,44 @@ internal sealed unsafe partial class GpuPicture
 		}
 
 		return table;
+	}
+
+	/// <summary>
+	/// Cuts a rectangle to the part where a gradient around a point has a colour: a glow in front of a large picture is
+	/// often transparent in most of it.
+	/// </summary>
+	private void KeepInside(ref GpuInstance instance, in GpuPaint gradient)
+	{
+		float det = (gradient.M11 * gradient.M22) - (gradient.M12 * gradient.M21);
+		if ((instance.Coverage & ~0xFFu) != GpuInstance.Constant || instance.Area < PlainPixels || det == 0)
+		{
+			return;
+		}
+
+		// The colours from the edge inwards: 1024 steps.
+		const int Steps = 1024;
+		ReadOnlySpan<uint> colors = MemoryMarshal.Cast<byte, uint>(this.recording.Data.Items.AsSpan((int)gradient.Offset * 4, (Steps + 1) * 4));
+		int empty = 0;
+		while (empty < Steps && colors[empty] == 0)
+		{
+			empty++;
+		}
+
+		// The box of the ellipse that is a circle of this radius in its own coordinates.
+		float radius = Math.Min(1F, 1F - ((empty - 2F) / Steps)) / Math.Abs(det);
+		float dx = (radius * MathF.Sqrt((gradient.M22 * gradient.M22) + (gradient.M21 * gradient.M21))) + 1, dy = (radius * MathF.Sqrt((gradient.M11 * gradient.M11) + (gradient.M12 * gradient.M12))) + 1;
+		float x = gradient.AnchorX + gradient.FractionX, y = gradient.AnchorY + gradient.FractionY;
+		Rectangle bounds = instance.Bounds;
+		if (!(dx < 1 << 20) || !(dy < 1 << 20) || !(Math.Abs(x) < 1 << 20) || !(Math.Abs(y) < 1 << 20))
+		{
+			return;
+		}
+
+		bounds.Intersect(Rectangle.FromLTRB((int)MathF.Floor(x - dx), (int)MathF.Floor(y - dy), (int)MathF.Ceiling(x + dx), (int)MathF.Ceiling(y + dy)));
+		if (bounds.Width > 0 && bounds.Height > 0)
+		{
+			instance = new GpuInstance(bounds.X, bounds.Y, bounds.Width, bounds.Height, instance.Paint, instance.Coverage);
+		}
 	}
 
 	/// <summary>Returns whether a gradient around a point has only opaque colours, and has them everywhere in an area.</summary>

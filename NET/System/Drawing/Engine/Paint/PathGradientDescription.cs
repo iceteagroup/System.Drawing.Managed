@@ -59,29 +59,29 @@ internal sealed class PathGradientDescription
 	/// <exception cref="OutOfMemoryException">Fewer than 2 points (GDI+ parity: unverified, the exception GDI+ gives).</exception>
 	/// <exception cref="ArgumentException">A coordinate is not finite.</exception>
 	public PathGradientDescription(PointF[] points)
+		: this(new PathGradientOutline(points is null ? throw new ArgumentNullException(nameof(points)) : (PointF[])points.Clone()))
 	{
-		Arguments.ThrowIfNull(points);
-		if (points.Length < 2)
+	}
+
+	/// <summary>Initializes a new instance of the <see cref="PathGradientDescription"/> class.</summary>
+	/// <param name="outline">The boundary, which other descriptions may have too.</param>
+	/// <exception cref="OutOfMemoryException">Fewer than 2 points.</exception>
+	/// <exception cref="ArgumentException">A coordinate is not finite.</exception>
+	public PathGradientDescription(PathGradientOutline outline)
+	{
+		if (outline.Points.Length < 2)
 		{
 			throw new OutOfMemoryException();
 		}
 
-		float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
-		foreach (PointF p in points)
+		if (!outline.IsFinite)
 		{
-			if (!MathCompat.IsFinite(p.X) || !MathCompat.IsFinite(p.Y))
-			{
-				throw new ArgumentException("Parameter is not valid.", nameof(points));
-			}
-
-			minX = MathF.Min(minX, p.X);
-			minY = MathF.Min(minY, p.Y);
-			maxX = MathF.Max(maxX, p.X);
-			maxY = MathF.Max(maxY, p.Y);
+			throw new ArgumentException("Parameter is not valid.", "points");
 		}
 
-		this.points = (PointF[])points.Clone();
-		this.Rectangle = RectangleF.FromLTRB(minX, minY, maxX, maxY);
+		this.Outline = outline;
+		this.points = outline.Points;
+		this.Rectangle = outline.Bounds;
 	}
 
 	/// <summary>Gets a copy of the boundary points.</summary>
@@ -193,6 +193,8 @@ internal sealed class PathGradientDescription
 	public bool GammaCorrection { get; set; }
 
 	/// <summary>Gets the number of boundary points.</summary>
+	internal PathGradientOutline Outline { get; }
+
 	internal int PointCount => this.points.Length;
 
 	/// <summary>Creates the paint source for one fill.</summary>
