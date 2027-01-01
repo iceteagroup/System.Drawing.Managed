@@ -31,13 +31,14 @@ const HATCH = 13u;          // Eight by eight pixels in data that repeat.
 
 const CONSTANT = 0x80000000u;
 
-// The corner of an instance, in pixels. Sides that are not upright are in data, from a quarter of the first row to three
-// quarters of the last one: they cover the centres of the same pixels as the rows they replace.
+// The corner of an instance, in pixels. Those of pieces with sides that are not upright are in data. Pieces of joined rows
+// go from a quarter of the first row to three quarters of the last one: they cover the centres of the same pixels.
 fn place(i: Instance, corner: u32) -> vec2<f32> {
 	let side = vec2<u32>(corner & 1u, corner >> 1u);
 	let at = vec2<f32>(vec2<u32>(i.xy & 0xffffu, i.xy >> 16u) + vec2<u32>(i.wh & 0xffffu, i.wh >> 16u) * side);
 	if ((i.coverage & 0xe0000000u) != 0xa0000000u) { return at; }
-	return vec2<f32>(f32(bitcast<i32>(data[((i.coverage >> 8u) & 0x1fffffu) * 4u + corner])) / 256.0, at.y + 0.25 - 0.5 * f32(side.y));
+	let to = ((i.coverage >> 8u) & 0x1fffffu) * 4u + corner * 2u;
+	return vec2<f32>(vec2<i32>(bitcast<i32>(data[to]), bitcast<i32>(data[to + 1u]))) / 256.0;
 }
 
 @group(0) @binding(0) var<uniform> globals: Globals;

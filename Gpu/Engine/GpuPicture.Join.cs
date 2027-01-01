@@ -23,6 +23,7 @@ internal sealed unsafe partial class GpuPicture
 	// is for the rounding of the GPU, which is at least to 1/256.
 	private const double SideReach = 0.5 - (1.0 / 32);
 	private const float SideUnits = 256;
+	private const int CornerBytes = 32;
 
 	// The sides of a piece begin and end inside the rows, at the centres or before them: there they may cross.
 	private const double RowInset = 0.25;
@@ -98,6 +99,29 @@ internal sealed unsafe partial class GpuPicture
 		return to - this.first;
 	}
 
+	/// <inheritdoc/>
+	public override void Box(PointF corner, PointF right, PointF down, Rectangle area)
+	{
+		int at = this.AddCorners();
+		Span<int> corners = this.Corners(at);
+		Set(corners, corner);
+		Set(corners.Slice(2), right);
+		Set(corners.Slice(4), down);
+		Set(corners.Slice(6), new PointF(right.X + down.X - corner.X, right.Y + down.Y - corner.Y));
+		this.recording.Instances.Add(new GpuInstance(area.X, area.Y, area.Width, area.Height, 0, GpuInstance.Constant | GpuInstance.Slanted | 255 | ((uint)(at / 16) << 8)));
+
+		static void Set(Span<int> to, PointF point)
+		{
+			to[0] = (int)Math.Round(point.X * SideUnits);
+			to[1] = (int)Math.Round(point.Y * SideUnits);
+		}
+	}
+
+	/// <summary>Adds room for the four corners of a piece: the upper ones, then the lower ones, from left to right.</summary>
+	private int AddCorners() => (this.recording.AddData(CornerBytes + 15) + 15) & ~15;
+
+	private Span<int> Corners(int at) => MemoryMarshal.Cast<byte, int>(this.recording.Data.Items.AsSpan(at, CornerBytes));
+
 	private static Join[] CreateJoins()
 	{
 		Join[] joins = new Join[OpenJoins];
@@ -149,8 +173,7 @@ internal sealed unsafe partial class GpuPicture
 		}
 
 		// The offset of the corners has the bits of the coverage that a constant one does not need.
-		int at = this.recording.AddData((int)(16 - (((uint)this.recording.Data.Count + 3) & 12)) + 16);
-		at = (at + 15) & ~15;
+		int at = this.AddCorners();
 		if (last - first < 1 || at / 16 > GpuInstance.MaxCorners
 			|| At(left, leftSlope, y0) > At(right, rightSlope, y0) || At(left, leftSlope, y1) > At(right, rightSlope, y1))
 		{
@@ -162,11 +185,13 @@ internal sealed unsafe partial class GpuPicture
 			return;
 		}
 
-		Span<int> corners = MemoryMarshal.Cast<byte, int>(this.recording.Data.Items.AsSpan(at, 16));
+		Span<int> corners = this.Corners(at);
 		corners[0] = At(left, leftSlope, y0);
-		corners[1] = At(right, rightSlope, y0);
-		corners[2] = At(left, leftSlope, y1);
-		corners[3] = At(right, rightSlope, y1);
+		corners[2] = At(right, rightSlope, y0);
+		corners[4] = At(left, leftSlope, y1);
+		corners[6] = At(right, rightSlope, y1);
+		corners[1] = corners[3] = (int)(y0 * SideUnits);
+		corners[5] = corners[7] = (int)(y1 * SideUnits);
 		Rectangle area = parts[first].Bounds;
 		for (int i = first + 1; i <= last; i++)
 		{

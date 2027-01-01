@@ -26,6 +26,11 @@ internal sealed partial class Compositor
 
 	private void FillCanvas(IShapeCanvas canvas, Polylines figures, FillRule fillRule, Rectangle bounds, bool antialias, float pixelCenter)
 	{
+		if (!antialias && figures.FigureCount == 1 && this.TryFillCanvasBox(canvas, figures.GetFigure(0), pixelCenter))
+		{
+			return;
+		}
+
 		this.BeginCanvas(canvas);
 		var sink = new CanvasSink(this, canvas);
 		if (antialias && this.BoxFilter)
@@ -64,6 +69,47 @@ internal sealed partial class Compositor
 		return drawn;
 	}
 
+	/// <summary>
+	/// Fills a large rectangle that is rotated or skewed without rows: the GPU finds its pixels, which are those of the
+	/// rasterizer but for the few whose centres are as good as on a side.
+	/// </summary>
+	/// <returns><see langword="false"/> when nothing was drawn: the figure is another one, or has to be cut to the clip.</returns>
+	private bool TryFillCanvasBox(IShapeCanvas canvas, ReadOnlySpan<PointF> figure, float pixelCenter)
+	{
+		const float MinimumArea = 1 << 16, MaximumCoordinate = 1 << 20;
+		if (canvas is not PictureCanvas picture || (figure.Length != 4 && (figure.Length != 5 || figure[4] != figure[0])) || this.Clip?.Mask is not null)
+		{
+			return false;
+		}
+
+		PointF a = figure[0], b = figure[1], c = figure[2], d = figure[3];
+		float left = Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X)), right = Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X));
+		float top = Math.Min(Math.Min(a.Y, b.Y), Math.Min(c.Y, d.Y)), bottom = Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y));
+		float area = Math.Abs(((b.X - a.X) * (d.Y - a.Y)) - ((b.Y - a.Y) * (d.X - a.X)));
+
+		// The opposite sides have to be the same, to a part of a pixel: then no order of the corners crosses them.
+		const float Same = 1F / 64;
+		if (!(area >= MinimumArea) || !(left > -MaximumCoordinate) || !(top > -MaximumCoordinate) || !(right < MaximumCoordinate) || !(bottom < MaximumCoordinate)
+			|| Math.Abs(a.X + c.X - b.X - d.X) > Same || Math.Abs(a.Y + c.Y - b.Y - d.Y) > Same)
+		{
+			return false;
+		}
+
+		Rectangle bounds = Rectangle.FromLTRB((int)Math.Floor(left), (int)Math.Floor(top), (int)Math.Ceiling(right) + 1, (int)Math.Ceiling(bottom) + 1);
+		Rectangle visible = Rectangle.Intersect(bounds, canvas.Bounds);
+		if (visible.Width <= 0 || visible.Height <= 0 || (this.Clip is not null && (!this.ClipIsBounds || !this.Clip.Bounds.Contains(visible))))
+		{
+			return false;
+		}
+
+		float shift = 0.5F - pixelCenter;
+		SizeF move = new(shift, shift);
+		this.BeginCanvas(canvas);
+		picture.Box(a + move, b + move, d + move, visible);
+		canvas.End();
+		return true;
+	}
+
 	private void FillCanvas(IShapeCanvas canvas, int x, int y, int width, int height)
 	{
 		this.BeginCanvas(canvas);
@@ -73,6 +119,11 @@ internal sealed partial class Compositor
 
 	private void FillCanvas(IShapeCanvas canvas, Polygon polygon, bool antialias, float pixelCenter)
 	{
+		if (!antialias && polygon.Contours.Count == 1 && this.TryFillCanvasBox(canvas, polygon.Contours[0], pixelCenter))
+		{
+			return;
+		}
+
 		this.BeginCanvas(canvas);
 		var sink = new CanvasSink(this, canvas);
 		this.Rasterize(polygon, antialias, pixelCenter, ref sink);

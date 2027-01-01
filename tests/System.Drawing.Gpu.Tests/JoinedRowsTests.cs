@@ -87,6 +87,70 @@ public class JoinedRowsTests : GpuTest
 	}
 
 	[Theory]
+	[InlineData("turned", 1)]
+	[InlineData("over the edge", 1)]
+	[InlineData("skewed", 1)]
+	[InlineData("mirrored", 1)]
+	[InlineData("half a pixel", 1)]
+	[InlineData("replaces", 1)]
+	[InlineData("colour", 1)]
+	[InlineData("gradient", 1)]
+	[InlineData("clip around it", 1)]
+	[InlineData("clip", 50)]
+	[InlineData("other clip", 50)]
+	public void ALargeTurnedRectangleIsOnePiece(string name, int most)
+	{
+		using Bitmap photo = Picture(360, 260);
+		AssertSame(2, others: 30, draw: () =>
+		{
+			Bitmap b = new(480, 480, PixelFormat.Format32bppPArgb);
+			using Graphics g = Graphics.FromImage(b);
+			g.FillRectangle(Brushes.SteelBlue, 100, 0, 200, 480);
+			switch (name)
+			{
+				case "clip around it": g.SetClip(new Rectangle(1, 1, 478, 478)); break;
+				case "clip": g.SetClip(new Rectangle(90, 80, 200, 330)); break;
+				case "other clip": g.ExcludeClip(new Rectangle(150, 180, 90, 90)); break;
+				case "half a pixel": g.PixelOffsetMode = PixelOffsetMode.Half; break;
+				case "replaces": g.CompositingMode = CompositingMode.SourceCopy; break;
+			}
+
+			g.TranslateTransform(name == "over the edge" ? 130 : 240, 240);
+			if (name == "skewed")
+			{
+				using Matrix skew = new(1, 0.1F, 0.3F, 1, 0, 0);
+				g.MultiplyTransform(skew);
+			}
+			else
+			{
+				g.RotateTransform(33);
+			}
+
+			if (name == "mirrored")
+			{
+				g.ScaleTransform(-1, 1);
+			}
+
+			Rectangle place = new(-180, -130, 360, 260);
+			using SolidBrush color = new(Color.FromArgb(120, 200, 30, 90));
+			using LinearGradientBrush gradient = new(place, Color.Red, Color.FromArgb(90, Color.Navy), 20F);
+			switch (name)
+			{
+				case "colour": g.FillRectangle(color, place); break;
+				case "gradient": g.FillRectangle(gradient, place); break;
+				default: g.DrawImage(photo, place); break;
+			}
+
+			if (b.Raster.Remote is GpuPicture picture)
+			{
+				Assert.InRange(picture.Recorded, 1, 1 + most);
+			}
+
+			return b;
+		});
+	}
+
+	[Theory]
 	[InlineData(PixelFormat.Format32bppPArgb)]
 	[InlineData(PixelFormat.Format32bppArgb)]
 	public void AMaskedLayerStaysOnTheGpu(PixelFormat format)

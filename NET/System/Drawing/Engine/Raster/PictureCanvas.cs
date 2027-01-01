@@ -64,6 +64,13 @@ internal abstract class PictureCanvas : RemotePixels, IShapeCanvas
 	/// <returns><see langword="false"/> when it is too large for the GPU.</returns>
 	public abstract bool BeginBlur(Rectangle area, ReadOnlySpan<byte> coverage, int stride, float deviation);
 
+	/// <summary>Adds the pixels whose centres are in a parallelogram.</summary>
+	/// <param name="corner">A corner, in pixels from the upper left corner of the first one.</param>
+	/// <param name="right">The next corner.</param>
+	/// <param name="down">The corner on the other side.</param>
+	/// <param name="area">The pixels of the target around it.</param>
+	public abstract void Box(PointF corner, PointF right, PointF down, Rectangle area);
+
 	/// <summary>Makes the next rectangles have the coverage they are given.</summary>
 	public abstract void EndShape();
 
