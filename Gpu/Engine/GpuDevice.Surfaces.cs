@@ -107,7 +107,7 @@ internal sealed unsafe partial class GpuDevice
 				return null;
 			}
 
-			this.Begin();
+			this.BeginPicture();
 			this.Copy(picture, next.Texture, area, Point.Empty);
 			this.Submit();
 			_ = wgpuSurfacePresent(surface);

@@ -108,4 +108,37 @@ public abstract class GpuTest : IDisposable
 		bitmap.UnlockBits(data);
 		return all;
 	}
+
+	/// <summary>Draws with the processor and with the GPU, and compares the pixels; so many <paramref name="others"/> may differ more.</summary>
+	private protected static void AssertSame(int tolerance, Func<Bitmap> draw, int others = 0)
+	{
+		Start();
+		GpuAcceleration.Mode = GpuMode.Off;
+		using Bitmap cpu = draw();
+		GpuAcceleration.Mode = GpuMode.Full;
+		using Bitmap gpu = draw();
+		Assert.NotNull(gpu.Raster.Remote);
+		uint[] a = Pixels(cpu), b = Pixels(gpu);
+		Assert.StartsWith("Ready", GpuAcceleration.Status, StringComparison.Ordinal);
+		int worst = 0, where = 0, over = 0;
+		for (int i = 0; i < a.Length; i++)
+		{
+			int difference = Worst(a[i], b[i]);
+			over += difference > tolerance ? 1 : 0;
+			(worst, where) = difference > worst ? (difference, i) : (worst, where);
+		}
+
+		Assert.True(over <= others, $"{over} pixels differ, the most ({where % cpu.Width}, {where / cpu.Width}): CPU {a[where]:x8}, GPU {b[where]:x8}");
+	}
+
+	private protected static int Worst(uint a, uint b)
+	{
+		int worst = 0;
+		for (int shift = 0; shift < 32; shift += 8)
+		{
+			worst = Math.Max(worst, Math.Abs((int)((a >> shift) & 255) - (int)((b >> shift) & 255)));
+		}
+
+		return worst;
+	}
 }

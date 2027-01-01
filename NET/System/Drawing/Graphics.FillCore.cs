@@ -232,6 +232,16 @@ public sealed partial class Graphics
 		Matrix3x2 worldToDevice = this.GetWorldToDevice();
 		Polylines device = this.DeviceFigures;
 		device.Clear();
+		if (geometry.Count >= KnownShapes.MinimumPoints && Engine.DrawingExtras.Used && Engine.PixelAccelerator.Current is not null)
+		{
+			Compositor compositor = this.GetCompositor(this.FillPixelCenter);
+			if (compositor.HasShapes && (!this.SetSource(compositor, brush, worldToDevice)
+				|| compositor.TryFillKnown(geometry, worldToDevice, FlatteningTolerance, device, this.Antialias, this.FillPixelCenter)))
+			{
+				return;
+			}
+		}
+
 		PathFlattener.ToPolylines(geometry, worldToDevice, FlatteningTolerance, device);
 		this.FillDevice(brush, device, geometry.FillRule, this.Antialias, this.FillPixelCenter, worldToDevice);
 	}
@@ -294,9 +304,35 @@ public sealed partial class Graphics
 			return;
 		}
 
+		if (this.CanCalculateShapes && this.TryStrokeGeometry(description, geometry, compositor, worldToDevice))
+		{
+			return;
+		}
+
+		bool antialias = this.Antialias;
+		if (geometry.Count >= KnownShapes.MinimumPoints && Engine.DrawingExtras.Used && Engine.PixelAccelerator.Current is not null)
+		{
+			if (!compositor.TryStrokeKnown(geometry, description, worldToDevice, antialias, center, out (ulong Key, KnownShapes.View View)? keep))
+			{
+				bool whole = this.Stroke(description, geometry, compositor, worldToDevice, antialias, center);
+				if (keep is { } stroke)
+				{
+					compositor.EndStroke(geometry, stroke, whole);
+				}
+			}
+
+			return;
+		}
+
+		this.Stroke(description, geometry, compositor, worldToDevice, antialias, center);
+	}
+
+	/// <summary>Strokes engine geometry with the source of the compositor.</summary>
+	/// <returns>Whether that was at most one shape.</returns>
+	private bool Stroke(PenDescription description, PathGeometry geometry, Compositor compositor, in Matrix3x2 worldToDevice, bool antialias, float center)
+	{
 		// The target bounds limit the work on long dashed lines that are mostly outside.
 		RectangleF deviceClip = new(-1, -1, this.surfaceBounds.Width + 2, this.surfaceBounds.Height + 2);
-		bool antialias = this.Antialias;
 		Polylines outline = this.Scratch.StrokeOutline;
 		Polylines hairlines = this.StrokeHairlines;
 		bool hairline = Stroker.Stroke(geometry, description, worldToDevice, FlatteningTolerance, deviceClip, outline, hairlines);
@@ -315,7 +351,7 @@ public sealed partial class Graphics
 				compositor.FillBands(this.HairlineBands, center);
 			}
 
-			return;
+			return outline.FigureCount == 0 || hairlines.FigureCount == 0;
 		}
 
 		if (outline.FigureCount > 0)
@@ -327,6 +363,8 @@ public sealed partial class Graphics
 		{
 			compositor.DrawHairlines(hairlines, antialias, center);
 		}
+
+		return outline.FigureCount == 0 || !hairline || hairlines.FigureCount == 0;
 	}
 
 	/// <summary>Fills the scans of a device region (aliased, like GDI+ FillRegion).</summary>

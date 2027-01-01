@@ -1,5 +1,9 @@
 // Copyright (c) Ice Tea Group LLC.
 
+#if NET
+using System.Runtime.Intrinsics;
+
+#endif
 namespace System.Drawing.Engine.Paint;
 
 /// <summary>
@@ -133,6 +137,24 @@ internal sealed class GradientRamp
 				seg++;
 			}
 
+#if NET
+			if (Vector128.IsHardwareAccelerated && !this.gamma && i + 4 <= lut.Length)
+			{
+				i = this.FillOpaqueRun(lut, i, seg, t0, dt);
+				if (i >= lut.Length)
+				{
+					return;
+				}
+
+				t = t0 + (i * dt);
+				t = t < 0 ? 0 : t > 1 ? 1 : t;
+				while (seg < p.Length - 1 && t > p[seg])
+				{
+					seg++;
+				}
+			}
+
+#endif
 			// Stops with equal positions make a hard step: the later stop wins at and after the position.
 			float p0 = p[seg - 1];
 			float span = p[seg] - p0;
@@ -148,4 +170,48 @@ internal sealed class GradientRamp
 				this.gamma);
 		}
 	}
+
+#if NET
+	/// <summary>
+	/// Writes entries from <paramref name="index"/> on, four at once, as long as they lie between the stops
+	/// <paramref name="seg"/> - 1 and <paramref name="seg"/> and both are opaque: the same colours as one by one.
+	/// </summary>
+	/// <returns>The index of the first entry that is not written.</returns>
+	private int FillOpaqueRun(Span<uint> lut, int index, int seg, float t0, float dt)
+	{
+		float[] p = this.positions;
+		ReadOnlySpan<float> a = this.channels.AsSpan((seg - 1) * 4, 4), b = this.channels.AsSpan(seg * 4, 4);
+		float p0 = p[seg - 1], span = p[seg] - p0;
+		if (a[0] != 255 || b[0] != 255 || !(span > 0))
+		{
+			return index;
+		}
+
+		float end = seg < p.Length - 1 ? p[seg] : float.PositiveInfinity;
+		Vector128<float> one = Vector128.Create(1f), start = Vector128.Create(t0), step = Vector128.Create(dt), from = Vector128.Create(p0), width = Vector128.Create(span);
+		Vector128<float> r0 = Vector128.Create(a[1]), g0 = Vector128.Create(a[2]), b0 = Vector128.Create(a[3]);
+		Vector128<float> dr = Vector128.Create(b[1] - a[1]), dg = Vector128.Create(b[2] - a[2]), db = Vector128.Create(b[3] - a[3]);
+		while (index + 4 <= lut.Length)
+		{
+			float last = t0 + ((index + 3) * dt);
+			if (last > end)
+			{
+				break;
+			}
+
+			Vector128<float> i = Vector128.ConvertToSingle(Vector128.Create(index) + Vector128.Create(0, 1, 2, 3));
+			Vector128<float> t = Vector128.Min(Vector128.Max(start + (i * step), Vector128<float>.Zero), one);
+			Vector128<float> f = Vector128.Min(Vector128.Max((t - from) / width, Vector128<float>.Zero), one);
+			Vector128<int> red = ToBytes(r0 + (dr * f)), green = ToBytes(g0 + (dg * f)), blue = ToBytes(b0 + (db * f));
+			(Vector128.Create(0xFF000000u) | (red << 16).AsUInt32() | (green << 8).AsUInt32() | blue.AsUInt32()).CopyTo(lut.Slice(index));
+			index += 4;
+		}
+
+		return index;
+	}
+
+	// PaintColor.ToByte of four channels.
+	private static Vector128<int> ToBytes(Vector128<float> v)
+		=> Vector128.ConvertToInt32(Vector128.Min(Vector128.Max(v, Vector128<float>.Zero), Vector128.Create(255f)) + Vector128.Create(0.5f));
+#endif
 }

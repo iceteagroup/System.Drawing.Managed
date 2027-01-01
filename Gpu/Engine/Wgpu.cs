@@ -24,10 +24,14 @@ internal static unsafe class Wgpu
 
 	// WGPUBufferUsage
 	public const ulong MapRead = 1;
+	public const ulong MapWrite = 2;
 	public const ulong CopySrc = 4;
 	public const ulong CopyDst = 8;
 	public const ulong Uniform = 0x40;
 	public const ulong Storage = 0x80;
+
+	/// <summary>WGPUNativeFeature_MappablePrimaryBuffers: the passes read buffers that the processor writes.</summary>
+	public const int MappableBuffers = 0x0003000E;
 
 	// WGPUTextureUsage
 	public const int SurfaceTimeout = 3;
@@ -45,6 +49,9 @@ internal static unsafe class Wgpu
 
 	// WGPUTextureFormat_R8Unorm
 	public const int R8 = 1;
+
+	/// <summary>Four half floats per pixel.</summary>
+	public const int Rgba16Float = 0x28;
 
 	[StructLayout(LayoutKind.Sequential)]
 	public struct StringView
@@ -602,6 +609,12 @@ internal static unsafe class Wgpu
 	public static extern void* wgpuBufferGetConstMappedRange(nint buffer, nuint offset, nuint size);
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void* wgpuBufferGetMappedRange(nint buffer, nuint offset, nuint size);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern uint wgpuAdapterHasFeature(nint adapter, int feature);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern void wgpuBufferUnmap(nint buffer);
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
@@ -627,6 +640,9 @@ internal static unsafe class Wgpu
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern void wgpuDeviceRelease(nint device);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuDeviceAddRef(nint device);
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern void wgpuDeviceDestroy(nint device);

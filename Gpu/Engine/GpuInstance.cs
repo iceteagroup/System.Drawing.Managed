@@ -33,6 +33,81 @@ internal enum GpuProgram
 
 	/// <summary><see cref="Plain"/> with opaque colours and all the coverage: the GPU need not read the pixels before.</summary>
 	Cover,
+
+	/// <summary><see cref="Blend"/> of one colour.</summary>
+	Solid,
+
+	/// <summary><see cref="Cover"/> with one colour.</summary>
+	Flat,
+
+	/// <summary><see cref="Blend"/> of another picture through one coverage, with the linear filter.</summary>
+	Linear,
+
+	/// <summary><see cref="Linear"/>, but it replaces the pixels.</summary>
+	LinearReplace,
+
+	/// <summary><see cref="Linear"/> with the cubic filter.</summary>
+	Cubic,
+
+	/// <summary><see cref="Cubic"/>, but it replaces the pixels.</summary>
+	CubicReplace,
+
+	/// <summary><see cref="Shape"/> of one colour.</summary>
+	SolidShape,
+
+	/// <summary><see cref="AddShape"/> of one colour.</summary>
+	AddSolidShape,
+
+	/// <summary><see cref="Plain"/> with the pixels of another picture, or these times a colour.</summary>
+	Picture,
+
+	/// <summary><see cref="Picture"/>, but it replaces the pixels.</summary>
+	PictureCover,
+
+	/// <summary><see cref="Picture"/>, but the colours are added.</summary>
+	PictureAdd,
+
+	/// <summary><see cref="Plain"/> with a gradient along a line.</summary>
+	Gradient,
+
+	/// <summary><see cref="Gradient"/>, but it replaces the pixels.</summary>
+	GradientCover,
+
+	/// <summary><see cref="Gradient"/>, but the colours are added.</summary>
+	GradientAdd,
+
+	/// <summary><see cref="Plain"/> with a gradient around a point.</summary>
+	Radial,
+
+	/// <summary><see cref="Radial"/>, but it replaces the pixels.</summary>
+	RadialCover,
+
+	/// <summary><see cref="Radial"/>, but the colours are added.</summary>
+	RadialAdd,
+
+	/// <summary><see cref="Radial"/> with one change of colour (<see cref="Engine.Paint.GradientSlope"/>).</summary>
+	RadialSlope,
+
+	/// <summary><see cref="RadialSlope"/>, but it replaces the pixels.</summary>
+	RadialSlopeCover,
+
+	/// <summary><see cref="RadialSlope"/>, but the colours are added.</summary>
+	RadialSlopeAdd,
+
+	/// <summary><see cref="Shape"/> with a gradient along a line.</summary>
+	GradientShape,
+
+	/// <summary><see cref="GradientShape"/>, but the colours are added.</summary>
+	AddGradientShape,
+
+	/// <summary><see cref="Shape"/> with a gradient around a point.</summary>
+	RadialShape,
+
+	/// <summary><see cref="RadialShape"/>, but the colours are added.</summary>
+	AddRadialShape,
+
+	/// <summary>Blends one colour through the coverage of the segments of a line.</summary>
+	Stroke,
 }
 
 /// <summary>The kinds of <see cref="GpuPaint"/>.</summary>
@@ -50,6 +125,8 @@ internal enum GpuPaintKind : uint
 	Line,
 	Circle,
 	Tile,
+	Fan,
+	Hatch,
 }
 
 /// <summary>What <see cref="GpuProgram.Read"/> does.</summary>
@@ -84,6 +161,21 @@ internal struct GpuInstance
 
 	/// <summary>The flags of the offset of a <see cref="GpuShape"/> in the data, in words.</summary>
 	public const uint Shape = 0xC0000000u;
+
+	/// <summary>The flag, for <see cref="GpuProgram.Stroke"/>, of the first segment of a closed line.</summary>
+	public const uint First = 0x10000000u;
+
+	/// <summary>The flag of the last one.</summary>
+	public const uint Last = 0x20000000u;
+
+	/// <summary>The flag of sides that are not upright: their corners are in the data, at 16 times the bits above the coverage.</summary>
+	public const uint Slanted = 0x20000000u;
+
+	/// <summary>The bits of a constant coverage that say where its corners are.</summary>
+	public const uint Corners = 0x3FFFFF00u;
+
+	/// <summary>The highest offset of these corners.</summary>
+	public const int MaxCorners = (1 << 21) - 1;
 
 	public uint Position;
 	public uint Size;
@@ -153,7 +245,7 @@ internal struct GpuShape
 
 /// <summary>A coverage to blur before the shapes are drawn, as soften.wgsl declares it.</summary>
 [StructLayout(LayoutKind.Sequential)]
-internal struct GpuBlur
+internal record struct GpuBlur
 {
 	// The texels of the result.
 	public uint X;

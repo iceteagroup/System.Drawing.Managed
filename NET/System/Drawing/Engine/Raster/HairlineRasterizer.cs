@@ -121,6 +121,57 @@ internal sealed class HairlineRasterizer
 		}
 	}
 
+	/// <summary>
+	/// Gets the pixels of a single aliased line that is horizontal or vertical: the same ones that <see cref="Rasterize"/>
+	/// produces one by one, as one rectangle.
+	/// </summary>
+	/// <param name="lines">The polylines in device coordinates.</param>
+	/// <param name="bounds">The device pixels to produce.</param>
+	/// <param name="pixelCenter">The pixel centre offset, 0 or 0.5.</param>
+	/// <param name="run">The pixels inside <paramref name="bounds"/>; it can be empty.</param>
+	/// <returns><see langword="false"/> when the polylines are anything else.</returns>
+	public static bool TryGetRun(Polylines lines, Rectangle bounds, float pixelCenter, out Rectangle run)
+	{
+		Arguments.ThrowIfNull(lines);
+		run = default;
+		if (lines.FigureCount != 1)
+		{
+			return false;
+		}
+
+		ReadOnlySpan<PointF> figure = lines.GetFigure(0);
+		if (figure.Length != 2)
+		{
+			return false;
+		}
+
+		PointF a = figure[0], b = figure[1];
+		bool horizontal = a.Y == b.Y;
+		if ((!horizontal && a.X != b.X) || !MathCompat.IsFinite(a.X) || !MathCompat.IsFinite(a.Y) || !MathCompat.IsFinite(b.X) || !MathCompat.IsFinite(b.Y))
+		{
+			return false;
+		}
+
+		double c = pixelCenter;
+		double start = horizontal ? Math.Min(a.X, b.X) : Math.Min(a.Y, b.Y), end = horizontal ? Math.Max(a.X, b.X) : Math.Max(a.Y, b.Y);
+		long first = (long)Math.Ceiling(start - c - 1e-9);
+		long last = (long)Math.Floor(end - c + 1e-9);
+		if (last < first)
+		{
+			first = last = (long)Math.Floor(((start + end) * 0.5) - c + 0.5);
+		}
+
+		long minor = (long)Math.Ceiling((horizontal ? a.Y : a.X) - c - 0.5);
+		long left = Math.Max(horizontal ? first : minor, bounds.Left), right = Math.Min(horizontal ? last : minor, (long)bounds.Left + bounds.Width - 1);
+		long top = Math.Max(horizontal ? minor : first, bounds.Top), bottom = Math.Min(horizontal ? minor : last, (long)bounds.Top + bounds.Height - 1);
+		if (left <= right && top <= bottom)
+		{
+			run = new Rectangle((int)left, (int)top, (int)(right - left + 1), (int)(bottom - top + 1));
+		}
+
+		return true;
+	}
+
 	private static void AddBand(Polylines output, PointF a, PointF b, double halfWidth)
 	{
 		double dx = b.X - a.X, dy = b.Y - a.Y;

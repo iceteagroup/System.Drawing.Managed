@@ -35,6 +35,9 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 	private const double RadialTolerance = 1.0 / TableSize;
 	private const float RadialEdge = (float)RadialTolerance + 1e-4f;
 
+	// The factors without a Blend: the same array for all paints, so that the GPU gets it once.
+	private static readonly float[] LinearFactors = Factors(null);
+
 	// The values of radial.
 	private const int RadialUnknown = 0;
 	private const int RadialNo = 1;
@@ -63,6 +66,7 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 	private readonly double tileH;
 
 	// Fan: centre and, per triangle i, the edge vectors from the centre and the inverse determinant.
+	private readonly PathGradientFan fan;
 	private readonly double cx;
 	private readonly double cy;
 	private readonly double[] e1x;
@@ -106,19 +110,20 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 		this.gamma = description.GammaCorrection;
 
 		int n = description.PointCount;
-		this.e1x = new double[n];
-		this.e1y = new double[n];
-		this.e2x = new double[n];
-		this.e2y = new double[n];
-		this.det = new double[n];
-		this.invDet = new double[n];
 		this.sectorCount = n;
 
 		PointF center = description.CenterPoint;
 		this.cx = center.X;
 		this.cy = center.Y;
-		this.starShaped = this.BuildFan(description, out double reach);
-		this.certain = 4 * Epsilon * reach;
+		this.fan = description.Outline.FanAround(center);
+		this.e1x = this.fan.E1X;
+		this.e1y = this.fan.E1Y;
+		this.e2x = this.fan.E2X;
+		this.e2y = this.fan.E2Y;
+		this.det = this.fan.Det;
+		this.invDet = this.fan.InvDet;
+		this.starShaped = this.fan.IsStarShaped;
+		this.certain = 4 * Epsilon * this.fan.Reach;
 
 		this.focusX = MathCompat.Clamp((double)description.FocusScales.X, 0, 1);
 		this.focusY = MathCompat.Clamp((double)description.FocusScales.Y, 0, 1);
@@ -160,11 +165,7 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 			}
 			else
 			{
-				this.factorTable = new float[TableSize + 1];
-				for (int k = 0; k <= TableSize; k++)
-				{
-					this.factorTable[k] = description.Blend?.Evaluate(k / (float)TableSize) ?? k / (float)TableSize;
-				}
+				this.factorTable = description.Blend is { } blend ? Factors(blend) : LinearFactors;
 
 				this.vertexChannels = new float[n * 4];
 				for (int i = 0; i < n; i++)
@@ -176,6 +177,7 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 			}
 		}
 
+		this.Slope = FindSlope(description);
 		PaintAffine toDevice = PaintAffine.From(description.Transform).Then(PaintAffine.From(worldToDevice));
 		this.valid = toDevice.TryInvert(out this.toBrush)
 			&& (!this.tiled || (this.tileW > 0 && this.tileH > 0));
@@ -187,8 +189,52 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 
 	private bool IsSimpleFan => !this.tiled && this.starShaped && this.uniformFocus;
 
+	/// <summary>
+	/// Gets the two colours of a gradient that has one change of colour between two blend positions, and is even before and
+	/// after it: an accelerator calculates that faster than it looks a colour up.
+	/// </summary>
+	internal GradientSlope? Slope { get; }
+
 	/// <summary>Gets the colours by blend position, for the next paint with the same colours, if there are any.</summary>
 	internal uint[]? ColorTable => this.colorTable;
+
+	private static GradientSlope? FindSlope(PathGradientDescription description)
+	{
+		if (description.GammaCorrection)
+		{
+			return null;
+		}
+
+		if (description.InterpolationColors is not { } stops)
+		{
+			uint edge = description.SurroundColorAt(0);
+			for (int i = 1; i < description.PointCount; i++)
+			{
+				if (description.SurroundColorAt(i) != edge)
+				{
+					return null;
+				}
+			}
+
+			return description.Blend is null ? new GradientSlope(PaintColor.Premultiply(edge), PaintColor.Premultiply(description.CenterColor), 0, 1) : null;
+		}
+
+		GradientSlope? slope = null;
+		for (int i = 1; i < stops.Colors.Length; i++)
+		{
+			if (stops.Colors[i] != stops.Colors[i - 1])
+			{
+				if (slope is not null || !(stops.Positions[i] > stops.Positions[i - 1]))
+				{
+					return null;
+				}
+
+				slope = new GradientSlope(PaintColor.Premultiply(stops.Colors[i - 1]), PaintColor.Premultiply(stops.Colors[i]), stops.Positions[i - 1], stops.Positions[i]);
+			}
+		}
+
+		return slope;
+	}
 
 	/// <summary>
 	/// Describes the gradient of an ellipse: the colour depends on the distance from the centre point, relative to that of
@@ -223,6 +269,12 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 			return false;
 		}
 
+		if (focus.Length() < 1e-5F)
+		{
+			// The middle but for the rounding of the points: an accelerator has less to calculate without a focus.
+			focus = default;
+		}
+
 		if (byDirection)
 		{
 			colors = new uint[TableSize + 1];
@@ -237,9 +289,52 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 
 		PaintAffine m = this.toBrush;
 		toCircle = new Matrix3x2((float)(m.M11 / rx), (float)(m.M12 / ry), (float)(m.M21 / rx), (float)(m.M22 / ry), 0, 0);
-		double x = this.cx - m.X(0, 0), y = this.cy - m.Y(0, 0);
-		centerX = (((x * m.M22) - (y * m.M21)) / det) + 0.5 - this.pixelOffset;
-		centerY = (((y * m.M11) - (x * m.M12)) / det) + 0.5 - this.pixelOffset;
+		(centerX, centerY) = this.CenterInDevice(det);
+		return true;
+	}
+
+	/// <summary>
+	/// Describes the gradient of a polygon with few corners whose triangles around the centre point do not overlap.
+	/// </summary>
+	/// <param name="triangles">
+	/// Eight numbers per triangle: what an offset from the centre point in device pixels is multiplied with for its share
+	/// of the first corner (two numbers) and of the second one, and the premultiplied colour (ARGB) of the first corner.
+	/// The colour of the centre follows. The second corner is the first one of the next triangle.
+	/// </param>
+	/// <param name="colors">The premultiplied colours from the edge to the centre, 1025 of them, when the corners have the same one.</param>
+	/// <param name="factors">Else how much of the colour of the centre there is, from the edge to the centre.</param>
+	/// <param name="centerX">The centre point in device pixels, where the first pixel is from 0 to 1.</param>
+	/// <param name="centerY">See <paramref name="centerX"/>.</param>
+	/// <param name="focus">The part of the polygon around the centre point that has the colour of the centre.</param>
+	/// <returns><see langword="false"/> for all other gradients.</returns>
+	internal bool TryDescribeFan(out float[] triangles, out uint[]? colors, out float[]? factors, out double centerX, out double centerY, out float focus)
+	{
+		const int MaxTriangles = 32;
+		triangles = null!;
+		colors = this.colorTable;
+		factors = this.factorTable;
+		centerX = centerY = 0;
+		focus = (float)this.focusX;
+		PaintAffine m = this.toBrush;
+		double det = (m.M11 * m.M22) - (m.M12 * m.M21);
+		if (!this.valid || !this.IsSimpleFan || this.sectorCount > MaxTriangles || (this.gamma && colors is null) || det == 0)
+		{
+			return false;
+		}
+
+		triangles = new float[(8 * this.sectorCount) + 4];
+		for (int i = 0; i < this.sectorCount; i++)
+		{
+			Span<float> to = triangles.AsSpan(8 * i, 8);
+			to[0] = (float)(((m.M11 * this.e2y[i]) - (m.M12 * this.e2x[i])) * this.invDet[i]);
+			to[1] = (float)(((m.M21 * this.e2y[i]) - (m.M22 * this.e2x[i])) * this.invDet[i]);
+			to[2] = (float)(((this.e1x[i] * m.M12) - (this.e1y[i] * m.M11)) * this.invDet[i]);
+			to[3] = (float)(((this.e1x[i] * m.M22) - (this.e1y[i] * m.M21)) * this.invDet[i]);
+			this.vertexChannels?.AsSpan(4 * i, 4).CopyTo(to.Slice(4));
+		}
+
+		this.centerChannels.CopyTo(triangles, 8 * this.sectorCount);
+		(centerX, centerY) = this.CenterInDevice(det);
 		return true;
 	}
 
@@ -297,6 +392,25 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 
 			destination[i] = this.Shade(bx - this.cx, by - this.cy, ref sector);
 		}
+	}
+
+	private static float[] Factors(GradientBlend? blend)
+	{
+		float[] factors = new float[TableSize + 1];
+		for (int k = 0; k <= TableSize; k++)
+		{
+			factors[k] = blend?.Evaluate(k / (float)TableSize) ?? k / (float)TableSize;
+		}
+
+		return factors;
+	}
+
+	/// <summary>The centre point in device pixels, where the first pixel is from 0 to 1.</summary>
+	private (double X, double Y) CenterInDevice(double det)
+	{
+		PaintAffine m = this.toBrush;
+		double x = this.cx - m.X(0, 0), y = this.cy - m.Y(0, 0);
+		return ((((x * m.M22) - (y * m.M21)) / det) + 0.5 - this.pixelOffset, (((y * m.M11) - (x * m.M12)) / det) + 0.5 - this.pixelOffset);
 	}
 
 	/// <summary>The centre point in the unit circle of the ellipse that fills the bounds: (0, 0) in its middle.</summary>
@@ -443,6 +557,11 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 	/// </summary>
 	private double EllipseDeviation(Vector2 focus)
 	{
+		if (this.fan.EllipseDeviation is >= 0 and double known)
+		{
+			return known;
+		}
+
 		double sx = 2 / this.tileW, sy = 2 / this.tileH, fx = focus.X, fy = focus.Y;
 		double nearest = 1, farthest = 1; // squares of distances from the middle
 		for (int i = 0; i < this.sectorCount; i++)
@@ -458,7 +577,9 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 			farthest = square > farthest ? square : farthest;
 		}
 
-		return Math.Max(1 - Math.Sqrt(nearest), Math.Sqrt(farthest) - 1);
+		double deviation = Math.Max(1 - Math.Sqrt(nearest), Math.Sqrt(farthest) - 1);
+		this.fan.EllipseDeviation = deviation;
+		return deviation;
 	}
 
 	/// <summary>
@@ -1262,46 +1383,5 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 		double gg = (gx * gx) + (gy * gy);
 		u = gg > 0 ? MathCompat.Clamp(((qx * gx) + (qy * gy)) / gg, 0, 1) : 0;
 		return level;
-	}
-
-	// Builds the fan triangles and reports whether they tile the polygon without overlap (star-shaped from the
-	// centre, all turning the same way once around), and the square of the longest edge vector.
-	private bool BuildFan(PathGradientDescription description, out double reach)
-	{
-		reach = 0;
-		int n = this.sectorCount;
-		int sign = 0;
-		bool consistent = true;
-		double angle = 0;
-		for (int i = 0; i < n; i++)
-		{
-			PointF v0 = description.PointAt(i);
-			PointF v1 = description.PointAt((i + 1) % n);
-			double ax = v0.X - this.cx, ay = v0.Y - this.cy;
-			double bx = v1.X - this.cx, by = v1.Y - this.cy;
-			this.e1x[i] = ax;
-			this.e1y[i] = ay;
-			this.e2x[i] = bx;
-			this.e2y[i] = by;
-			reach = Math.Max(reach, (ax * ax) + (ay * ay));
-			double cross = (ax * by) - (ay * bx);
-			this.det[i] = cross;
-			double inv = cross != 0 ? 1 / cross : 0;
-			this.invDet[i] = MathCompat.IsFinite(inv) ? inv : 0;
-			angle += Math.Atan2(cross, (ax * bx) + (ay * by));
-			if (cross != 0)
-			{
-				int s = Math.Sign(cross);
-				consistent &= sign == 0 || s == sign;
-				sign = s;
-			}
-			else if ((ax * bx) + (ay * by) < 0)
-			{
-				// The centre lies on this edge: the fan folds back.
-				consistent = false;
-			}
-		}
-
-		return consistent && sign != 0 && Math.Abs(Math.Abs(angle) - (2 * Math.PI)) < 1e-6;
 	}
 }

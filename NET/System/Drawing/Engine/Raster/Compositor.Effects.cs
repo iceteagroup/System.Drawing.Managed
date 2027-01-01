@@ -1,8 +1,10 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Engine.Geometry;
 using System.Drawing.Engine.Memory;
 using System.Drawing.Engine.Paint;
 using System.Drawing.Engine.Pixels;
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace System.Drawing.Engine.Raster;
@@ -97,7 +99,9 @@ internal sealed partial class Compositor
 			}
 
 			// Large areas inside need no calculation: the hole of an outline has no coverage, the middle of a filled box all.
-			const int MinimumInside = 16;
+			// A filled middle is worth a rectangle of its own only from a size on: between the edges of many shapes, each one
+			// makes the GPU change its program twice.
+			const int MinimumInside = 16, MinimumFilled = 1 << 15;
 			Rectangle inside = Rectangle.Empty;
 			if (shape.Line > 0)
 			{
@@ -109,7 +113,8 @@ internal sealed partial class Compositor
 				inside = shape.GetInside((shape.Radii * 0.3F) + new System.Numerics.Vector2((3 * shape.Deviation) + 1), bounds);
 			}
 
-			if (inside.Width < MinimumInside || inside.Height < MinimumInside)
+			if (inside.Width < MinimumInside || inside.Height < MinimumInside
+				|| (shape.Line <= 0 && shape.Deviation <= 0 && (long)inside.Width * inside.Height < MinimumFilled))
 			{
 				inside = Rectangle.Empty;
 			}
@@ -140,6 +145,172 @@ internal sealed partial class Compositor
 		finally
 		{
 			this.Clip = before;
+		}
+	}
+
+	/// <summary>Strokes lines whose coverage the GPU calculates.</summary>
+	/// <param name="lines">The points, in device coordinates.</param>
+	/// <param name="style">The pen.</param>
+	/// <returns><see langword="false"/> when nothing was drawn: the stroke has to be rasterized.</returns>
+	public bool TryStroke(Polylines lines, in CanvasStroke style)
+	{
+		this.Prepare();
+
+		// Where a line crosses itself, its edge is blended twice: only an opaque colour stays the same.
+		if (this.Canvas is not PictureCanvas canvas || this.Clip?.Mask != null || this.additive || this.gamma || this.copy || this.paint is not null || !this.opaque)
+		{
+			return false;
+		}
+
+		Rectangle limit = this.Clip is null ? canvas.Bounds : Rectangle.Intersect(canvas.Bounds, this.Clip.Bounds);
+		if (limit.Width > 0 && limit.Height > 0)
+		{
+			this.BeginCanvas(canvas);
+			canvas.Stroke(lines, style, limit);
+			canvas.End();
+		}
+
+		return true;
+	}
+
+	/// <summary>Fills a path, or takes its coverage from <see cref="KnownShapes"/>.</summary>
+	/// <param name="geometry">The path, in world coordinates.</param>
+	/// <param name="toDevice">The transformation.</param>
+	/// <param name="tolerance">How far a curve may be from its lines.</param>
+	/// <param name="figures">Scratch memory.</param>
+	/// <param name="antialias">Whether the edges are smooth.</param>
+	/// <param name="pixelCenter">0 or 0.5, see <see cref="RasterSettings.PixelCenter"/>.</param>
+	/// <returns><see langword="false"/> when nothing was drawn: use <see cref="FillFigures"/>.</returns>
+	public bool TryFillKnown(PathGeometry geometry, in Matrix3x2 toDevice, float tolerance, Polylines figures, bool antialias, float pixelCenter)
+	{
+		if (this.Canvas is SoftCanvas soft)
+		{
+			this.FillKnownSoft(soft, geometry, toDevice, tolerance, figures, antialias, pixelCenter);
+			return true;
+		}
+
+		if (this.Canvas is not PictureCanvas canvas || this.paint is not null || this.additive || this.Clip?.Mask != null)
+		{
+			return false;
+		}
+
+		this.Prepare();
+		Rectangle bounds = this.DrawBounds();
+		if (bounds.Width <= 0 || bounds.Height <= 0)
+		{
+			return true;
+		}
+
+		var view = new KnownShapes.View(toDevice, geometry.FillRule, antialias, this.BoxFilter, pixelCenter, bounds, canvas.Bounds);
+		if (KnownShapes.Find(geometry, view, out ulong key, out bool again) is { } known)
+		{
+			this.BeginCanvas(canvas);
+			bool added = canvas.TryAddCoverage(known);
+			canvas.End();
+			if (added)
+			{
+				return true;
+			}
+		}
+
+		if (again)
+		{
+			canvas.KeepCoverage();
+		}
+
+		PathFlattener.ToPolylines(geometry, toDevice, tolerance, figures);
+		this.FillCanvas(canvas, figures, geometry.FillRule, bounds, antialias, pixelCenter);
+		if (again && canvas.TakeCoverage(out long size) is { } coverage)
+		{
+			KnownShapes.Keep(key, geometry, view, coverage, size);
+		}
+
+		return true;
+	}
+
+	/// <summary>Strokes a path with the coverage of the last time.</summary>
+	/// <param name="geometry">The path, in world coordinates.</param>
+	/// <param name="pen">The pen.</param>
+	/// <param name="toDevice">The transformation.</param>
+	/// <param name="antialias">Whether the edges are smooth.</param>
+	/// <param name="pixelCenter">0 or 0.5, see <see cref="RasterSettings.PixelCenter"/>.</param>
+	/// <param name="keep">What <see cref="EndStroke"/> takes after the path is stroked, or <see langword="null"/>.</param>
+	/// <returns><see langword="false"/> when nothing was drawn.</returns>
+	public bool TryStrokeKnown(PathGeometry geometry, PenDescription pen, in Matrix3x2 toDevice, bool antialias, float pixelCenter, out (ulong Key, KnownShapes.View View)? keep)
+	{
+		keep = null;
+		if (this.Canvas is not PictureCanvas canvas || this.paint is not null || this.additive || this.Clip?.Mask != null || KnownShapes.Pen.Of(pen) is not { } style)
+		{
+			return false;
+		}
+
+		this.Prepare();
+		Rectangle bounds = this.DrawBounds();
+		if (bounds.Width <= 0 || bounds.Height <= 0)
+		{
+			return true;
+		}
+
+		var view = new KnownShapes.View(toDevice, geometry.FillRule, antialias, this.BoxFilter, pixelCenter, bounds, canvas.Bounds, style);
+		if (KnownShapes.Find(geometry, view, out ulong key, out bool again) is { } known)
+		{
+			this.BeginCanvas(canvas);
+			bool added = canvas.TryAddCoverage(known);
+			canvas.End();
+			if (added)
+			{
+				return true;
+			}
+		}
+
+		if (again)
+		{
+			canvas.KeepCoverage();
+			keep = (key, view);
+		}
+
+		return false;
+	}
+
+	/// <summary>Keeps the coverage of a stroke after <see cref="TryStrokeKnown"/>.</summary>
+	/// <param name="geometry">The path.</param>
+	/// <param name="stroke">What <see cref="TryStrokeKnown"/> returned.</param>
+	/// <param name="whole">Whether the stroke was one shape: only the first one is kept.</param>
+	public void EndStroke(PathGeometry geometry, in (ulong Key, KnownShapes.View View) stroke, bool whole)
+	{
+		if (this.Canvas is PictureCanvas canvas && canvas.TakeCoverage(out long size) is { } coverage && whole)
+		{
+			KnownShapes.Keep(stroke.Key, geometry, stroke.View, coverage, size);
+		}
+	}
+
+	// The same for a shape that is blurred: what is kept is its coverage before the blur, so that the colour, the blur
+	// and the shapes it is held together with can change.
+	private void FillKnownSoft(SoftCanvas soft, PathGeometry geometry, in Matrix3x2 toDevice, float tolerance, Polylines figures, bool antialias, float pixelCenter)
+	{
+		this.Prepare();
+		Rectangle bounds = this.DrawBounds();
+		if (bounds.Width <= 0 || bounds.Height <= 0)
+		{
+			return;
+		}
+
+		// No other shape has an empty rectangle for all pixels.
+		var view = new KnownShapes.View(toDevice, geometry.FillRule, antialias, this.BoxFilter, pixelCenter, bounds, Rectangle.Empty);
+		if (KnownShapes.Find(geometry, view, out ulong key, out bool again) is SoftCoverage known)
+		{
+			this.BeginCanvas(soft);
+			soft.Mask(known.Area.X, known.Area.Y, known.Area.Width, known.Area.Height, known.Pixels, known.Area.Width);
+			soft.End();
+			return;
+		}
+
+		soft.Keep = again;
+		PathFlattener.ToPolylines(geometry, toDevice, tolerance, figures);
+		this.FillCanvas(soft, figures, geometry.FillRule, bounds, antialias, pixelCenter);
+		if (soft.TakeKept() is { } coverage)
+		{
+			KnownShapes.Keep(key, geometry, view, coverage, coverage.Pixels.Length);
 		}
 	}
 
@@ -237,6 +408,14 @@ internal sealed partial class Compositor
 		}
 	}
 
+	/// <summary>The coverage of a shape before it is blurred.</summary>
+	private sealed class SoftCoverage(Rectangle area, byte[] pixels)
+	{
+		public Rectangle Area { get; } = area;
+
+		public byte[] Pixels { get; } = pixels;
+	}
+
 	/// <summary>
 	/// Collects the coverage of a shape, also outside the clip, blurs it and draws it: with the canvas of the GPU package,
 	/// or as a coverage of its own.
@@ -257,8 +436,12 @@ internal sealed partial class Compositor
 		private uint solid;
 		private uint solidStraight;
 		private bool opaque;
+		private SoftCoverage? coverage;
 
 		public Rectangle Bounds { get; private set; }
+
+		/// <summary>Gets or sets a value indicating whether the next shape leaves its coverage for <see cref="TakeKept"/>.</summary>
+		public bool Keep { get; set; }
 
 		/// <summary>Gets the canvas that draws the result, or <see langword="null"/> for the memory.</summary>
 		public IShapeCanvas? Lower { get; private set; }
@@ -306,6 +489,9 @@ internal sealed partial class Compositor
 			this.solid = solid;
 			this.solidStraight = compositor.solidStraight;
 			this.opaque = compositor.opaque;
+
+			// With another shape below it, its own coverage is not there any more.
+			this.Keep &= this.touched.IsEmpty;
 		}
 
 		public void Fill(int x, int y, int width, int height, byte coverage)
@@ -351,10 +537,31 @@ internal sealed partial class Compositor
 
 		public void End()
 		{
+			if (this.Keep && !this.touched.IsEmpty)
+			{
+				Rectangle area = this.touched;
+				byte[] pixels = new byte[area.Width * area.Height];
+				for (int row = 0; row < area.Height; row++)
+				{
+					this.Row(area.X, area.Y + row, area.Width).CopyTo(pixels.AsSpan(row * area.Width));
+				}
+
+				this.coverage = new SoftCoverage(area, pixels);
+			}
+
 			if (!this.Hold)
 			{
 				this.Flush();
 			}
+		}
+
+		/// <summary>Returns the coverage of the shape after <see cref="Keep"/> was set, if there is any.</summary>
+		public SoftCoverage? TakeKept()
+		{
+			SoftCoverage? taken = this.coverage;
+			this.coverage = null;
+			this.Keep = false;
+			return taken;
 		}
 
 		/// <summary>Draws the coverage collected so far.</summary>

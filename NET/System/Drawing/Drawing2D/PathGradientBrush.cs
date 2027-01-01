@@ -12,6 +12,7 @@ namespace System.Drawing.Drawing2D;
 /// </summary>
 public partial class PathGradientBrush : Brush
 {
+	private readonly PathGradientOutline outline;
 	private readonly PointF[] points;
 	private Color[] surroundColors = [Color.White];
 	private int surroundLimit;
@@ -46,18 +47,22 @@ public partial class PathGradientBrush : Brush
 	/// <param name="points">An array of <see cref="PointF"/> structures that represents the points that make up the vertices of the path.</param>
 	/// <param name="wrapMode">A <see cref="WrapMode"/> that specifies how fills drawn with this <see cref="PathGradientBrush"/> are tiled.</param>
 	public PathGradientBrush(PointF[] points, WrapMode wrapMode)
+		: this(new PathGradientOutline(points is null ? throw new ArgumentNullException(nameof(points)) : [.. points]), wrapMode)
+	{
+	}
+
+	private PathGradientBrush(PathGradientOutline outline, WrapMode wrapMode)
 		: base(BrushType.PathGradient, false)
 	{
-		Arguments.ThrowIfNull(points);
-
-		if (points.Length < 3)
+		if (outline.Points.Length < 3)
 		{
 			throw new ArgumentException("At least 3 points are required to create a path gradient brush.");
 		}
 
-		this.points = [.. points];
+		this.outline = outline;
+		this.points = outline.Points;
 		this.WrapMode = wrapMode;
-		this.Rectangle = GetBounds(this.points);
+		this.Rectangle = outline.Bounds;
 		this.blend = new(1)
 		{
 			Factors = [1F],
@@ -84,7 +89,7 @@ public partial class PathGradientBrush : Brush
 	/// </summary>
 	/// <param name="path">The <see cref="GraphicsPath" /> that defines the area filled by this <see cref="PathGradientBrush" />.</param>
 	public PathGradientBrush(GraphicsPath path)
-		: this(GetFlattenedPoints(path), WrapMode.Clamp)
+		: this(GetOutline(path), WrapMode.Clamp)
 	{
 		// GDI+ goldens (brushes/pathgradient-ellipse): the centre is the mean of the points of the path itself (curve
 		// control points and the repeated closing point included), and the surround colours are counted against them.
@@ -230,7 +235,7 @@ public partial class PathGradientBrush : Brush
 	/// <returns>The <see cref="PathGradientBrush" /> this method creates, cast as an object.</returns>
 	public override object Clone()
 	{
-		return new PathGradientBrush(this.points, this.WrapMode)
+		return new PathGradientBrush(this.outline, this.WrapMode)
 		{
 			CenterColor = this.CenterColor,
 			surroundColors = [.. this.surroundColors],
@@ -357,7 +362,7 @@ public partial class PathGradientBrush : Brush
 	internal override IPaintSource? GetPaint(Graphics graphics, in Matrix3x2 worldToDevice, float pixelOffset, out uint solidArgb)
 	{
 		solidArgb = 0;
-		PathGradientDescription description = new(this.points)
+		PathGradientDescription description = new(this.outline)
 		{
 			CenterColor = (uint)this.CenterColor.ToArgb(),
 			WrapMode = (PaintWrapMode)this.wrapMode,
@@ -420,14 +425,20 @@ public partial class PathGradientBrush : Brush
 		return [.. points.Select(p => new PointF(p.X, p.Y))];
 	}
 
-	private static PointF[] GetFlattenedPoints(GraphicsPath path)
+	private static PathGradientOutline GetOutline(GraphicsPath path)
 	{
 		Arguments.ThrowIfNull(path);
+		if (PathGradientOutline.Find(path.PointsView, path.TypesView) is { } known)
+		{
+			return known;
+		}
 
 		// Curves are filled as the polygon of their flattened outline, not of their control points.
 		using GraphicsPath flat = (GraphicsPath)path.Clone();
 		flat.Flatten();
-		return flat.PointsView;
+		PathGradientOutline outline = new([.. flat.PointsView]);
+		outline.Keep(path.PointsView, path.TypesView);
+		return outline;
 	}
 
 	private static PointF GetCenter(PointF[] points)
@@ -447,30 +458,6 @@ public partial class PathGradientBrush : Brush
 
 		Vector2 center = sum / count;
 		return new PointF(center.X, center.Y);
-	}
-
-	private static RectangleF GetBounds(PointF[] points)
-	{
-		RectangleF bounds = RectangleF.Empty;
-		if (points.Length < 1)
-		{
-			return bounds;
-		}
-
-		float l = float.MaxValue;
-		float t = float.MaxValue;
-		float r = float.MinValue;
-		float b = float.MinValue;
-
-		foreach (PointF point in points)
-		{
-			l = MathF.Min(l, point.X);
-			t = MathF.Min(t, point.Y);
-			r = MathF.Max(r, point.X);
-			b = MathF.Max(b, point.Y);
-		}
-
-		return RectangleF.FromLTRB(l, t, r, b);
 	}
 
 	private void UpdateTransform(Action<Matrix> update)
