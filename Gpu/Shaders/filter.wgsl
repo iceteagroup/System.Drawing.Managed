@@ -137,3 +137,52 @@ fn fsEnlarge(v: Varying) -> @location(0) vec4<f32> {
 	c = floor(clamp(c, vec4<f32>(0.0), c.wwww) * 255.0 + 0.5) / 255.0;
 	return vec4<f32>(c.xyz, select(c.w, 1.0, (u32(v.numbers.w) & OPAQUE) != 0u));
 }
+
+// Glass (GlassLens, GlassRenderer): the blurred picture, bent at the edge. The numbers are those of GpuDevice.Glass.
+fn mixed(a: vec4<f32>, b: vec4<f32>, part: f32) -> vec4<f32> { return a + (b - a) * part; }
+
+@fragment
+fn fsGlass(v: Varying) -> @location(0) vec4<f32> {
+	let n = v.numbers.x;
+	let size = vec2<f32>(v.place.zw);
+	let radius = numbers[n];
+	let edge = numbers[n + 1];
+	let depth = numbers[n + 2];
+	let highlight = numbers[n + 3];
+	let saturation = numbers[n + 4];
+	let unit = numbers[n + 5];
+	let p = v.position.xy - size * 0.5;
+	let q = abs(p) - (size * 0.5 - radius);
+	var inside = radius - max(q.x, q.y);
+	var normal = select(vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), q.x > q.y);
+	if (q.x > 0.0 && q.y > 0.0) {
+		inside = radius - length(q);
+		normal = q / max(length(q), 1e-6);
+	}
+	normal = select(normal, -normal, p < vec2<f32>(0.0));
+	let coverage = clamp(inside + 0.5, 0.0, 1.0);
+	inside = max(inside, 0.0);
+	var bend = 0.0;
+	if (inside < edge && depth > 0.0) {
+		let u = 1.0 - max(inside / edge, 0.012);
+		let height = sqrt(sqrt(1.0 - u * u * u * u));
+		let angle = atan(u * u * u / (height * height * height));
+		bend = min(tan(angle - asin(sin(angle) / 1.5)) * (height * edge * 0.5 + depth), 500.0);
+	}
+	let at = (v.position.xy + vec2<f32>(v.area.xy) - normal * bend) / v.scale.xy + f32(v.numbers.z);
+	let most = vec2<f32>(v.area.zw) / v.scale.xy + f32(v.numbers.z);
+	var c = textureSampleLevel(image, linearly, clamp(at, vec2<f32>(f32(v.numbers.z)), most) / vec2<f32>(textureDimensions(image)), 0.0);
+	c = clamp(c, vec4<f32>(0.0), vec4<f32>(1.0));
+	let gray = dot(c.xyz, vec3<f32>(54.0, 183.0, 19.0) / 256.0);
+	c = vec4<f32>(clamp(vec3<f32>(gray) + (c.xyz - gray) * saturation, vec3<f32>(0.0), c.www), c.w);
+	c = mixed(c, vec4<f32>(v.tint.xyz, 1.0), v.tint.w);
+	var lit = dot(normal, vec2<f32>(-0.55, -0.835));
+	lit = select(lit * -0.6, lit, lit > 0.0);
+	let line = (inside - 0.9 * unit) / (0.75 * unit);
+	let light = highlight * (0.22 + 0.78 * lit * lit) * (exp(-line * line) + 0.28 * exp(-inside / (5.0 * unit)));
+	let shade = highlight * 0.19 * max(0.0, normal.y) * exp(-inside / (7.0 * unit));
+	c = mixed(c, vec4<f32>(0.0, 0.0, 0.0, c.w), clamp(shade, 0.0, 1.0));
+	c = mixed(c, vec4<f32>(1.0), clamp(light, 0.0, 1.0));
+	c = floor(c * coverage * 255.0 + 0.5) / 255.0;
+	return vec4<f32>(min(c.xyz, c.www), c.w);
+}

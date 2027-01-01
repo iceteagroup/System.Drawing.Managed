@@ -86,6 +86,17 @@ internal abstract class PixelAccelerator
 	/// <returns><see langword="false"/> when nothing changed.</returns>
 	public abstract bool TryBlurRemote(PixelBuffer buffer, Rectangle area, float deviation, BlurEdge edge, uint? tint, AcceleratorMode mode);
 
+	/// <summary>Draws glass over a picture that the GPU has, into a new layer that then stays there.</summary>
+	/// <param name="picture">The pixels behind the glass.</param>
+	/// <param name="layer">The layer, of the size of the glass, with nothing in it.</param>
+	/// <param name="job">The glass.</param>
+	/// <returns><see langword="false"/> when nothing changed.</returns>
+	public abstract bool TryGlass(PixelBuffer picture, PixelBuffer layer, in GlassJob job);
+
+	/// <summary>Returns the mean brightness of an area of a picture that the GPU has, from 0 to 1, and leaves the picture there.</summary>
+	/// <returns><see langword="null"/> when the GPU cannot.</returns>
+	public abstract float? TryMeasure(PixelBuffer picture, Rectangle area);
+
 	/// <summary>Prepares showing pictures in a window.</summary>
 	public abstract WindowSurface CreateSurface(in WindowTarget target);
 

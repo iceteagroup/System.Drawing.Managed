@@ -635,6 +635,12 @@ ImageEffects.GaussianBlur(backdrop, new Rectangle(0, 0, backdrop.Width, backdrop
 
 // An opacity mask (WPF OpacityMask, CSS mask) on a layer: a gradient fades the group out.
 ImageEffects.ApplyOpacityMask(layer, new Rectangle(0, 0, layer.Width, layer.Height), fadeBrush);
+
+// A toolbar of glass over what is drawn so far, with symbols that stay readable.
+RectangleF bar = new(16, 16, 320, 44);
+bool dark = ImageEffects.MeasureBrightness(g, bar) < 0.42f;
+ImageEffects.DrawGlass(g, bar, cornerRadius: 22, dark ? GlassStyle.Dark : GlassStyle.Light);
+DrawSymbols(g, bar, dark ? Color.White : Color.Black);
 ```
 
 | Member | What it does |
@@ -643,6 +649,8 @@ ImageEffects.ApplyOpacityMask(layer, new Rectangle(0, 0, layer.Width, layer.Heig
 | `GaussianBlur(Bitmap, Rectangle, float, BlurEdgeMode edgeMode)` | Same; `BlurEdgeMode.Duplicate` repeats the edge pixels of the area instead (no faded edges, for backdrops). |
 | `DropShadow(Graphics graphics, GraphicsPath shape, Color color, float blurRadius, PointF offset)` | Draws the blurred shadow of the shape, moved by `offset`, with the clip and compositing settings of the graphics. |
 | `ApplyOpacityMask(Bitmap bitmap, Rectangle area, Brush mask)` | Multiplies the pixels of `area` by the alpha of `mask` painted over it. |
+| `DrawGlass(Graphics graphics, RectangleF bounds, float cornerRadius, GlassStyle style)` | Lays a piece of glass over the picture: it blurs what is behind it, bends it at the rounded edge, and has a tint, a lit rim and a shadow. |
+| `MeasureBrightness(Graphics graphics, RectangleF bounds)` | How bright the picture is in the area, from 0 to 1, or `null` where there is none to read. |
 
 - **Radius**: the standard deviation in pixels, as the CSS `blur()` radius and the SVG `stdDeviation`; up to
   `ImageEffects.MaxBlurRadius` (2000). From 2 on, the blur is the three box blurs of the CSS/SVG specification
@@ -658,6 +666,11 @@ ImageEffects.ApplyOpacityMask(layer, new Rectangle(0, 0, layer.Width, layer.Heig
   level; `System.Numerics.Vector` on .NET Framework), and several threads for large areas (the AppContext switch
   `System.Drawing.Managed.DisableParallelRendering` turns them off). The result is the same on every path and with any
   number of threads. The SVG `feGaussianBlur` runs on the same passes.
+- **Glass**: `GlassStyle.Light` and `GlassStyle.Dark` are starting points; `BlurRadius`, `EdgeWidth`, `Refraction`,
+  `Saturation`, `Tint`, `Highlight` and the shadow can be set. Glass reads the bitmap as it is, up to `GlassStyle.Margin`
+  around it, so when something behind it changes, draw that whole area again and then the glass. On a metafile or a PDF
+  page, and under a rotated or skewed transformation, only the shadow and the tint are drawn. When you choose the
+  colour of symbols by the brightness behind them, use two limits, such as 0.36 and 0.48, so that they do not flicker.
 
 On .NET 9 and later the effects of System.Drawing.Common work too: `Bitmap.ApplyEffect` and
 `Graphics.DrawImage(Image, Effect, ...)` with the classes of `System.Drawing.Imaging.Effects` (blur, sharpen, tint, levels,

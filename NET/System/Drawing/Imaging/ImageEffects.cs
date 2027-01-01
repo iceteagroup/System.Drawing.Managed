@@ -41,7 +41,7 @@ namespace System.Drawing.Imaging
 	/// </para>
 	/// <para>The methods are thread-safe for different bitmaps and graphics.</para>
 	/// </remarks>
-	public static class ImageEffects
+	public static partial class ImageEffects
 	{
 		/// <summary>The largest radius (standard deviation) in pixels; larger radii blur like this one.</summary>
 		public const float MaxBlurRadius = 2000F;
@@ -200,7 +200,7 @@ namespace System.Drawing.Imaging
 			if (PixelAccelerator.Current is { } remote && layer.Raster is { Remote: not null } buffer
 				&& remote.TryBlurRemote(buffer, new Rectangle(0, 0, region.Width, region.Height), deviation, BlurEdge.Transparent, premultiplied, graphics.Acceleration))
 			{
-				DrawShadow(graphics, layer, region);
+				DrawLayer(graphics, layer, region);
 				return;
 			}
 
@@ -232,11 +232,11 @@ namespace System.Drawing.Imaging
 				layer.UnlockBits(data);
 			}
 
-			DrawShadow(graphics, layer, region);
+			DrawLayer(graphics, layer, region);
 		}
 
 		/// <summary>Blends a layer in device pixels: an unscaled draw at whole pixels.</summary>
-		private static void DrawShadow(Graphics graphics, Bitmap layer, Rectangle region)
+		private static void DrawLayer(Graphics graphics, Bitmap layer, Rectangle region)
 		{
 			GraphicsState state = graphics.Save();
 			try

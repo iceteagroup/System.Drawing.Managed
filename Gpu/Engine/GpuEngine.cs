@@ -431,6 +431,30 @@ internal sealed class GpuEngine : PixelAccelerator
 	}
 
 	/// <inheritdoc/>
+	public override bool TryGlass(PixelBuffer picture, PixelBuffer layer, in GlassJob job)
+	{
+		if (!GpuOperations.Supports(job.Deviation) || picture.Remote is not GpuPicture { IsSource: false } behind || !ReferenceEquals(behind.Device, this.device)
+			|| this.state != State.Ready || layer.Remote is not null || !behind.Device.HasPictures || !behind.Device.Holds(layer.Width, layer.Height))
+		{
+			return false;
+		}
+
+		// Smaller than the layers that usually go there, but the picture stays where it is.
+		GpuPicture glass = new(this, behind.Device, layer);
+		if (behind.Glass(glass, job))
+		{
+			return true;
+		}
+
+		glass.Fetch();
+		return false;
+	}
+
+	/// <inheritdoc/>
+	public override float? TryMeasure(PixelBuffer picture, Rectangle area)
+		=> picture.Remote is GpuPicture { IsSource: false } behind && ReferenceEquals(behind.Device, this.device) ? behind.Measure(area) : null;
+
+	/// <inheritdoc/>
 	public override WindowSurface CreateSurface(in WindowTarget target) => new GpuSurface(this, target);
 
 	/// <summary>

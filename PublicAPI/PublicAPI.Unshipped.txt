@@ -528,3 +528,28 @@ static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawi
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, out int charactersFitted, out int linesFilled, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, float width = 0, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Video.VideoWriter.IsSupported(System.Drawing.Video.VideoFormat format) -> bool
+System.Drawing.Imaging.GlassStyle
+System.Drawing.Imaging.GlassStyle.BlurRadius.get -> float
+System.Drawing.Imaging.GlassStyle.BlurRadius.set -> void
+System.Drawing.Imaging.GlassStyle.EdgeWidth.get -> float
+System.Drawing.Imaging.GlassStyle.EdgeWidth.set -> void
+System.Drawing.Imaging.GlassStyle.GlassStyle() -> void
+System.Drawing.Imaging.GlassStyle.Highlight.get -> float
+System.Drawing.Imaging.GlassStyle.Highlight.set -> void
+System.Drawing.Imaging.GlassStyle.Margin.get -> float
+System.Drawing.Imaging.GlassStyle.Refraction.get -> float
+System.Drawing.Imaging.GlassStyle.Refraction.set -> void
+System.Drawing.Imaging.GlassStyle.Saturation.get -> float
+System.Drawing.Imaging.GlassStyle.Saturation.set -> void
+System.Drawing.Imaging.GlassStyle.ShadowColor.get -> System.Drawing.Color
+System.Drawing.Imaging.GlassStyle.ShadowColor.set -> void
+System.Drawing.Imaging.GlassStyle.ShadowOffset.get -> System.Drawing.PointF
+System.Drawing.Imaging.GlassStyle.ShadowOffset.set -> void
+System.Drawing.Imaging.GlassStyle.ShadowRadius.get -> float
+System.Drawing.Imaging.GlassStyle.ShadowRadius.set -> void
+System.Drawing.Imaging.GlassStyle.Tint.get -> System.Drawing.Color
+System.Drawing.Imaging.GlassStyle.Tint.set -> void
+static System.Drawing.Imaging.GlassStyle.Dark.get -> System.Drawing.Imaging.GlassStyle!
+static System.Drawing.Imaging.GlassStyle.Light.get -> System.Drawing.Imaging.GlassStyle!
+static System.Drawing.Imaging.ImageEffects.DrawGlass(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.GlassStyle! style) -> void
+static System.Drawing.Imaging.ImageEffects.MeasureBrightness(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds) -> float?
