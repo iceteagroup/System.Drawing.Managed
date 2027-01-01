@@ -206,10 +206,9 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 						return;
 					}
 
-					// One pixel of the picture is there when all of it is drawn.
 					this.Draw(Rectangle.Empty);
 					this.partInstances = FirstPart;
-					read = this.gpu.Read(this.texture!, new Rectangle(0, 0, 1, 1));
+					read = this.gpu.Mark();
 				});
 			}
 			finally

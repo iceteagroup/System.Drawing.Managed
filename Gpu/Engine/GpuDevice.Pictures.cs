@@ -368,13 +368,33 @@ internal sealed unsafe partial class GpuDevice
 		BufferPlace target = new() { Buffer = read.Buffer, Rows = new TextureRows { BytesPerRow = (uint)stride, RowsPerImage = (uint)area.Height } };
 		Extent extent = new() { Width = (uint)area.Width, Height = (uint)area.Height, Depth = 1 };
 		wgpuCommandEncoderCopyTextureToBuffer(this.encoder, &source, &target, &extent);
+		this.Submit(read, size, stride);
+		return read;
+	}
+
+	/// <summary>
+	/// Submits the commands, and something to wait for that is there when they are done. Reading a pixel of a picture would
+	/// do as well, but many GPUs keep what they draw compressed, and expand all of it for that.
+	/// </summary>
+	/// <exception cref="GpuException">The device failed.</exception>
+	public GpuRead Mark()
+	{
+		const int Size = 16;
+		GpuRead read = this.RentRead(Size);
+		this.BeginPicture();
+		wgpuCommandEncoderCopyBufferToBuffer(this.encoder, this.Buffer("mark", Size, Storage | CopySrc | CopyDst), 0, read.Buffer, 0, Size);
+		this.Submit(read, Size, Size);
+		return read;
+	}
+
+	private void Submit(GpuRead read, ulong size, int stride)
+	{
 		nint commands = wgpuCommandEncoderFinish(this.encoder, 0);
 		ThrowIfFailed();
 		ulong submission = wgpuQueueSubmitForIndex(this.queue, 1, &commands);
 		this.EndCommands(commands);
 		ThrowIfFailed();
 		read.Start(submission, size, stride);
-		return read;
 	}
 
 	/// <summary>Takes a buffer back whose pixels are no longer needed.</summary>
