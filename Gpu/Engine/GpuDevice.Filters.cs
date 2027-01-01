@@ -84,7 +84,9 @@ internal sealed unsafe partial class GpuDevice
 	}
 
 	/// <summary>Records the passes that reduce the images of a recording.</summary>
-	private void Reduce(GpuRecording recording)
+	/// <param name="recording">The recording.</param>
+	/// <param name="only">Where the only image goes instead of its own texture, if anywhere.</param>
+	private void Reduce(GpuRecording recording, GpuTexture? only = null)
 	{
 		GpuStep[] steps = recording.Steps.Items;
 		Size size = default;
@@ -99,7 +101,7 @@ internal sealed unsafe partial class GpuDevice
 		{
 			ref GpuReduced image = ref recording.Reduced.Items[i];
 			SetTarget(ref steps[image.Step], columns);
-			SetTarget(ref steps[image.Step + 1], image.Target);
+			SetTarget(ref steps[image.Step + 1], only ?? image.Target);
 		}
 
 		this.UploadList("steps", steps, recording.Steps.Count);
@@ -108,7 +110,7 @@ internal sealed unsafe partial class GpuDevice
 		{
 			ref GpuReduced image = ref recording.Reduced.Items[i];
 			this.Pass(Filter.Columns, image.Step, image.Source, columns);
-			this.Pass(Filter.Rows, image.Step + 1, columns, image.Target);
+			this.Pass(Filter.Rows, image.Step + 1, columns, only ?? image.Target);
 		}
 	}
 
@@ -163,10 +165,10 @@ internal sealed unsafe partial class GpuDevice
 	private void Pass(Filter filter, int step, GpuTexture source, GpuTexture target)
 	{
 		(nint pipeline, nint layout) = this.filters[(int)filter];
-		BindGroupEntry* entries = stackalloc BindGroupEntry[4];
+		BindGroupEntry* entries = stackalloc BindGroupEntry[5];
 		int count = 0;
 		entries[count++] = this.Part(0, "steps");
-		if (filter is not (Filter.Reduce or Filter.Enlarge))
+		if (filter is Filter.SpreadX or Filter.SpreadY)
 		{
 			entries[count++] = this.Part(1, "numbers");
 		}
@@ -174,6 +176,10 @@ internal sealed unsafe partial class GpuDevice
 		source.Batch = this.batch;
 		entries[count++] = new BindGroupEntry { Binding = 2, TextureView = source.View };
 		entries[count++] = new BindGroupEntry { Binding = 3, Sampler = this.sampler };
+		if (filter is Filter.Columns or Filter.Rows)
+		{
+			entries[count++] = this.Part(4, "numbers");
+		}
 
 		BindGroupDescriptor descriptor = new() { Layout = layout, Count = (nuint)count, Entries = entries };
 		nint group = wgpuDeviceCreateBindGroup(this.device, &descriptor);

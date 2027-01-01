@@ -215,11 +215,12 @@ internal sealed unsafe partial class GpuDevice
 
 	/// <summary>
 	/// Records a picture that is no more than a part of another one, pixel for pixel, as a copy. A GPU that draws in tiles
-	/// then has one pass less to start; others may have to expand the whole other picture for it.
+	/// then has one pass less to start; others may have to expand the whole other picture for it. A reduced image that is
+	/// all of the picture goes there at once.
 	/// </summary>
 	private bool TryCopy(GpuTexture target, GpuRecording recording)
 	{
-		if (!(CopiesPartsForTests ?? IsApple) || recording.Clear != 0 || recording.Draws.Count != 1)
+		if (recording.Clear != 0 || recording.Draws.Count != 1 || recording.Reduced.Count > 1 || !(recording.Reduced.Count == 1 || (CopiesPartsForTests ?? IsApple)))
 		{
 			return false;
 		}
@@ -237,6 +238,17 @@ internal sealed unsafe partial class GpuDevice
 			|| !new Rectangle(0, 0, image.Width, image.Height).Contains(part))
 		{
 			return false;
+		}
+
+		if (recording.Reduced.Count == 1)
+		{
+			if (recording.Reduced.Items[0].Target != image || part != new Rectangle(0, 0, image.Width, image.Height))
+			{
+				return false;
+			}
+
+			this.Reduce(recording, target);
+			return true;
 		}
 
 		this.Copy(image, target, part, Point.Empty);

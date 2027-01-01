@@ -21,6 +21,7 @@ const OPAQUE = 2u;
 @group(0) @binding(1) var<storage, read> numbers: array<f32>;
 @group(0) @binding(2) var image: texture_2d<f32>;
 @group(0) @binding(3) var linearly: sampler;
+@group(0) @binding(4) var<storage, read> pairs: array<vec2<f32>>;   // The numbers of a reduced image.
 
 // The step: see GpuShaderText for where the pixels get it from.
 struct Varying {
@@ -46,28 +47,32 @@ fn vs(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -
 	return v;
 }
 
-// The columns of a reduced image, then its rows (ImageSampler.BuildTaps). The numbers are the first texel of every row (or
-// column), then the distances from it and the weights: two texels are one read between them.
-fn reduced(v: Varying, along: i32, at: vec2<f32>, axis: vec2<f32>, rows: i32) -> vec4<f32> {
+// The columns of a reduced image, then its rows (ImageSampler.BuildTaps). The pairs of every row (or
+// column) are the places and the weights of its reads: two texels are one read between them.
+fn reduced(v: Varying, along: i32, at: vec2<f32>, axis: vec2<f32>) -> vec4<f32> {
 	let one = 1.0 / vec2<f32>(textureDimensions(image));
-	let start = at + axis * numbers[v.numbers.x + along] + 0.5;
-	var next = v.numbers.x + rows + along * v.numbers.y * 2;
-	let end = next + v.numbers.y * 2;
+	let start = (at + 0.5) * one;
+	let advance = axis * one;
+	var next = v.numbers.x + along * v.numbers.y;
+	let end = next + v.numbers.y;
 	var sum = vec4<f32>(0.0);
-	for (; next < end; next += 2) { sum += textureSampleLevel(image, linearly, (start + axis * numbers[next]) * one, 0.0) * numbers[next + 1]; }
+	for (; next < end; next++) {
+		let read = pairs[next];
+		sum += textureSampleLevel(image, linearly, start + advance * read.x, 0.0) * read.y;
+	}
 	return sum;
 }
 
 @fragment
 fn fsColumns(v: Varying) -> @location(0) vec4<f32> {
 	let x = vec2<i32>(v.position.xy) - v.place.xy;
-	return reduced(v, x.y, vec2<f32>(v.area.xy + vec2<i32>(x.x, 0)), vec2<f32>(0.0, 1.0), v.place.w);
+	return reduced(v, x.y, vec2<f32>(v.area.xy + vec2<i32>(x.x, 0)), vec2<f32>(0.0, 1.0));
 }
 
 @fragment
 fn fsRows(v: Varying) -> @location(0) vec4<f32> {
 	let x = vec2<i32>(v.position.xy) - v.place.xy;
-	let sum = reduced(v, x.x, vec2<f32>(v.area.xy + vec2<i32>(0, x.y)), vec2<f32>(1.0, 0.0), v.place.z);
+	let sum = reduced(v, x.x, vec2<f32>(v.area.xy + vec2<i32>(0, x.y)), vec2<f32>(1.0, 0.0));
 	let a = floor(clamp(sum.w, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
 	return vec4<f32>(floor(clamp(sum.xyz, vec3<f32>(0.0), vec3<f32>(a)) * 255.0 + 0.5) / 255.0, a);
 }

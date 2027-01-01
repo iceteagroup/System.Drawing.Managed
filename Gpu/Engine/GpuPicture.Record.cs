@@ -889,14 +889,17 @@ internal sealed unsafe partial class GpuPicture
 			}
 
 			pass.Count = reads;
-			pass.First = now.Numbers.Extend(first.Length * (1 + (2 * reads)));
-			Span<float> numbers = now.Numbers.Items.AsSpan(pass.First, first.Length * (1 + (2 * reads)));
+			int start = now.Numbers.Extend(first.Length * 2 * reads);
+			pass.First = start / 2;
 			for (int i = 0; i < first.Length; i++)
 			{
-				numbers[i] = first[i];
-				Span<float> own = numbers.Slice(first.Length + (i * 2 * reads), 2 * reads);
+				Span<float> own = now.Numbers.Items.AsSpan(start + (i * 2 * reads), 2 * reads);
 				own.Clear();
 				Pair(weights.AsSpan(i * taps, taps), own);
+				for (int k = 0; k < own.Length; k += 2)
+				{
+					own[k] += first[i];
+				}
 			}
 		}
 	}

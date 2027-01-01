@@ -97,4 +97,35 @@ public class UploadTests : GpuTest
 			GpuDevice.CopiesPartsForTests = null;
 		}
 	}
+
+	/// <summary>A reduced image that is the whole picture, and ones that are not.</summary>
+	[Theory]
+	[InlineData(0, 0, 300, 260, true, true)]
+	[InlineData(0, 0, 300, 260, true, false)]
+	[InlineData(0, 0, 300, 260, false, true)]
+	[InlineData(-40, -30, 420, 350, true, true)]
+	[InlineData(20, 0, 280, 260, true, true)]
+	public void AReducedImage(int x, int y, int width, int height, bool replaces, bool copies)
+	{
+		GpuDevice.CopiesPartsForTests = copies;
+		try
+		{
+			using Bitmap photo = Picture(900, 700);
+			AssertSame(2, () =>
+			{
+				GpuAcceleration.Mode = GpuAcceleration.Mode;
+				Bitmap bitmap = new(300, 260, PixelFormat.Format32bppPArgb);
+				using Graphics g = Graphics.FromImage(bitmap);
+				g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+				g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+				g.CompositingMode = replaces ? CompositingMode.SourceCopy : CompositingMode.SourceOver;
+				g.DrawImage(photo, new Rectangle(x, y, width, height), 0, 0, 900, 700, GraphicsUnit.Pixel);
+				return bitmap;
+			});
+		}
+		finally
+		{
+			GpuDevice.CopiesPartsForTests = null;
+		}
+	}
 }
