@@ -435,9 +435,9 @@ internal sealed unsafe partial class GpuPicture
 				_ when (instance.Coverage & GpuInstance.Shape) == GpuInstance.Shape => (this.additive, solid) switch
 				{
 					(true, true) => GpuProgram.AddSolidShape,
-					(true, false) => GpuProgram.AddShape,
+					(true, false) => ramp is { } gradient ? ShapeOf(gradient) + 1 : GpuProgram.AddShape,
 					(false, true) => GpuProgram.SolidShape,
-					_ => GpuProgram.Shape,
+					_ => ramp is { } gradient ? ShapeOf(gradient) : GpuProgram.Shape,
 				},
 				_ when this.additive => large && ramp is { } gradient ? gradient + 2 : GpuProgram.AddBlend,
 				_ when full && hides && simple && large => solid ? GpuProgram.Flat : ramp is { } gradient ? gradient + 1 : GpuProgram.Cover,
@@ -462,6 +462,8 @@ internal sealed unsafe partial class GpuPicture
 		{
 			this.gpu.Return(image);
 		}
+
+		static GpuProgram ShapeOf(GpuProgram gradient) => gradient == GpuProgram.Gradient ? GpuProgram.GradientShape : GpuProgram.RadialShape;
 
 		GpuProgram Blended(in GpuInstance instance)
 		{

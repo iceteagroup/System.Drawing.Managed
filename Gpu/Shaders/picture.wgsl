@@ -385,18 +385,22 @@ fn vsRamp(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u3
 }
 
 // gradient() and radial(), the latter without a focus.
-@fragment
-fn fsGradient(v: RampVarying) -> @location(0) vec4<f32> {
+fn gradientAt(v: RampVarying) -> vec4<f32> {
 	let x = vec2<u32>(v.position.xy);
 	return unpack4x8unorm(data[v.table.x + ((v.phase.x + x.x * v.phase.y + x.y * v.phase.z) >> v.table.y)]).zyxw * v.coverage;
 }
 
 @fragment
-fn fsRadial(v: RampVarying) -> @location(0) vec4<f32> {
+fn fsGradient(v: RampVarying) -> @location(0) vec4<f32> { return gradientAt(v); }
+
+fn radialAt(v: RampVarying) -> vec4<f32> {
 	let d = v.position.xy - v.center;
 	let r = length(vec2<f32>(d.x * v.transform.x + d.y * v.transform.z, d.x * v.transform.y + d.y * v.transform.w));
 	return unpack4x8unorm(data[v.table.x + u32((1.0 - min(r, 1.0)) * 1024.0 + 0.5)]).zyxw * select(0.0, v.coverage, r <= 1.0);
 }
+
+@fragment
+fn fsRadial(v: RampVarying) -> @location(0) vec4<f32> { return radialAt(v); }
 
 // The texture of another picture that is enlarged, turned or moved, with the filter of the GPU. The texels outside the
 // image are transparent: what the filter takes from them is the rest of the weight. No pixel takes a longer way than the
@@ -570,6 +574,38 @@ fn fsSolidShape(v: SolidShapeVarying) -> @location(0) vec4<f32> {
 	let coverage = shapeCoverage(v);
 	if (coverage <= 0.0) { discard; }
 	return scaled(v.color, coverage * 255.0);
+}
+
+// Shapes with a gradient.
+struct RampShapeVarying {
+	@builtin(position) position: vec4<f32>,
+	@location(0) @interpolate(flat) center: vec4<f32>,
+	@location(1) @interpolate(flat) halfSize: vec4<f32>,
+	@location(2) @interpolate(flat) hole: vec4<f32>,
+	@location(3) @interpolate(flat) kind: vec4<u32>,
+	@location(4) @interpolate(flat) transform: vec4<f32>,
+	@location(5) @interpolate(flat) middle: vec2<f32>,
+	@location(6) @interpolate(flat) table: vec2<u32>,
+	@location(7) @interpolate(flat) phase: vec3<u32>,
+}
+
+@vertex
+fn vsRampShape(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> RampShapeVarying {
+	let s = shapeOf(index, corner);
+	let p = paints[instances[index].paint];
+	return RampShapeVarying(s.position, s.center, s.halfSize, s.hole, s.kind, p.matrix, vec2<f32>(p.anchor) + p.fraction, vec2<u32>(p.offset, p.stride), vec3<u32>(p.a.xyz));
+}
+
+fn rampShapeCoverage(v: RampShapeVarying) -> f32 { return shapeCoverage(SolidShapeVarying(v.position, v.center, v.halfSize, v.hole, v.kind, vec4<f32>(0.0))); }
+
+@fragment
+fn fsGradientShape(v: RampShapeVarying) -> @location(0) vec4<f32> {
+	return gradientAt(RampVarying(v.position, v.transform, v.middle, v.table, v.phase, rampShapeCoverage(v)));
+}
+
+@fragment
+fn fsRadialShape(v: RampShapeVarying) -> @location(0) vec4<f32> {
+	return radialAt(RampVarying(v.position, v.transform, v.middle, v.table, v.phase, rampShapeCoverage(v)));
 }
 
 fn linear(c: vec3<f32>) -> vec3<f32> {

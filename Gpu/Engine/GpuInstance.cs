@@ -75,6 +75,18 @@ internal enum GpuProgram
 
 	/// <summary><see cref="Radial"/>, but the colours are added.</summary>
 	RadialAdd,
+
+	/// <summary><see cref="Shape"/> with a gradient along a line.</summary>
+	GradientShape,
+
+	/// <summary><see cref="GradientShape"/>, but the colours are added.</summary>
+	AddGradientShape,
+
+	/// <summary><see cref="Shape"/> with a gradient around a point.</summary>
+	RadialShape,
+
+	/// <summary><see cref="RadialShape"/>, but the colours are added.</summary>
+	AddRadialShape,
 }
 
 /// <summary>The kinds of <see cref="GpuPaint"/>.</summary>

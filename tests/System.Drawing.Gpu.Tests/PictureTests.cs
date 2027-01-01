@@ -680,6 +680,33 @@ public class PictureTests : GpuTest
 				g.DrawString("add", font, brush, 10 + (i * 15), 100);
 			}
 		},
+		["sparks"] = g =>
+		{
+			// Programs take turns; added shapes are drawn by program, the others stay in order.
+			g.Clear(Color.FromArgb(10, 20, 60));
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			using SolidBrush brush = new(Color.FromArgb(120, 255, 90, 30));
+			using LinearGradientBrush linear = new(new Point(0, 0), new Point(400, 300), Color.FromArgb(90, Color.Teal), Color.FromArgb(40, Color.Yellow));
+			using GraphicsPath circle = new();
+			circle.AddEllipse(-40, -40, 80, 80);
+			using PathGradientBrush radial = new(circle) { CenterColor = Color.FromArgb(150, Color.White), SurroundColors = new[] { Color.FromArgb(0, 0, 60, 255) } };
+			for (int pass = 0; pass < 3; pass++)
+			{
+				g.AdditiveBlending = pass != 1;
+				for (int i = 0; i < 9; i++)
+				{
+					g.BlurRadius = i % 3 * 3;
+					g.ResetTransform();
+					g.FillEllipse(brush, 10 + (i * 33), 20 + (i * 20) + (pass * 40), 50, 50);
+					g.FillRoundedRectangle(linear, new RectangleF(300 - (i * 33), 10 + (i * 22), 90, 60), new SizeF(20, 20));
+					g.BlurRadius = 0;
+					g.FillRectangle(linear, 20 * i, 200 - (i * 10), 13, 17);
+					g.TranslateTransform(50 + (i * 35), 60 + (pass * 70));
+					g.FillEllipse(radial, -40, -40, 80, 80);
+					g.FillRectangle(radial, -38, -38, 76, 76);
+				}
+			}
+		},
 		["clipped glows"] = g =>
 		{
 			g.SmoothingMode = SmoothingMode.AntiAlias;

@@ -18,7 +18,7 @@ internal sealed unsafe partial class GpuDevice
 	private const int MaxBatchParts = 16;
 	private const ulong MaxBatchBytes = 4 << 20;
 	private const ulong PartAlignment = 256;
-	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend", "fsCover", "fsSolid", "fsFlat", "fsLinear", "fsLinear", "fsCubic", "fsCubic", "fsSolidShape", "fsSolidShape", "fsGradient", "fsGradient", "fsGradient", "fsRadial", "fsRadial", "fsRadial" };
+	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend", "fsCover", "fsSolid", "fsFlat", "fsLinear", "fsLinear", "fsCubic", "fsCubic", "fsSolidShape", "fsSolidShape", "fsGradient", "fsGradient", "fsGradient", "fsRadial", "fsRadial", "fsRadial", "fsGradientShape", "fsGradientShape", "fsRadialShape", "fsRadialShape" };
 	private static readonly string[] SoftenPrograms = { "fsReduce", "fsSoftenX", "fsSoftenY" };
 
 	private readonly List<GpuTexture> free = new();
@@ -83,7 +83,8 @@ internal sealed unsafe partial class GpuDevice
 			{
 				GpuProgram.Replace or GpuProgram.Read or GpuProgram.Cover or GpuProgram.Flat or GpuProgram.LinearReplace or GpuProgram.CubicReplace
 					or GpuProgram.GradientCover or GpuProgram.RadialCover => null,
-				GpuProgram.AddBlend or GpuProgram.AddShape or GpuProgram.AddSolidShape or GpuProgram.GradientAdd or GpuProgram.RadialAdd => &add,
+				GpuProgram.AddBlend or GpuProgram.AddShape or GpuProgram.AddSolidShape or GpuProgram.GradientAdd or GpuProgram.RadialAdd
+					or GpuProgram.AddGradientShape or GpuProgram.AddRadialShape => &add,
 				GpuProgram.Keep => &keep,
 				_ => &over,
 			};
@@ -196,6 +197,7 @@ internal sealed unsafe partial class GpuDevice
 	/// <param name="dataBuffer">A buffer of an operation that takes the place of the data of the recording.</param>
 	public void Draw(GpuTexture target, GpuRecording recording, bool opaque, string? dataBuffer = null)
 	{
+		recording.GroupAdded();
 		GpuDraw[] draws = recording.Draws.Items;
 		int count = recording.Draws.Count;
 		GpuInstance[] instances = recording.Instances.Items;
@@ -490,7 +492,7 @@ internal sealed unsafe partial class GpuDevice
 
 	private (nint Pipeline, nint Layout) RenderPipeline(nint module, string program, int format, BlendState* blend)
 	{
-		byte[] vertex = Encoding.UTF8.GetBytes(program switch { "fsShape" => "vsShape", "fsSolidShape" => "vsSolidShape", "fsSolid" or "fsFlat" => "vsSolid", "fsLinear" or "fsCubic" => "vsImage", "fsGradient" or "fsRadial" => "vsRamp", _ => "vs" }), fragment = Encoding.UTF8.GetBytes(program);
+		byte[] vertex = Encoding.UTF8.GetBytes(program switch { "fsShape" => "vsShape", "fsSolidShape" => "vsSolidShape", "fsSolid" or "fsFlat" => "vsSolid", "fsLinear" or "fsCubic" => "vsImage", "fsGradient" or "fsRadial" => "vsRamp", "fsGradientShape" or "fsRadialShape" => "vsRampShape", _ => "vs" }), fragment = Encoding.UTF8.GetBytes(program);
 		fixed (byte* vs = vertex, fs = fragment)
 		{
 			ColorTargetState target = new() { Format = format, Blend = blend, WriteMask = 15 };
@@ -608,12 +610,12 @@ internal sealed unsafe partial class GpuDevice
 		{
 			entries[count++] = new BindGroupEntry { Binding = 5, TextureView = before!.View };
 		}
-		else if (program is GpuProgram.Shape or GpuProgram.AddShape or GpuProgram.SolidShape or GpuProgram.AddSolidShape)
+		else if (program is GpuProgram.Shape or GpuProgram.AddShape or GpuProgram.SolidShape or GpuProgram.AddSolidShape or >= GpuProgram.GradientShape)
 		{
 			entries[count++] = new BindGroupEntry { Binding = 6, TextureView = (this.softened[0] ?? (this.noImage ??= this.Rent(1, 1))).View };
 		}
 
-		if (program is GpuProgram.Linear or GpuProgram.LinearReplace or GpuProgram.Cubic or GpuProgram.CubicReplace or GpuProgram.Shape or GpuProgram.AddShape or GpuProgram.SolidShape or GpuProgram.AddSolidShape)
+		if (program is GpuProgram.Linear or GpuProgram.LinearReplace or GpuProgram.Cubic or GpuProgram.CubicReplace or GpuProgram.Shape or GpuProgram.AddShape or GpuProgram.SolidShape or GpuProgram.AddSolidShape or >= GpuProgram.GradientShape)
 		{
 			entries[count++] = new BindGroupEntry { Binding = 7, Sampler = this.sampler };
 		}
