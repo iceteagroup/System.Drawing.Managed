@@ -76,6 +76,15 @@ internal enum GpuProgram
 	/// <summary><see cref="Radial"/>, but the colours are added.</summary>
 	RadialAdd,
 
+	/// <summary><see cref="Radial"/> with one change of colour (<see cref="Engine.Paint.GradientSlope"/>).</summary>
+	RadialSlope,
+
+	/// <summary><see cref="RadialSlope"/>, but it replaces the pixels.</summary>
+	RadialSlopeCover,
+
+	/// <summary><see cref="RadialSlope"/>, but the colours are added.</summary>
+	RadialSlopeAdd,
+
 	/// <summary><see cref="Shape"/> with a gradient along a line.</summary>
 	GradientShape,
 

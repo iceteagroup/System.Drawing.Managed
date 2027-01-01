@@ -175,6 +175,7 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 			}
 		}
 
+		this.Slope = FindSlope(description);
 		PaintAffine toDevice = PaintAffine.From(description.Transform).Then(PaintAffine.From(worldToDevice));
 		this.valid = toDevice.TryInvert(out this.toBrush)
 			&& (!this.tiled || (this.tileW > 0 && this.tileH > 0));
@@ -186,8 +187,52 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 
 	private bool IsSimpleFan => !this.tiled && this.starShaped && this.uniformFocus;
 
+	/// <summary>
+	/// Gets the two colours of a gradient that has one change of colour between two blend positions, and is even before and
+	/// after it: an accelerator calculates that faster than it looks a colour up.
+	/// </summary>
+	internal GradientSlope? Slope { get; }
+
 	/// <summary>Gets the colours by blend position, for the next paint with the same colours, if there are any.</summary>
 	internal uint[]? ColorTable => this.colorTable;
+
+	private static GradientSlope? FindSlope(PathGradientDescription description)
+	{
+		if (description.GammaCorrection)
+		{
+			return null;
+		}
+
+		if (description.InterpolationColors is not { } stops)
+		{
+			uint edge = description.SurroundColorAt(0);
+			for (int i = 1; i < description.PointCount; i++)
+			{
+				if (description.SurroundColorAt(i) != edge)
+				{
+					return null;
+				}
+			}
+
+			return description.Blend is null ? new GradientSlope(PaintColor.Premultiply(edge), PaintColor.Premultiply(description.CenterColor), 0, 1) : null;
+		}
+
+		GradientSlope? slope = null;
+		for (int i = 1; i < stops.Colors.Length; i++)
+		{
+			if (stops.Colors[i] != stops.Colors[i - 1])
+			{
+				if (slope is not null || !(stops.Positions[i] > stops.Positions[i - 1]))
+				{
+					return null;
+				}
+
+				slope = new GradientSlope(PaintColor.Premultiply(stops.Colors[i - 1]), PaintColor.Premultiply(stops.Colors[i]), stops.Positions[i - 1], stops.Positions[i]);
+			}
+		}
+
+		return slope;
+	}
 
 	/// <summary>
 	/// Describes the gradient of an ellipse: the colour depends on the distance from the centre point, relative to that of

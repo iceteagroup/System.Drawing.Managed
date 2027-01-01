@@ -18,7 +18,7 @@ internal sealed unsafe partial class GpuDevice
 	private const int MaxBatchParts = 16;
 	private const ulong MaxBatchBytes = 4 << 20;
 	private const ulong PartAlignment = 256;
-	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend", "fsCover", "fsSolid", "fsFlat", "fsLinear", "fsLinear", "fsCubic", "fsCubic", "fsSolidShape", "fsSolidShape", "fsGradient", "fsGradient", "fsGradient", "fsRadial", "fsRadial", "fsRadial", "fsGradientShape", "fsGradientShape", "fsRadialShape", "fsRadialShape", "fsStroke" };
+	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend", "fsCover", "fsSolid", "fsFlat", "fsLinear", "fsLinear", "fsCubic", "fsCubic", "fsSolidShape", "fsSolidShape", "fsGradient", "fsGradient", "fsGradient", "fsRadial", "fsRadial", "fsRadial", "fsRadialSlope", "fsRadialSlope", "fsRadialSlope", "fsGradientShape", "fsGradientShape", "fsRadialShape", "fsRadialShape", "fsStroke" };
 	private static readonly string[] SoftenPrograms = { "fsReduce", "fsSoftenX", "fsSoftenY" };
 
 	private readonly List<GpuTexture> free = new();
@@ -91,8 +91,8 @@ internal sealed unsafe partial class GpuDevice
 			BlendState* blend = (GpuProgram)i switch
 			{
 				GpuProgram.Replace or GpuProgram.Read or GpuProgram.Cover or GpuProgram.Flat or GpuProgram.LinearReplace or GpuProgram.CubicReplace
-					or GpuProgram.GradientCover or GpuProgram.RadialCover => null,
-				GpuProgram.AddBlend or GpuProgram.AddShape or GpuProgram.AddSolidShape or GpuProgram.GradientAdd or GpuProgram.RadialAdd
+					or GpuProgram.GradientCover or GpuProgram.RadialCover or GpuProgram.RadialSlopeCover => null,
+				GpuProgram.AddBlend or GpuProgram.AddShape or GpuProgram.AddSolidShape or GpuProgram.GradientAdd or GpuProgram.RadialAdd or GpuProgram.RadialSlopeAdd
 					or GpuProgram.AddGradientShape or GpuProgram.AddRadialShape => &add,
 				GpuProgram.Keep => &keep,
 				_ => &over,
@@ -521,7 +521,7 @@ internal sealed unsafe partial class GpuDevice
 
 	private (nint Pipeline, nint Layout) RenderPipeline(nint module, string program, int format, BlendState* blend)
 	{
-		byte[] vertex = Encoding.UTF8.GetBytes(program switch { "fsShape" => "vsShape", "fsSolidShape" => "vsSolidShape", "fsStroke" => "vsStroke", "fsSolid" or "fsFlat" => "vsSolid", "fsLinear" or "fsCubic" => "vsImage", "fsGradient" or "fsRadial" => "vsRamp", "fsGradientShape" or "fsRadialShape" => "vsRampShape", _ => "vs" }), fragment = Encoding.UTF8.GetBytes(program);
+		byte[] vertex = Encoding.UTF8.GetBytes(program switch { "fsShape" => "vsShape", "fsSolidShape" => "vsSolidShape", "fsStroke" => "vsStroke", "fsSolid" or "fsFlat" => "vsSolid", "fsLinear" or "fsCubic" => "vsImage", "fsGradient" or "fsRadial" => "vsRamp", "fsRadialSlope" => "vsRadialSlope", "fsGradientShape" or "fsRadialShape" => "vsRampShape", _ => "vs" }), fragment = Encoding.UTF8.GetBytes(program);
 		fixed (byte* vs = vertex, fs = fragment)
 		{
 			ColorTargetState target = new() { Format = format, Blend = blend, WriteMask = 15 };

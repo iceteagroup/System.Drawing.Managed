@@ -402,7 +402,7 @@ internal sealed unsafe partial class GpuPicture
 			}
 		}
 
-		bool hides = this.opaque || (description.Kind == GpuPaintKind.Radial && this.Hides(description, bounds));
+		bool hides = this.opaque || (!this.additive && description.Kind == GpuPaintKind.Radial && this.Hides(description, bounds));
 		if (hides && bounds == this.whole && count == 1 && items[this.first].Coverage == (GpuInstance.Constant | 255))
 		{
 			// Nothing before it is seen: the GPU need not read it.
@@ -438,6 +438,9 @@ internal sealed unsafe partial class GpuPicture
 			GpuPaintKind.Radial when description is { Stride: 0, ScaleX: 0, ScaleY: 0 } => GpuProgram.Radial,
 			_ => null,
 		};
+
+		// Shapes are small: they look their colours up.
+		GpuProgram? wide = ramp == GpuProgram.Radial && description.A2 == 1 ? GpuProgram.RadialSlope : ramp;
 		GpuDraw draw = new() { First = this.first };
 		int firstDraw = now.Draws.Count;
 		for (int i = this.first; i < this.first + count; i++)
@@ -462,8 +465,8 @@ internal sealed unsafe partial class GpuPicture
 					(false, true) => GpuProgram.SolidShape,
 					_ => ramp is { } gradient ? ShapeOf(gradient) : GpuProgram.Shape,
 				},
-				_ when this.additive => large && ramp is { } gradient ? gradient + 2 : GpuProgram.AddBlend,
-				_ when full && hides && simple && large => solid ? GpuProgram.Flat : ramp is { } gradient ? gradient + 1 : GpuProgram.Cover,
+				_ when this.additive => large && wide is { } gradient ? gradient + 2 : GpuProgram.AddBlend,
+				_ when full && hides && simple && large => solid ? GpuProgram.Flat : wide is { } gradient ? gradient + 1 : GpuProgram.Cover,
 				_ when full && this.copy && !this.opaque => sampled is { } filter ? filter + 1 : GpuProgram.Replace,
 				GpuReadMode.None => Blended(instance),
 				_ when full && this.opaque => Blended(instance),
@@ -500,7 +503,7 @@ internal sealed unsafe partial class GpuPicture
 				return GpuProgram.Blend;
 			}
 
-			return sampled ?? (!simple || instance.Area < PlainPixels ? GpuProgram.Blend : ramp ?? GpuProgram.Plain);
+			return sampled ?? (!simple || instance.Area < PlainPixels ? GpuProgram.Blend : wide ?? GpuProgram.Plain);
 		}
 	}
 
@@ -578,6 +581,17 @@ internal sealed unsafe partial class GpuPicture
 				Anchor(ref description, centerX, centerY);
 				description.ScaleX = focus.X;
 				description.ScaleY = focus.Y;
+				if (!byDirection && gradient.Slope is { } slope)
+				{
+					// The part of the second colour is the distance from the centre times A0, plus A1.
+					float steep = 1F / (slope.End - slope.Start);
+					description.Color = slope.From;
+					description.WholeX = (int)slope.To;
+					description.A0 = MathCompat.SingleToInt32Bits(-steep);
+					description.A1 = MathCompat.SingleToInt32Bits((1F - slope.Start) * steep);
+					description.A2 = 1;
+				}
+
 				return true;
 
 			case PathGradientPaint gradient when gradient.TryDescribeFan(out float[] triangles, out uint[]? colors, out float[]? factors, out double centerX, out double centerY, out float focus):

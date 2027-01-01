@@ -109,8 +109,8 @@ public abstract class GpuTest : IDisposable
 		return all;
 	}
 
-	/// <summary>Draws with the processor and with the GPU, and compares the pixels.</summary>
-	private protected static void AssertSame(int tolerance, Func<Bitmap> draw)
+	/// <summary>Draws with the processor and with the GPU, and compares the pixels; so many <paramref name="others"/> may differ more.</summary>
+	private protected static void AssertSame(int tolerance, Func<Bitmap> draw, int others = 0)
 	{
 		Start();
 		GpuAcceleration.Mode = GpuMode.Off;
@@ -128,7 +128,7 @@ public abstract class GpuTest : IDisposable
 			(worst, where) = difference > worst ? (difference, i) : (worst, where);
 		}
 
-		Assert.True(worst <= tolerance, $"{over} pixels differ, the most ({where % cpu.Width}, {where / cpu.Width}): CPU {a[where]:x8}, GPU {b[where]:x8}");
+		Assert.True(over <= others, $"{over} pixels differ, the most ({where % cpu.Width}, {where / cpu.Width}): CPU {a[where]:x8}, GPU {b[where]:x8}");
 	}
 
 	private protected static int Worst(uint a, uint b)

@@ -433,6 +433,37 @@ fn radialAt(v: RampVarying) -> vec4<f32> {
 @fragment
 fn fsRadial(v: RampVarying) -> @location(0) vec4<f32> { return radialAt(v); }
 
+// The same with one change of colour: a background has millions of pixels, and a table takes longer than the arithmetic.
+struct SlopeVarying {
+	@builtin(position) position: vec4<f32>,
+	@location(0) at: vec2<f32>,                            // The pixel in the circle.
+	@location(1) @interpolate(flat) first: vec4<f32>,
+	@location(2) @interpolate(flat) change: vec4<f32>,
+	@location(3) @interpolate(flat) slope: vec2<f32>,
+}
+
+@vertex
+fn vsRadialSlope(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> SlopeVarying {
+	let i = instances[index];
+	let p = paints[i.paint];
+	let at = place(i, corner);
+	let d = at - vec2<f32>(p.anchor) - p.fraction;
+	let coverage = f32(i.coverage & 0xffu) / 255.0;
+	var v: SlopeVarying;
+	v.position = vec4<f32>(at.x / globals.size.x * 2.0 - 1.0, 1.0 - at.y / globals.size.y * 2.0, 0.0, 1.0);
+	v.at = vec2<f32>(d.x * p.matrix.x + d.y * p.matrix.z, d.x * p.matrix.y + d.y * p.matrix.w);
+	v.first = unpack4x8unorm(p.color).zyxw * coverage;
+	v.change = unpack4x8unorm(bitcast<u32>(p.whole.x)).zyxw * coverage - v.first;
+	v.slope = vec2<f32>(bitcast<f32>(p.a.x), bitcast<f32>(p.a.y));
+	return v;
+}
+
+@fragment
+fn fsRadialSlope(v: SlopeVarying) -> @location(0) vec4<f32> {
+	let r = length(v.at);
+	return (v.first + v.change * clamp(r * v.slope.x + v.slope.y, 0.0, 1.0)) * step(r, 1.0);
+}
+
 // The texture of another picture that is enlarged, turned or moved, with the filter of the GPU. The texels outside the
 // image are transparent: what the filter takes from them is the rest of the weight. No pixel takes a longer way than the
 // others.

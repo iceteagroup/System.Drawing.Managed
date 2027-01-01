@@ -204,5 +204,5 @@ internal sealed class GpuRecording
 	}
 
 	private static bool IsAdded(in GpuDraw draw) => draw.Image is null && draw.Program is GpuProgram.AddBlend or GpuProgram.AddShape or GpuProgram.AddSolidShape
-		or GpuProgram.GradientAdd or GpuProgram.RadialAdd or GpuProgram.AddGradientShape or GpuProgram.AddRadialShape;
+		or GpuProgram.GradientAdd or GpuProgram.RadialAdd or GpuProgram.RadialSlopeAdd or GpuProgram.AddGradientShape or GpuProgram.AddRadialShape;
 }
