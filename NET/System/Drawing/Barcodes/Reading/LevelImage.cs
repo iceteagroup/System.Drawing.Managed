@@ -174,6 +174,26 @@ internal sealed class LevelImage
 		return a + (fy * (c - a));
 	}
 
+	/// <summary>Gets the values along a line in the picture, one pixel apart.</summary>
+	/// <param name="from">The first position, in the picture.</param>
+	/// <param name="direction">The step.</param>
+	/// <param name="samples">Gets the values. Those at the edge are the values of the last whole pixels.</param>
+	public void Sample(Vector2 from, Vector2 direction, Span<float> samples)
+	{
+		int width = this.Width, lastX = (width - 1) << 8, lastY = (this.Height - 1) << 8;
+		byte[] v = this.values;
+		float startX = (from.X - 0.5F) * 256, startY = (from.Y - 0.5F) * 256, stepX = direction.X * 256, stepY = direction.Y * 256;
+		for (int i = 0; i < samples.Length; i++)
+		{
+			int x = Math.Min(lastX, Math.Max(0, (int)(startX + (i * stepX)))), y = Math.Min(lastY, Math.Max(0, (int)(startY + (i * stepY))));
+			int index = ((y >> 8) * width) + (x >> 8);
+			int fx = x & 0xFF, fy = y & 0xFF;
+			int right = fx == 0 ? 0 : 1, below = fy == 0 ? 0 : width;
+			int upper = (v[index] * (256 - fx)) + (v[index + right] * fx), lower = (v[index + below] * (256 - fx)) + (v[index + below + right] * fx);
+			samples[i] = ((upper * (256 - fy)) + (lower * fy)) * (1F / 65536);
+		}
+	}
+
 	/// <summary>
 	/// Finds the limit that divides all pixels best into dark and light ones: that with the largest variance between the two
 	/// (Otsu, 1979).
@@ -254,9 +274,9 @@ internal sealed class LevelImage
 	public LevelImage ApplyLocalLimits()
 	{
 		const int Reach = 2;
-		const int LeastContrast = 24;
 		int size = Math.Max(4, Math.Min(this.Width, this.Height) / 40);
 		int columns = (this.Width + size - 1) / size, rows = (this.Height + size - 1) / size;
+		int leastContrast = Math.Max(24, 10 * this.FindNoise());
 		byte[] low = new byte[columns * rows], high = new byte[columns * rows];
 		for (int row = 0; row < rows; row++)
 		{
@@ -297,7 +317,7 @@ internal sealed class LevelImage
 				}
 
 				// A place without contrast is paper, not ink.
-				limits[(row * columns) + column] = most - least >= LeastContrast ? (least + most + 1) / 2F : least / 2F;
+				limits[(row * columns) + column] = most - least >= leastContrast ? (least + most + 1) / 2F : least / 2F;
 			}
 		}
 
@@ -328,6 +348,31 @@ internal sealed class LevelImage
 		}
 
 		return new LevelImage(this.Width, this.Height, result);
+	}
+
+	/// <summary>Returns the difference between two neighbours that a third of the pixels do not have: 0 in drawings, more in photos.</summary>
+	private int FindNoise()
+	{
+		int[] counts = new int[256];
+		int all = 0;
+		for (int y = 0; y < this.Height; y += 4)
+		{
+			ReadOnlySpan<byte> row = this.Row(y);
+			for (int x = 1; x < row.Length; x++)
+			{
+				counts[Math.Abs(row[x] - row[x - 1])]++;
+			}
+
+			all += row.Length - 1;
+		}
+
+		int noise = 0;
+		for (int sum = counts[0]; sum < all / 3 && noise < 255; sum += counts[noise])
+		{
+			noise++;
+		}
+
+		return noise;
 	}
 
 	private byte Value(int x, int y) => (uint)x < (uint)this.Width && (uint)y < (uint)this.Height ? this.values[(y * this.Width) + x] : (byte)255;

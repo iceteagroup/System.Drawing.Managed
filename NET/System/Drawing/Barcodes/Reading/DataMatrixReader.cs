@@ -164,7 +164,8 @@ internal sealed class DataMatrixReader
 			}
 
 			float module = (moduleA + moduleB) / 2;
-			if (Math.Min(lengthA, lengthB) < 6 * module || Math.Max(moduleA, moduleB) > 2.5F * Math.Min(moduleA, moduleB))
+			if (Math.Min(lengthA, lengthB) < 6.5F * module || Math.Max(moduleA, moduleB) > 2.5F * Math.Min(moduleA, moduleB)
+				|| !this.HasModules(corner, a, b, module) || !this.HasModules(corner, b, a, module))
 			{
 				continue;
 			}
@@ -176,6 +177,27 @@ internal sealed class DataMatrixReader
 		}
 
 		return null;
+	}
+
+	/// <summary>Returns whether dark and light change as often along lines beside an edge as between modules: letters do so less.</summary>
+	private bool HasModules(Vector2 corner, Vector2 along, Vector2 across, float module)
+	{
+		const int Lines = 7;
+		float modules = along.Length() / module;
+		int steps = (int)(modules * 2), changes = 0;
+		for (int line = 1; line <= Lines; line++)
+		{
+			Vector2 from = corner + (across * ((float)line / (Lines + 1)));
+			bool dark = true;
+			for (int i = 0; i <= steps; i++)
+			{
+				bool value = this.image.Sample(from + (along * ((i + 0.5F) / (steps + 1)))) < 127.5F;
+				changes += value != dark ? 1 : 0;
+				dark = value;
+			}
+		}
+
+		return changes > 0.28F * modules * Lines;
 	}
 
 	/// <summary>
@@ -306,6 +328,12 @@ internal sealed class DataMatrixReader
 				{
 					break;
 				}
+			}
+
+			// The solid edges alone give a third. Of the right size, more than that is seen from about the right place.
+			if (best < 0.5F)
+			{
+				return best;
 			}
 		}
 

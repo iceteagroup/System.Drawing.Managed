@@ -22,6 +22,9 @@ public static class BarcodeReader
 	/// <summary>The smallest side of a picture at which smaller sizes of it are looked at too.</summary>
 	private const int LeastSide = 120;
 
+	/// <summary>The most pixels of a picture that is sharpened when nothing is found in it. Larger ones have enough at half their size.</summary>
+	private const int MostSharpened = 2_000_000;
+
 	/// <summary>Finds and reads the codes in an image.</summary>
 	/// <param name="image">The image. Of an image with several frames or pages, the active one is read.</param>
 	/// <param name="options">The settings, or <see langword="null"/> to find every code of every format.</param>
@@ -82,7 +85,7 @@ public static class BarcodeReader
 				return;
 			}
 
-			for (int pass = 0; pass < (codes.Count == 0 ? 3 : 2); pass++)
+			for (int pass = 0; pass < (codes.Count == 0 && (long)gray.Width * gray.Height <= MostSharpened ? 3 : 2); pass++)
 			{
 				LevelImage levels = pass == 0 ? gray.ApplyLimit(limit) : pass == 1 ? gray.ApplyLocalLimits() : gray.Sharpen().ApplyLocalLimits();
 				bool Found(FoundCode code)

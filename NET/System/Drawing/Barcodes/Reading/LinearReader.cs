@@ -208,6 +208,12 @@ internal sealed class LinearReader
 			return null;
 		}
 
+		// A code is not a thin line, unless the picture is one.
+		if (reading.Weak && room > 20 && Vector2.Distance(corners[0], corners[3]) < Math.Max(3, 0.04F * Vector2.Distance(corners[0], corners[1])))
+		{
+			return null;
+		}
+
 		// The upper left corner first, as the text is read: the other way around for a mirrored code.
 		Vector2 right = corners[1] - corners[0], down = corners[3] - corners[0];
 		if ((right.X * down.Y) - (right.Y * down.X) < 0)
@@ -724,7 +730,7 @@ internal sealed class LinearReader
 		}
 
 		reading = new Reading(BarcodeFormat.Code39, text.ToString(), position, true);
-		return text.Length > 0 && line.IsQuiet(position, Quiet * narrow);
+		return text.Length >= 2 && line.IsQuiet(position, Quiet * narrow);
 	}
 
 	/// <summary>Finds the three wide ones of nine elements.</summary>
@@ -917,7 +923,7 @@ internal sealed class LinearReader
 			if (value >= 16 && text.Length > 1)
 			{
 				reading = new Reading(BarcodeFormat.Codabar, text.ToString(), position, true);
-				return text.Length >= 3 && line.IsQuiet(position, Quiet * least);
+				return text.Length >= 5 && line.IsQuiet(position, Quiet * least);
 			}
 
 			if (line.Widths[position] > 5.3F * least)
@@ -953,6 +959,7 @@ internal sealed class LinearReader
 	{
 		private float[] widths = new float[256];
 		private float[] starts = new float[256];
+		private float[] values = Array.Empty<float>();
 		private Vector2 from;
 		private Vector2 direction;
 		private float length;
@@ -984,31 +991,35 @@ internal sealed class LinearReader
 			bool dark = false;
 			float previous = 255, start = 0;
 			int steps = (int)this.length;
-			ReadOnlySpan<byte> row = this.direction.Y == 0 && this.direction.X == 1 ? image.Row(Math.Min(image.Height - 1, (int)first.Y)) : default;
-			for (int i = 0; i <= steps; i++)
+			if (this.values.Length < steps + 1)
 			{
-				// The pixels of a row need no interpolation.
-				float at = i;
-				float value;
-				if (row.Length > 0)
-				{
-					int x = (int)first.X + i;
-					if (x >= row.Length)
-					{
-						break;
-					}
+				this.values = new float[2 * (steps + 1)];
+			}
 
-					at = x + 0.5F - first.X;
-					value = row[x];
-				}
-				else
+			// The pixels of a row need no interpolation.
+			Span<float> samples = this.values.AsSpan(0, steps + 1);
+			bool row = this.direction.Y == 0 && this.direction.X == 1;
+			float offset = row ? (int)first.X + 0.5F - first.X : 0;
+			if (row)
+			{
+				ReadOnlySpan<byte> pixels = image.Row(Math.Min(image.Height - 1, (int)first.Y)).Slice(Math.Min(image.Width - 1, (int)first.X));
+				samples = samples.Slice(0, Math.Min(samples.Length, pixels.Length));
+				for (int i = 0; i < samples.Length; i++)
 				{
-					value = image.Sample(first + (this.direction * at));
+					samples[i] = pixels[i];
 				}
+			}
+			else
+			{
+				image.Sample(first, this.direction, samples);
+			}
 
+			for (int i = 0; i < samples.Length; i++)
+			{
+				float value = samples[i];
 				if (value < 127.5F != dark)
 				{
-					float edge = i == 0 ? 0 : at - ((value - 127.5F) / (value - previous));
+					float edge = i == 0 ? 0 : i + offset - ((value - 127.5F) / (value - previous));
 					this.Add(start, edge);
 					start = edge;
 					dark = !dark;
