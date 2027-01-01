@@ -14,7 +14,8 @@ namespace System.Drawing.Barcodes;
 /// </remarks>
 internal static class QrEncoder
 {
-	private const string Alphanumeric = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+	/// <summary>The characters of the alphanumeric mode, in the order of their values (table 5).</summary>
+	internal const string Alphanumeric = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
 	private const int Numeric = 0;
 	private const int Letters = 1;
@@ -24,12 +25,12 @@ internal static class QrEncoder
 	private static readonly int[] CharacterCost = { 20, 33, 48 };
 
 	/// <summary>The bits of the character count: for each mode those of versions 1 to 9, 10 to 26 and 27 to 40 (table 3).</summary>
-	private static readonly int[][] CountBits = { new[] { 10, 12, 14 }, new[] { 9, 11, 13 }, new[] { 8, 16, 16 } };
+	internal static readonly int[][] CountBits = { new[] { 10, 12, 14 }, new[] { 9, 11, 13 }, new[] { 8, 16, 16 } };
 
 	private static readonly int[] ModeIndicator = { 1, 2, 4 };
 
 	/// <summary>The error correction codewords of a block (table 9), for each level those of versions 1 to 40.</summary>
-	private static readonly byte[][] BlockCorrection =
+	internal static readonly byte[][] BlockCorrection =
 	{
 		new byte[] { 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30 },
 		new byte[] { 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28 },
@@ -38,7 +39,7 @@ internal static class QrEncoder
 	};
 
 	/// <summary>The number of blocks (table 9), likewise.</summary>
-	private static readonly byte[][] BlockCount =
+	internal static readonly byte[][] BlockCount =
 	{
 		new byte[] { 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25 },
 		new byte[] { 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49 },
@@ -55,7 +56,8 @@ internal static class QrEncoder
 		22, 24, 26, 28, 30, 32, 34, 26, 26, 26, 30, 30, 30, 34, 28, 26, 30, 28, 32, 30, 34, 26, 30, 26, 30, 34, 30, 34, 30, 24, 28, 32, 26, 30,
 	};
 
-	private static readonly ReedSolomon Correction = new(0x11D, 0);
+	/// <summary>The error correction of QR Codes.</summary>
+	internal static readonly ReedSolomon Correction = new(0x11D, 0);
 
 	/// <summary>Encodes data.</summary>
 	/// <param name="data">The bytes; for GS1 data with <see cref="Gs1Data.Separator"/> for FNC1.</param>
@@ -130,7 +132,11 @@ internal static class QrEncoder
 		return version >= 7 ? modules - 36 : modules;
 	}
 
-	private static int DataCodewords(int version, BarcodeErrorCorrection level) =>
+	/// <summary>Returns the number of data codewords.</summary>
+	/// <param name="version">The version.</param>
+	/// <param name="level">The error correction.</param>
+	/// <returns>The number, without those of the error correction.</returns>
+	internal static int DataCodewords(int version, BarcodeErrorCorrection level) =>
 		(DataModules(version) / 8) - (BlockCorrection[(int)level][version - 1] * BlockCount[(int)level][version - 1]);
 
 	private static bool Fits(int mode, byte value) => mode switch
@@ -328,7 +334,11 @@ internal static class QrEncoder
 	}
 
 	/// <summary>Draws the function patterns, and marks them and the places of the format and version information.</summary>
-	private static void DrawPatterns(bool[] dark, bool[] reserved, int size, int version)
+	/// <param name="dark">The modules.</param>
+	/// <param name="reserved">The modules that hold no data.</param>
+	/// <param name="size">The number of modules of a side.</param>
+	/// <param name="version">The version.</param>
+	internal static void DrawPatterns(bool[] dark, bool[] reserved, int size, int version)
 	{
 		void Set(int x, int y, bool value)
 		{
@@ -400,7 +410,10 @@ internal static class QrEncoder
 		}
 	}
 
-	private static int[] AlignmentCenters(int version)
+	/// <summary>Returns the rows and columns of the centers of the alignment patterns (annex E).</summary>
+	/// <param name="version">The version.</param>
+	/// <returns>The coordinates.</returns>
+	internal static int[] AlignmentCenters(int version)
 	{
 		int last = (version * 4) + 10;
 		if (version == 1)
@@ -426,7 +439,11 @@ internal static class QrEncoder
 	}
 
 	/// <summary>Returns a value followed by the remainder of its division, as the BCH codes of annexes C and D.</summary>
-	private static int Checked(int value, int bits, int generator)
+	/// <param name="value">The value.</param>
+	/// <param name="bits">The number of bits of the remainder.</param>
+	/// <param name="generator">The generator polynomial.</param>
+	/// <returns>The value with its check bits.</returns>
+	internal static int Checked(int value, int bits, int generator)
 	{
 		int remainder = value << bits;
 		for (int i = 30; i >= bits; i--)
@@ -466,7 +483,7 @@ internal static class QrEncoder
 		dark[((size - 8) * size) + 8] = true;
 	}
 
-	/// <summary>Places the codewords in columns of two modules, from the lower right corner up and down (7.7.3).</summary>
+	/// <summary>Places the codewords.</summary>
 	/// <returns>The codeword of each module, or -1.</returns>
 	private static int[] Place(byte[] codewords, bool[] dark, bool[] reserved, int size)
 	{
@@ -476,7 +493,26 @@ internal static class QrEncoder
 			map[i] = -1;
 		}
 
-		int bit = 0;
+		int[] places = GetPlaces(reserved, size);
+		for (int bit = 0; bit < codewords.Length * 8; bit++)
+		{
+			dark[places[bit]] = ((codewords[bit >> 3] >> (7 - (bit & 7))) & 1) != 0;
+			map[places[bit]] = bit >> 3;
+		}
+
+		return map;
+	}
+
+	/// <summary>
+	/// Returns the module of each bit of the codewords, the highest bit of the first one first: in columns of two modules, from
+	/// the lower right corner up and down (7.7.3).
+	/// </summary>
+	/// <param name="reserved">The modules that hold no data.</param>
+	/// <param name="size">The number of modules of a side.</param>
+	/// <returns>The modules, those of the remainder bits at the end.</returns>
+	internal static int[] GetPlaces(bool[] reserved, int size)
+	{
+		List<int> places = new(size * size);
 		bool up = true;
 		for (int right = size - 1; right > 0; right -= 2)
 		{
@@ -491,11 +527,9 @@ internal static class QrEncoder
 				for (int x = right; x >= right - 1; x--)
 				{
 					int module = (y * size) + x;
-					if (!reserved[module] && bit < codewords.Length * 8)
+					if (!reserved[module])
 					{
-						dark[module] = ((codewords[bit >> 3] >> (7 - (bit & 7))) & 1) != 0;
-						map[module] = bit >> 3;
-						bit++;
+						places.Add(module);
 					}
 				}
 			}
@@ -503,11 +537,15 @@ internal static class QrEncoder
 			up = !up;
 		}
 
-		return map;
+		return places.ToArray();
 	}
 
 	/// <summary>Inverts the modules of a mask pattern (table 10). A second call takes it off again.</summary>
-	private static void ApplyMask(bool[] dark, bool[] reserved, int size, int mask)
+	/// <param name="dark">The modules.</param>
+	/// <param name="reserved">The modules that hold no data.</param>
+	/// <param name="size">The number of modules of a side.</param>
+	/// <param name="mask">The mask, 0 to 7.</param>
+	internal static void ApplyMask(bool[] dark, bool[] reserved, int size, int mask)
 	{
 		for (int i = 0; i < size; i++)
 		{

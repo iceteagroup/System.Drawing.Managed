@@ -10,7 +10,7 @@ namespace System.Drawing.Barcodes;
 internal static class LinearEncoder
 {
 	/// <summary>The widths of the bars and spaces of the Code 128 characters (ISO/IEC 15417, table 1). The last is the stop.</summary>
-	private const string Code128Widths =
+	internal const string Code128Widths =
 		"212222222122222221121223121322131222122213122312132212221213221312231212112232122132122231113222123122123221223211221132" +
 		"221231213212223112312131311222321122321221312212322112322211212123212321232121111323131123131321112313132113132311211313" +
 		"231113231311112133112331132131113123113321133121313121211331231131213113213311213131311123311321331121312113312311332111" +
@@ -18,30 +18,33 @@ internal static class LinearEncoder
 		"111242121142121241114212124112124211411212421112421211212141214121412121111143111341131141114113114311411113411311113141" +
 		"114131311141411131211412211214211232233111";
 
-	private const string Code39Characters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%*";
+	/// <summary>The characters of Code 39, in the order of their values.</summary>
+	internal const string Code39Characters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%*";
 
-	private const string CodabarCharacters = "0123456789-$:/.+ABCD";
+	/// <summary>The characters of Codabar.</summary>
+	internal const string CodabarCharacters = "0123456789-$:/.+ABCD";
 
 	/// <summary>The three wide elements of nine of each character (ISO/IEC 16388, table 1), as bits, the first one the highest.</summary>
-	private static readonly short[] Code39Patterns =
+	internal static readonly short[] Code39Patterns =
 	{
 		0x034, 0x121, 0x061, 0x160, 0x031, 0x130, 0x070, 0x025, 0x124, 0x064, 0x109, 0x049, 0x148, 0x019, 0x118, 0x058, 0x00D, 0x10C, 0x04C, 0x01C, 0x103, 0x043,
 		0x142, 0x013, 0x112, 0x052, 0x007, 0x106, 0x046, 0x016, 0x181, 0x0C1, 0x1C0, 0x091, 0x190, 0x0D0, 0x085, 0x184, 0x0C4, 0x0A8, 0x0A2, 0x08A, 0x02A, 0x094,
 	};
 
-	private static readonly byte[] CodabarPatterns =
+	/// <summary>The wide elements of seven of each character, likewise.</summary>
+	internal static readonly byte[] CodabarPatterns =
 	{
 		0x03, 0x06, 0x09, 0x60, 0x12, 0x42, 0x21, 0x24, 0x30, 0x48, 0x0C, 0x18, 0x45, 0x51, 0x54, 0x15, 0x1A, 0x29, 0x0B, 0x0E,
 	};
 
 	/// <summary>The two wide elements of five of the digits (ISO/IEC 16390, table 1).</summary>
-	private static readonly byte[] InterleavedPatterns = { 0x06, 0x11, 0x09, 0x18, 0x05, 0x14, 0x0C, 0x03, 0x12, 0x0A };
+	internal static readonly byte[] InterleavedPatterns = { 0x06, 0x11, 0x09, 0x18, 0x05, 0x14, 0x0C, 0x03, 0x12, 0x0A };
 
 	/// <summary>The modules of the digits of EAN and UPC (ISO/IEC 15420, table 1), number set A.</summary>
-	private static readonly byte[] EanPatterns = { 0x0D, 0x19, 0x13, 0x3D, 0x23, 0x31, 0x2F, 0x3B, 0x37, 0x0B };
+	internal static readonly byte[] EanPatterns = { 0x0D, 0x19, 0x13, 0x3D, 0x23, 0x31, 0x2F, 0x3B, 0x37, 0x0B };
 
 	/// <summary>Which of the digits 2 to 7 of an EAN-13 are of number set B (table 3), for each first digit.</summary>
-	private static readonly byte[] EanParity = { 0x00, 0x0B, 0x0D, 0x0E, 0x13, 0x19, 0x1C, 0x15, 0x16, 0x1A };
+	internal static readonly byte[] EanParity = { 0x00, 0x0B, 0x0D, 0x0E, 0x13, 0x19, 0x1C, 0x15, 0x16, 0x1A };
 
 	/// <summary>Encodes Code 128.</summary>
 	/// <param name="text">ASCII text; for GS1 data with <see cref="Gs1Data.Separator"/> for FNC1.</param>
@@ -208,10 +211,7 @@ internal static class LinearEncoder
 	/// <returns>The symbol: 51 modules.</returns>
 	public static BarcodeSymbol EncodeUpcE(string digits)
 	{
-		// The number sets tell the check digit (table 4). For the number system 1 they are those that tell the first digit of an
-		// EAN-13, but for 0, and for the number system 0 A and B change places.
-		int parity = digits[7] == '0' ? 0x07 : EanParity[digits[7] - '0'];
-		parity ^= digits[0] == '0' ? 0x3F : 0;
+		int parity = GetUpcEParity(digits[0], digits[7]);
 		ModuleWriter modules = new();
 		modules.AddBits(5, 3);
 		for (int i = 1; i <= 6; i++)
@@ -221,6 +221,18 @@ internal static class LinearEncoder
 
 		modules.AddBits(0x15, 6);
 		return modules.ToSymbol();
+	}
+
+	/// <summary>Returns which of the six digits of a UPC-E are of number set B, as bits, the first one the highest.</summary>
+	/// <param name="system">The number system, 0 or 1.</param>
+	/// <param name="check">The check digit.</param>
+	/// <returns>The bits.</returns>
+	public static int GetUpcEParity(char system, char check)
+	{
+		// The number sets tell the check digit (table 4). For the number system 1 they are those that tell the first digit of an
+		// EAN-13, but for 0, and for the number system 0 A and B change places.
+		int parity = check == '0' ? 0x07 : EanParity[check - '0'];
+		return parity ^ (system == '0' ? 0x3F : 0);
 	}
 
 	/// <summary>Returns the UPC-A number, without its check digit, of a UPC-E number (section 4.3.4).</summary>

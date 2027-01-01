@@ -22,7 +22,7 @@ internal static class DataMatrixEncoder
 	/// The symbols (table 7), the smallest first: rows, columns, those of a data region with its finder pattern, data codewords,
 	/// error correction codewords, blocks.
 	/// </summary>
-	private static readonly short[][] Sizes =
+	internal static readonly short[][] Sizes =
 	{
 		new short[] { 10, 10, 10, 10, 3, 5, 1 },
 		new short[] { 12, 12, 12, 12, 5, 7, 1 },
@@ -69,7 +69,8 @@ internal static class DataMatrixEncoder
 		new sbyte[] { -1, 0, -1, -1, 0, -3, 0, -2, 0, -1, 1, -3, 1, -2, 1, -1 },
 	};
 
-	private static readonly ReedSolomon Correction = new(0x12D, 1);
+	/// <summary>The error correction of Data Matrix.</summary>
+	internal static readonly ReedSolomon Correction = new(0x12D, 1);
 
 	/// <summary>Encodes data.</summary>
 	/// <param name="data">The bytes: Latin-1, UTF-8 or binary; for GS1 data with <see cref="Gs1Data.Separator"/> for FNC1.</param>
@@ -415,15 +416,37 @@ internal static class DataMatrixEncoder
 		return new BarcodeSymbol(columns, rows, dark);
 	}
 
-	/// <summary>Places the codewords along diagonals (annex F).</summary>
 	private static bool[] Place(byte[] codewords, int rows, int columns)
 	{
 		bool[] dark = new bool[rows * columns];
+		int[] places = GetPlaces(rows, columns);
+		for (int bit = 0; bit < places.Length; bit++)
+		{
+			dark[places[bit]] = ((codewords[bit >> 3] >> (7 - (bit & 7))) & 1) != 0;
+		}
+
+		// Two modules in the lower right corner stay free in some sizes, and get a fixed pattern.
+		if (places.Length < dark.Length)
+		{
+			dark[dark.Length - 1] = true;
+			dark[dark.Length - columns - 2] = true;
+		}
+
+		return dark;
+	}
+
+	/// <summary>Returns the module of each bit of the codewords, the highest bit of the first one first: along diagonals (annex F).</summary>
+	/// <param name="rows">The rows of all data regions, without the finder patterns.</param>
+	/// <param name="columns">The columns, likewise.</param>
+	/// <returns>The modules.</returns>
+	internal static int[] GetPlaces(int rows, int columns)
+	{
+		int[] modules = new int[rows * columns / 8 * 8];
 		bool[] used = new bool[rows * columns];
 		int next = 0;
 		void Put(int shape, int row, int column)
 		{
-			int codeword = codewords[next++];
+			int codeword = next++;
 			sbyte[] places = Shapes[shape];
 			for (int bit = 0; bit < 8; bit++)
 			{
@@ -443,7 +466,7 @@ internal static class DataMatrixEncoder
 
 				int module = (y * columns) + x;
 				used[module] = true;
-				dark[module] = ((codeword >> (7 - bit)) & 1) != 0;
+				modules[(codeword * 8) + bit] = module;
 			}
 		}
 
@@ -495,14 +518,6 @@ internal static class DataMatrixEncoder
 			c += 1;
 		}
 
-		// Two modules in the lower right corner stay free in some sizes, and get a fixed pattern.
-		int last = (rows * columns) - 1;
-		if (!used[last])
-		{
-			dark[last] = true;
-			dark[last - columns - 1] = true;
-		}
-
-		return dark;
+		return modules;
 	}
 }

@@ -62,6 +62,49 @@ internal static class Gs1Data
 		return joined.ToString();
 	}
 
+	/// <summary>Divides joined data into element strings: the opposite of <see cref="Parse"/>.</summary>
+	/// <param name="joined">The data, with a separator after elements without a predefined length.</param>
+	/// <returns>The element strings with their identifiers in parentheses, or the data as they are when they are none.</returns>
+	public static string Format(string joined)
+	{
+		StringBuilder text = new();
+		int position = 0;
+		while (position < joined.Length)
+		{
+			if (joined[position] == Separator)
+			{
+				position++;
+				continue;
+			}
+
+			int digits = position + 2 <= joined.Length ? IdentifierLength(joined.Substring(position, 2)) : 0;
+			if (digits == 0 || position + digits > joined.Length || !IsDigits(joined.Substring(position, digits)))
+			{
+				return joined;
+			}
+
+			string identifier = joined.Substring(position, digits);
+			position += digits;
+			int length = PredefinedLength(identifier);
+			int end = joined.IndexOf(Separator, position);
+			end = end < 0 ? joined.Length : end;
+			if (length > 0)
+			{
+				if (position + length > end)
+				{
+					return joined;
+				}
+
+				end = position + length;
+			}
+
+			text.Append('(').Append(identifier).Append(')').Append(joined, position, end - position);
+			position = end;
+		}
+
+		return text.ToString();
+	}
+
 	/// <summary>Returns the check digit of GS1 numbers (section 7.9): modulo 10 with the weights 3 and 1 from the right.</summary>
 	/// <param name="digits">The digits without the check digit.</param>
 	/// <returns>The check digit.</returns>
@@ -91,6 +134,20 @@ internal static class Gs1Data
 
 		return text.Length > 0;
 	}
+
+	/// <summary>Returns the number of digits of the identifiers that start with two digits (section 3.2), or 0.</summary>
+	private static int IdentifierLength(string start) => !IsDigits(start) ? 0 : start[0] switch
+	{
+		'0' => start[1] <= '4' ? 2 : 0,
+		'1' => 2,
+		'2' => start[1] <= '2' ? 2 : start[1] <= '5' ? 3 : 0,
+		'3' => start[1] is '0' or '7' ? 2 : start[1] == '8' ? 0 : 4,
+		'4' => start[1] <= '2' ? 3 : start[1] == '3' ? 4 : 0,
+		'7' => start[1] == '1' ? 3 : start[1] is '0' or '2' ? 4 : 0,
+		'8' => start[1] <= '2' ? 4 : 0,
+		'9' => 2,
+		_ => 0,
+	};
 
 	private static bool StartsIdentifier(string text, int position)
 	{

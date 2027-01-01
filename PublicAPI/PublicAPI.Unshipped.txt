@@ -1,4 +1,20 @@
 #nullable enable
+System.Drawing.Barcodes.BarcodeReader
+System.Drawing.Barcodes.BarcodeReaderOptions
+System.Drawing.Barcodes.BarcodeReaderOptions.BarcodeReaderOptions() -> void
+System.Drawing.Barcodes.BarcodeReaderOptions.Formats.get -> System.Collections.Generic.ICollection<System.Drawing.Barcodes.BarcodeFormat>!
+System.Drawing.Barcodes.BarcodeReaderOptions.MaxResults.get -> int
+System.Drawing.Barcodes.BarcodeReaderOptions.MaxResults.set -> void
+System.Drawing.Barcodes.BarcodeResult
+System.Drawing.Barcodes.BarcodeResult.Bounds.get -> System.Drawing.RectangleF
+System.Drawing.Barcodes.BarcodeResult.Corners.get -> System.Collections.Generic.IReadOnlyList<System.Drawing.PointF>!
+System.Drawing.Barcodes.BarcodeResult.CorrectedErrors.get -> int
+System.Drawing.Barcodes.BarcodeResult.ErrorCorrection.get -> System.Drawing.Barcodes.BarcodeErrorCorrection?
+System.Drawing.Barcodes.BarcodeResult.Format.get -> System.Drawing.Barcodes.BarcodeFormat
+System.Drawing.Barcodes.BarcodeResult.GetBytes() -> byte[]!
+System.Drawing.Barcodes.BarcodeResult.Text.get -> string!
+override System.Drawing.Barcodes.BarcodeResult.ToString() -> string!
+static System.Drawing.Barcodes.BarcodeReader.Read(System.Drawing.Image! image, System.Drawing.Barcodes.BarcodeReaderOptions? options = null) -> System.Collections.Generic.IReadOnlyList<System.Drawing.Barcodes.BarcodeResult!>!
 static System.Drawing.Imaging.WindowPresenter.CanPresent(System.Drawing.Bitmap! bitmap) -> bool
 static System.Drawing.Imaging.WindowPresenter.TryMovePixels(System.Drawing.Bitmap! bitmap, System.Drawing.Rectangle area, int dx, int dy) -> bool
 System.Drawing.Barcodes.Barcode
