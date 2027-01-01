@@ -476,6 +476,68 @@ public sealed class PdfVectorTests
 		AssertLooksLike(expected, printed);
 	}
 
+	/// <summary>A source rectangle larger than the image: the wrap mode fills the rest of the destination, as on the screen.</summary>
+	[Theory]
+	[InlineData(WrapMode.Tile, -10, -8, 40, 32)]
+	[InlineData(WrapMode.TileFlipX, -10, -8, 40, 32)]
+	[InlineData(WrapMode.TileFlipY, -10, -8, 40, 32)]
+	[InlineData(WrapMode.TileFlipXY, -10, -8, 40, 32)]
+	[InlineData(WrapMode.TileFlipXY, 10, 8, 40, 32)]
+	[InlineData(WrapMode.Clamp, -10, -8, 40, 32)]
+	[InlineData(WrapMode.Clamp, 10, 8, 40, 32)]
+	[InlineData(WrapMode.Clamp, 30, 20, 20, 20)]
+	public void ImagesFollowTheWrapModeBeyondTheirEdges(WrapMode mode, int x, int y, int width, int height)
+	{
+		using Bitmap picture = new(20, 16, PixelFormat.Format32bppArgb);
+		using (Graphics p = Graphics.FromImage(picture))
+		{
+			p.Clear(Color.White);
+			p.FillRectangle(Brushes.Red, 0, 0, 10, 8);
+			p.FillRectangle(Brushes.Blue, 10, 8, 10, 8);
+		}
+
+		void Draw(Graphics g)
+		{
+			using ImageAttributes attributes = new();
+			attributes.SetWrapMode(mode, Color.Green);
+			g.InterpolationMode = InterpolationMode.NearestNeighbor;
+			g.PixelOffsetMode = PixelOffsetMode.Half;
+			g.DrawImage(picture, new Rectangle(10, 10, 160, 128), x, y, width, height, GraphicsUnit.Pixel, attributes);
+		}
+
+		using Bitmap expected = new(180, 150, PixelFormat.Format32bppArgb);
+		using (Graphics g = Graphics.FromImage(expected))
+		{
+			g.Clear(Color.White);
+			Draw(g);
+		}
+
+		MemoryStream stream = new();
+		using (Metafile recording = new(stream, IntPtr.Zero, new Rectangle(0, 0, 180, 150), MetafileFrameUnit.Pixel, EmfType.EmfPlusOnly))
+		using (Graphics g = Graphics.FromImage(recording))
+		{
+			Draw(g);
+		}
+
+		stream.Position = 0;
+		using Metafile metafile = new(stream);
+		using MemoryStream pdf = new();
+		metafile.Save(pdf, ImageFormat.Pdf);
+		pdf.Position = 0;
+		using Image image = Image.FromStream(pdf);
+		using Bitmap page = new(image);
+
+		// The colors change every 40 x 32 pixels. The points keep away from there, where the page is smooth.
+		for (int py = 14; py < 138; py += 8)
+		{
+			for (int px = 14; px < 170; px += 8)
+			{
+				Color a = expected.GetPixel(px, py), b = page.GetPixel(px, py);
+				Assert.True(Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) <= 6, $"{a} became {b} at {px}, {py}.");
+			}
+		}
+	}
+
 	/// <summary>Compares the upper left corner of the page: at most a few pixels on the edges may differ clearly.</summary>
 	private static void AssertLooksLike(Bitmap expected, MemoryStream pdf)
 	{
