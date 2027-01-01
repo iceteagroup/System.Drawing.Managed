@@ -57,4 +57,44 @@ public class UploadTests : GpuTest
 			GpuEngine.Instance.ResetForTests();
 		}
 	}
+
+	/// <summary>A bitmap that is only a part of another one is a copy, also when that one is not drawn yet or changes later.</summary>
+	[Theory]
+	[InlineData(0, 0, PixelFormat.Format32bppPArgb, CompositingMode.SourceOver)]
+	[InlineData(-31, -17, PixelFormat.Format32bppPArgb, CompositingMode.SourceOver)]
+	[InlineData(-31, -17, PixelFormat.Format32bppPArgb, CompositingMode.SourceCopy)]
+	[InlineData(5, 0, PixelFormat.Format32bppPArgb, CompositingMode.SourceOver)]
+	[InlineData(-90, -70, PixelFormat.Format32bppPArgb, CompositingMode.SourceOver)]
+	[InlineData(-31, -17, PixelFormat.Format32bppRgb, CompositingMode.SourceOver)]
+	[InlineData(-31, -17, PixelFormat.Format32bppArgb, CompositingMode.SourceOver)]
+	public void APartOfAPicture(int x, int y, PixelFormat format, CompositingMode mode)
+	{
+		GpuDevice.CopiesPartsForTests = true;
+		try
+		{
+			AssertSame(1, () =>
+			{
+				// The memory of a bitmap waits for its first use, once the mode was not off before.
+				GpuAcceleration.Mode = GpuAcceleration.Mode;
+				using Bitmap whole = new(350, 330, PixelFormat.Format32bppPArgb);
+				using Graphics g = Graphics.FromImage(whole);
+				using SolidBrush brush = new(Color.FromArgb(120, 20, 90, 200));
+				g.FillRectangle(brush, 40, 30, 260, 250);
+				g.FillRectangle(Brushes.Gold, 90, 80, 100, 110);
+				Bitmap part = new(280, 270, format);
+				using (Graphics to = Graphics.FromImage(part))
+				{
+					to.CompositingMode = mode;
+					to.DrawImageUnscaled(whole, x, y);
+				}
+
+				g.FillRectangle(Brushes.Red, 0, 0, 350, 330);
+				return part;
+			});
+		}
+		finally
+		{
+			GpuDevice.CopiesPartsForTests = null;
+		}
+	}
 }

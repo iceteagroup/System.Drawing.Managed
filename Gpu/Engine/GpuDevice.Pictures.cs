@@ -14,6 +14,8 @@ internal sealed unsafe partial class GpuDevice
 	private const int MaxFreeTextures = 8;
 	private const int MaxFreeReads = 4;
 
+	private static readonly bool CopiesParts = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+
 	// The drawings and the uploads of a submission.
 	private const int MaxBatchParts = 16;
 	private const ulong MaxBatchBytes = 4 << 20;
@@ -162,6 +164,9 @@ internal sealed unsafe partial class GpuDevice
 		wgpuQueueWriteTexture(this.queue, &place, pixels, (nuint)(((long)stride * (area.Height - 1)) + (area.Width * 4L)), &rows, &extent);
 	}
 
+	/// <summary>Gets or sets whether <see cref="TryCopy"/> does something, whatever the system.</summary>
+	internal static bool? CopiesPartsForTests { get; set; }
+
 	/// <summary>Records a copy between two textures, of the same pixels.</summary>
 	public void Copy(GpuTexture from, GpuTexture to, Rectangle area) => this.Copy(from, to, area, area.Location);
 
@@ -197,6 +202,36 @@ internal sealed unsafe partial class GpuDevice
 		this.Dispatch(pipeline, layout, entries, 3, (uint)((area.Width + 7) / 8), (uint)((area.Height + 7) / 8));
 	}
 
+	/// <summary>
+	/// Records a picture that is no more than a part of another one, pixel for pixel, as a copy. A GPU that draws in tiles
+	/// then has one pass less to start; others may have to expand the whole other picture for it.
+	/// </summary>
+	private bool TryCopy(GpuTexture target, GpuRecording recording)
+	{
+		if (!(CopiesPartsForTests ?? CopiesParts) || recording.Clear != 0 || recording.Draws.Count != 1)
+		{
+			return false;
+		}
+
+		ref readonly GpuDraw draw = ref recording.Draws.Items[0];
+		if (draw.Count != 1 || draw.Image is not { } image || draw.Program is not (GpuProgram.Picture or GpuProgram.PictureCover or GpuProgram.Replace))
+		{
+			return false;
+		}
+
+		ref readonly GpuInstance instance = ref recording.Instances.Items[draw.First];
+		ref readonly GpuPaint paint = ref recording.Paints.Items[(int)instance.Paint];
+		Rectangle all = new(0, 0, target.Width, target.Height), part = new(-paint.AnchorX, -paint.AnchorY, target.Width, target.Height);
+		if (instance.Coverage != (GpuInstance.Constant | 255) || instance.Bounds != all || paint.Kind != GpuPaintKind.CopyPicture
+			|| !new Rectangle(0, 0, image.Width, image.Height).Contains(part))
+		{
+			return false;
+		}
+
+		this.Copy(image, target, part, Point.Empty);
+		return true;
+	}
+
 	/// <summary>Records the drawing of a recording.</summary>
 	/// <param name="target">The picture.</param>
 	/// <param name="recording">The shapes. Their order in memory changes.</param>
@@ -204,6 +239,11 @@ internal sealed unsafe partial class GpuDevice
 	/// <param name="dataBuffer">A buffer of an operation that takes the place of the data of the recording.</param>
 	public void Draw(GpuTexture target, GpuRecording recording, bool opaque, string? dataBuffer = null)
 	{
+		if (!opaque && this.TryCopy(target, recording))
+		{
+			return;
+		}
+
 		recording.GroupAdded();
 		GpuDraw[] draws = recording.Draws.Items;
 		int count = recording.Draws.Count;
