@@ -50,6 +50,9 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 	/// <summary>The steps per device pixel of a region that is written as the rectangles of its scans.</summary>
 	private const float RegionScale = 4F;
 
+	/// <summary>How far in texels a source rectangle may exceed an image by rounding, before the wrap mode counts.</summary>
+	private const float WrapTolerance = 0.01F;
+
 	/// <summary>The clip that lets nothing through.</summary>
 	private const string NoArea = "0 0 0 0 re W n\n";
 
@@ -520,17 +523,49 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 		Rectangle texels = Rectangle.Intersect(
 			Rectangle.FromLTRB((int)Math.Floor(source.Left), (int)Math.Floor(source.Top), (int)Math.Ceiling(source.Right), (int)Math.Ceiling(source.Bottom)),
 			new Rectangle(0, 0, image.Width, image.Height));
-		if (texels.Width <= 0 || texels.Height <= 0)
-		{
-			return;
-		}
-
-		int imageId = this.WriteImageTexels(image, texels, attributes);
+		bool empty = texels.Width <= 0 || texels.Height <= 0;
 
 		// Source pixels to world: the source rectangle maps to the destination parallelogram.
 		Vector2 ul = new(upperLeft.X, upperLeft.Y), ur = new(upperRight.X, upperRight.Y), ll = new(lowerLeft.X, lowerLeft.Y);
 		Vector2 ux = (ur - ul) / srcRect.Width, uy = (ll - ul) / srcRect.Height;
 		Vector2 World(float x, float y) => ul + ((x - srcRect.X) * ux) + ((y - srcRect.Y) * uy);
+
+		// A source rectangle larger than the image: the wrap mode says what the rest of the destination shows.
+		if (attributes != null && (source.Left < -WrapTolerance || source.Top < -WrapTolerance
+			|| source.Right > image.Width + WrapTolerance || source.Bottom > image.Height + WrapTolerance))
+		{
+			PathGeometry outside = new(FillRule.EvenOdd);
+			AddParallelogram(outside, ul, ur, ll);
+			if (attributes.WrapMode != WrapMode.Clamp)
+			{
+				if (!empty)
+				{
+					Vector2 origin = World(texels.Left, texels.Top);
+					this.FillWithImageTiles(g, this.WriteImageTexels(image, texels, attributes), texels.Size, attributes.WrapMode, new Matrix3x2(ux.X, ux.Y, uy.X, uy.Y, origin.X, origin.Y), outside);
+				}
+
+				return;
+			}
+
+			if (attributes.WrapColor.A != 0)
+			{
+				RectangleF covered = RectangleF.Intersect(source, texels);
+				if (!empty && covered.Width > 0 && covered.Height > 0)
+				{
+					AddParallelogram(outside, World(covered.Left, covered.Top), World(covered.Right, covered.Top), World(covered.Left, covered.Bottom));
+				}
+
+				using SolidBrush border = new(attributes.WrapColor);
+				this.Fill(g, border, outside);
+			}
+		}
+
+		if (empty)
+		{
+			return;
+		}
+
+		int imageId = this.WriteImageTexels(image, texels, attributes);
 		Vector2 tl = World(texels.Left, texels.Top), tr = World(texels.Right, texels.Top), bl = World(texels.Left, texels.Bottom);
 
 		this.BeginDraw(g);
@@ -542,6 +577,13 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 		this.content.Append(N(a.X)).Append(' ').Append(N(a.Y)).Append(' ').Append(N(c.X)).Append(' ').Append(N(c.Y)).Append(' ')
 			.Append(N(bl.X)).Append(' ').Append(N(bl.Y)).Append(" cm\n");
 		this.content.Append('/').Append(this.XObjectName(imageId)).Append(" Do\nQ\n");
+	}
+
+	private static void AddParallelogram(PathGeometry path, Vector2 upperLeft, Vector2 upperRight, Vector2 lowerLeft)
+	{
+		Vector2 lowerRight = upperRight + lowerLeft - upperLeft;
+		ReadOnlySpan<PointF> corners = [new(upperLeft.X, upperLeft.Y), new(upperRight.X, upperRight.Y), new(lowerRight.X, lowerRight.Y), new(lowerLeft.X, lowerLeft.Y)];
+		path.AddPolygon(corners);
 	}
 
 	/// <summary>
@@ -805,6 +847,51 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 			cellContent = w + " 0 0 -" + h + " 0 " + h + " cm /T Do\n";
 		}
 
+		this.FillWithPattern(g, cellKey, new Size(cellWidth, cellHeight), cellResources, cellContent, patternToDefault, path, worldClip);
+		return true;
+	}
+
+	/// <summary>
+	/// Fills a path with copies of an image, as a tiling pattern whose cell holds the image once, or with its mirrored
+	/// copies for the wrap modes that flip.
+	/// </summary>
+	/// <param name="g">The graphics.</param>
+	/// <param name="imageId">The image XObject.</param>
+	/// <param name="size">The size of one copy in texels.</param>
+	/// <param name="wrap">The wrap mode, not <see cref="WrapMode.Clamp"/>.</param>
+	/// <param name="tileToWorld">Texels, from the upper left corner of the copy that isn't mirrored, to world coordinates.</param>
+	/// <param name="path">The path to fill, in world coordinates.</param>
+	private void FillWithImageTiles(Graphics g, int imageId, Size size, WrapMode wrap, Matrix3x2 tileToWorld, PathGeometry path)
+	{
+		bool flipX = wrap is WrapMode.TileFlipX or WrapMode.TileFlipXY, flipY = wrap is WrapMode.TileFlipY or WrapMode.TileFlipXY;
+		StringBuilder cell = new();
+		for (int row = 0; row < (flipY ? 2 : 1); row++)
+		{
+			for (int column = 0; column < (flipX ? 2 : 1); column++)
+			{
+				// The unit square of the image has its first row at the top (8.9.4), the cell has y down.
+				int a = column == 0 ? size.Width : -size.Width, d = row == 0 ? -size.Height : size.Height;
+				cell.Append("q ").Append(N(a)).Append(" 0 0 ").Append(N(d)).Append(' ')
+					.Append(N(column * 2 * size.Width)).Append(' ').Append(N(size.Height)).Append(" cm /T Do Q\n");
+			}
+		}
+
+		double k = 72.0 / DeviceDpi;
+		Matrix3x2 deviceToDefault = new((float)k, 0, 0, (float)-k, 0, (float)this.heightPoints);
+		this.FillWithPattern(
+			g,
+			"I" + imageId.ToString(CultureInfo.InvariantCulture) + "," + ((int)wrap).ToString(CultureInfo.InvariantCulture),
+			new Size(flipX ? 2 * size.Width : size.Width, flipY ? 2 * size.Height : size.Height),
+			"<< /XObject << /T " + PdfObjectWriter.Reference(imageId) + " >> >>",
+			cell.ToString(),
+			tileToWorld * g.GetWorldToDevice() * deviceToDefault,
+			path,
+			null);
+	}
+
+	/// <summary>Fills a path with a coloured tiling pattern, written once for equal cells and matrices.</summary>
+	private void FillWithPattern(Graphics g, string cellKey, Size cellSize, string cellResources, string cellContent, Matrix3x2 patternToDefault, PathGeometry path, string? worldClip)
+	{
 		string matrix = "[" + N(patternToDefault.M11) + " " + N(patternToDefault.M12) + " " + N(patternToDefault.M21) + " " + N(patternToDefault.M22) + " "
 			+ N(patternToDefault.M31) + " " + N(patternToDefault.M32) + "]";
 		string patternKey = cellKey + matrix;
@@ -814,7 +901,7 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 			patternName = "P" + patternId.ToString(CultureInfo.InvariantCulture);
 			this.patterns[patternName] = patternId;
 			this.patternKeys[patternKey] = patternName;
-			string w = cellWidth.ToString(CultureInfo.InvariantCulture), h = cellHeight.ToString(CultureInfo.InvariantCulture);
+			string w = cellSize.Width.ToString(CultureInfo.InvariantCulture), h = cellSize.Height.ToString(CultureInfo.InvariantCulture);
 			string entries = "/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 " + w + " " + h + "] /XStep " + w + " /YStep " + h
 				+ " /Matrix " + matrix + " /Resources " + cellResources;
 			this.writer.WriteStream(patternId, entries, Encoding.ASCII.GetBytes(cellContent));
@@ -831,7 +918,6 @@ internal sealed class PdfPageRecorder : GraphicsRecorder
 		this.content.Append("/Pattern cs /").Append(patternName).Append(" scn\n");
 		AppendPath(this.content, path);
 		this.content.Append(path.FillRule == FillRule.EvenOdd ? "f*\nQ\n" : "f\nQ\n");
-		return true;
 	}
 
 	/// <summary>
