@@ -90,7 +90,8 @@ The GPU draws antialiased rectangles, rounded rectangles, ellipses and straight 
 (`Graphics.BlurRadius`). SDM works out the edges of other paths, the clip and the glyphs on the CPU. The GPU does all
 colours, gradients, blending, images and blurs, for all shapes of a picture together. The pixels stay there until something reads them: `LockBits`,
 `GetPixel`, `Save`, or drawing the bitmap into one that is in memory. A bitmap drawn into another one on the GPU, such as
-a layer, is not copied back at all. A `Bitmap` over your own memory (`scan0`) is complete after `Graphics.Flush` and
+a layer, is not copied back at all. A bitmap in memory that is drawn repeatedly, such as a photo, gets a copy on the GPU until
+it changes, is disposed, or 256 MB of others were drawn after it. A `Bitmap` over your own memory (`scan0`) is complete after `Graphics.Flush` and
 `Graphics.Dispose`.
 
 It is never chosen for you, because it does not measure. On an Apple M1 at 1920 x 1080 it drew 15 animated games and
@@ -106,7 +107,8 @@ CPU:
 
 The pixels differ from the CPU's by about 1 of 255 levels for every translucent shape that covers them. The antialiased
 edges of the shapes that the GPU draws itself can differ by more: it calculates the covered area of a pixel, and the CPU
-counts samples. If the GPU fails,
+counts samples. Blurs are calculated on a reduced picture and differ by up to 4 levels, or by up to 10 where opaque pixels
+reach a transparent edge of the blurred area. If the GPU fails,
 what it has drawn since the pixels were last read is lost, as when a window loses its surface: the bitmap has the pixels
 from before, and from then on the CPU draws.
 
@@ -196,7 +198,7 @@ Console.WriteLine(GpuAcceleration.Status);   // The GPU, what it does faster, an
 - **All or nothing.** The bitmap changes only after the GPU has delivered the complete result. If the driver
   fails or resets halfway, the CPU does that operation from the start, and the GPU stays off for the rest of the process.
 - **Thread-safe.** Any number of threads can draw at the same time.
-- **Quiet when idle.** The GPU memory is released after ten seconds without work.
+- **Quiet when idle.** The GPU memory is released after ten seconds without work, except that of pictures whose pixels are there.
 
 ## Requirements
 

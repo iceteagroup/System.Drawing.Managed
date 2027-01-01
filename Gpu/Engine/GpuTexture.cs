@@ -16,13 +16,13 @@ internal sealed class GpuTexture
 	private int freed;
 
 	/// <summary>Initializes a new instance of the <see cref="GpuTexture"/> class, without a reference.</summary>
-	public GpuTexture(nint handle, int width, int height)
+	public GpuTexture(nint handle, int width, int height, int bytesPerPixel = 4)
 	{
 		this.Handle = handle;
 		this.View = wgpuTextureCreateView(handle, 0);
 		this.Width = width;
 		this.Height = height;
-		this.bytes = (long)width * height * 4;
+		this.bytes = (long)width * height * bytesPerPixel;
 
 		// The collector sees only this small object, and has to find the bitmaps nobody disposed.
 		GC.AddMemoryPressure(this.bytes);
@@ -37,6 +37,9 @@ internal sealed class GpuTexture
 	public int Width { get; }
 
 	public int Height { get; }
+
+	/// <summary>Gets or sets the last submission whose commands use the texture (<see cref="GpuDevice.Write"/>).</summary>
+	public int Batch { get; set; }
 
 	public bool IsShared => Volatile.Read(ref this.references) > 1;
 

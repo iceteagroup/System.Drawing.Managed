@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing.Engine;
 using System.Drawing.Engine.Pixels;
@@ -32,6 +33,8 @@ internal sealed class GpuEngine : PixelAccelerator
 	private static double measuredTime;
 
 	private readonly object sync = new();
+	private readonly object released = new();
+	private readonly List<(WeakReference<GpuPicture> Picture, long Bytes)> sources = new();
 	private GpuDevice? device;
 	private volatile GpuSpeed? speed;
 	private volatile State state;
@@ -40,6 +43,9 @@ internal sealed class GpuEngine : PixelAccelerator
 	private volatile AcceleratorMode mode;
 	private volatile bool allCompiled;
 	private int busy;
+	private int waiting;
+	private int lastUser;
+	private int lastShared = int.MinValue / 2;
 	private long completed;
 	private int kept;
 	private int starting;
@@ -223,6 +229,73 @@ internal sealed class GpuEngine : PixelAccelerator
 		return this.Picture(buffer, area);
 	}
 
+	/// <inheritdoc/>
+	public override void KeepSource(PixelBuffer source, long texels)
+	{
+		// The texels of smaller images come with the shapes.
+		const int Small = 1 << 14;
+		long pixels = (long)source.Width * source.Height;
+		texels = Math.Min(texels, pixels);
+		GpuDevice? gpu = this.device;
+		if (texels < Small || pixels > MaxPixels || this.state != State.Ready || gpu is null || source.IsExternal || source.IsBlank || source.IsLocked
+			|| source.Layout is not (PixelLayout.Format32bppPArgb or PixelLayout.Format32bppArgb or PixelLayout.Format32bppRgb or PixelLayout.Format24bppRgb)
+			|| Math.Max(source.Width, source.Height) > gpu.MaxTextureSize)
+		{
+			return;
+		}
+
+		// Parts of a large image are worth all of it once they are as many texels together.
+		source.DrawnTexels += texels;
+		if (2 * source.DrawnTexels < pixels)
+		{
+			return;
+		}
+
+		GpuPicture? taken = null;
+		lock (source)
+		{
+			if (source.Remote is null && !source.IsLocked)
+			{
+				taken = new GpuPicture(this, gpu, source) { IsSource = true };
+			}
+		}
+
+		if (taken is not null)
+		{
+			this.Remember(taken, pixels * 4);
+		}
+	}
+
+	/// <summary>Adds a source, and gives up the oldest ones when all of them take too much of the memory of the GPU.</summary>
+	private void Remember(GpuPicture taken, long bytes)
+	{
+		const long MaxBytes = 1L << 28;
+		List<GpuPicture>? old = null;
+		lock (this.sources)
+		{
+			this.sources.RemoveAll(known => !known.Picture.TryGetTarget(out GpuPicture? picture) || !picture.IsSource);
+			this.sources.Add((new WeakReference<GpuPicture>(taken), bytes));
+			long all = 0;
+			foreach ((_, long size) in this.sources)
+			{
+				all += size;
+			}
+
+			while (all > MaxBytes && this.sources.Count > 1)
+			{
+				if (this.sources[0].Picture.TryGetTarget(out GpuPicture? oldest))
+				{
+					(old ??= new()).Add(oldest);
+				}
+
+				all -= this.sources[0].Bytes;
+				this.sources.RemoveAt(0);
+			}
+		}
+
+		old?.ForEach(static picture => picture.GiveUpSource());
+	}
+
 	/// <summary>Returns the picture of a bitmap, and takes its pixels to the GPU when they are not there.</summary>
 	private GpuPicture? Picture(PixelBuffer buffer, Rectangle area)
 	{
@@ -230,7 +303,7 @@ internal sealed class GpuEngine : PixelAccelerator
 		bool ready = this.state == State.Ready && gpu != null;
 		if (buffer.Remote is GpuPicture open)
 		{
-			return ready && ReferenceEquals(open.Device, gpu) ? open : null;
+			return ready && ReferenceEquals(open.Device, gpu) && open.TryDraw() ? open : null;
 		}
 
 		// A small part of a bitmap is drawn faster than its pixels are copied.
@@ -343,6 +416,11 @@ internal sealed class GpuEngine : PixelAccelerator
 		}
 
 		GpuPicture? picture = buffer.Remote as GpuPicture;
+		if (picture is not null && !picture.TryDraw())
+		{
+			return false;
+		}
+
 		if (picture is null && tint is null && this.Allows(mode)
 			&& (ForceForTests || this.device?.HasPipelines(GpuOperations.Shaders(deviation, alphaOnly: false)) == true))
 		{
@@ -355,14 +433,28 @@ internal sealed class GpuEngine : PixelAccelerator
 	/// <inheritdoc/>
 	public override WindowSurface CreateSurface(in WindowTarget target) => new GpuSurface(this, target);
 
+	/// <summary>
+	/// Gets a value indicating whether several threads used the device lately: then none may keep the others from it while it waits.
+	/// </summary>
+	public bool IsShared
+	{
+		get
+		{
+			const int Lately = 1000;
+			return Environment.TickCount - Volatile.Read(ref this.lastShared) < Lately;
+		}
+	}
+
 	/// <summary>Takes a device for a picture, after the operations of other threads.</summary>
 	/// <returns><see langword="false"/> when the device is gone: nothing is held then.</returns>
 	public bool Take(GpuDevice gpu)
 	{
-		SpinWait wait = default;
-		while (Interlocked.CompareExchange(ref this.busy, 1, 0) != 0)
+		this.TakeTurn();
+		int thread = Environment.CurrentManagedThreadId;
+		if (this.lastUser != thread)
 		{
-			wait.SpinOnce();
+			this.lastUser = thread;
+			Volatile.Write(ref this.lastShared, Environment.TickCount);
 		}
 
 		if (this.state == State.Ready && ReferenceEquals(this.device, gpu))
@@ -375,7 +467,45 @@ internal sealed class GpuEngine : PixelAccelerator
 	}
 
 	/// <summary>Gives the device back.</summary>
-	public void Exit() => Volatile.Write(ref this.busy, 0);
+	public void Exit()
+	{
+		// A full fence before the waiting threads are counted: a thread that counts itself afterwards finds the device free.
+		Interlocked.Exchange(ref this.busy, 0);
+		if (Volatile.Read(ref this.waiting) != 0)
+		{
+			lock (this.released)
+			{
+				Monitor.Pulse(this.released);
+			}
+		}
+	}
+
+	/// <summary>Waits until no other thread uses the device.</summary>
+	private void TakeTurn()
+	{
+		// Most drawings are recorded faster than a thread wakes up. SpinWait would sleep then, for up to 16 ms on Windows.
+		const int Spins = 200;
+		for (int i = 0; i < Spins; i++)
+		{
+			if (Volatile.Read(ref this.busy) == 0 && Interlocked.CompareExchange(ref this.busy, 1, 0) == 0)
+			{
+				return;
+			}
+
+			Thread.SpinWait(20);
+		}
+
+		lock (this.released)
+		{
+			Interlocked.Increment(ref this.waiting);
+			while (Interlocked.CompareExchange(ref this.busy, 1, 0) != 0)
+			{
+				Monitor.Wait(this.released);
+			}
+
+			Interlocked.Decrement(ref this.waiting);
+		}
+	}
 
 	/// <summary>Does some work with the device, which the caller has taken.</summary>
 	/// <returns><see langword="false"/> when it failed: nothing uses the GPU any more.</returns>
@@ -389,6 +519,33 @@ internal sealed class GpuEngine : PixelAccelerator
 		catch (Exception e) when (e is GpuException or OutOfMemoryException)
 		{
 			return this.Fail(e);
+		}
+	}
+
+	/// <summary>Waits for a device the caller has not taken.</summary>
+	/// <returns><see langword="false"/> when it failed: nothing uses the GPU any more.</returns>
+	public bool Run(GpuDevice gpu, Action wait)
+	{
+		try
+		{
+			wait();
+			return true;
+		}
+		catch (Exception e) when (e is GpuException or OutOfMemoryException)
+		{
+			if (this.Take(gpu))
+			{
+				try
+				{
+					this.Fail(e);
+				}
+				finally
+				{
+					this.Exit();
+				}
+			}
+
+			return false;
 		}
 	}
 
@@ -419,17 +576,16 @@ internal sealed class GpuEngine : PixelAccelerator
 		this.Start();
 
 		// With saved speeds the shaders are compiled when they are needed: now, for a caller that waits.
-		SpinWait wait = default;
 		while (this.state == State.Ready && !(this.allCompiled && (!PixelBuffer.DeferMemory || this.device is { HasPictures: true })))
 		{
-			if (Interlocked.CompareExchange(ref this.busy, 1, 0) != 0)
-			{
-				wait.SpinOnce();
-				continue;
-			}
-
+			this.TakeTurn();
 			try
 			{
+				if (this.state != State.Ready)
+				{
+					break;
+				}
+
 				GpuOperations.CompileAll(this.device!);
 				if (PixelBuffer.DeferMemory)
 				{

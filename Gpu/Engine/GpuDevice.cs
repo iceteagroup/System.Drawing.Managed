@@ -22,7 +22,6 @@ internal sealed unsafe partial class GpuDevice
 	// The native code keeps the pointers: the delegates live as long as the process.
 	private static readonly ObjectCallback ObjectReceived = OnObject;
 	private static readonly ErrorCallback ErrorReported = OnError;
-	private static readonly MapCallback BufferMapped = OnMapped;
 
 	// One for the process: every further one would load and start the graphics driver again.
 	private static nint instance;
@@ -145,6 +144,18 @@ internal sealed unsafe partial class GpuDevice
 	{
 		this.released = true;
 		this.trimmer.Dispose();
+		if (this.encoder != 0)
+		{
+			wgpuCommandEncoderRelease(this.encoder);
+			this.encoder = 0;
+		}
+
+		foreach (nint group in this.groups)
+		{
+			wgpuBindGroupRelease(group);
+		}
+
+		this.groups.Clear();
 		wgpuDeviceDestroy(this.device);
 		foreach ((nint handle, _) in this.buffers.Values)
 		{
@@ -167,8 +178,10 @@ internal sealed unsafe partial class GpuDevice
 	}
 
 	/// <summary>Starts recording an operation.</summary>
+	/// <exception cref="GpuException">The device failed.</exception>
 	public void Begin()
 	{
+		this.Submit();
 		ThrowIfFailed();
 		this.trimmer.Change(Timeout.Infinite, Timeout.Infinite);
 		this.encoder = wgpuDeviceCreateCommandEncoder(this.device, 0);
@@ -246,8 +259,8 @@ internal sealed unsafe partial class GpuDevice
 		ulong submission = wgpuQueueSubmitForIndex(this.queue, 1, &commands);
 		ThrowIfFailed();
 		Volatile.Write(ref *this.mapped, 0);
-		wgpuBufferMapAsync(read, 1, 0, (nuint)((size + 15) & ~15UL), new CallbackInfo { Mode = 3, Callback = Marshal.GetFunctionPointerForDelegate(BufferMapped), User1 = (nint)this.mapped });
-		this.WaitForMap(submission);
+		GpuRead.Map(read, (size + 15) & ~15UL, this.mapped);
+		GpuRead.Wait(this.device, submission, this.mapped, shared: false);
 		ThrowIfFailed();
 		byte* source = (byte*)wgpuBufferGetConstMappedRange(read, 0, (nuint)((size + 15) & ~15UL));
 		if (source == null)
@@ -270,6 +283,7 @@ internal sealed unsafe partial class GpuDevice
 		wgpuBufferUnmap(read);
 		wgpuCommandBufferRelease(commands);
 		wgpuCommandEncoderRelease(this.encoder);
+		this.encoder = 0;
 		foreach (nint group in this.groups)
 		{
 			wgpuBindGroupRelease(group);
@@ -361,13 +375,18 @@ internal sealed unsafe partial class GpuDevice
 		throw new GpuException("only Windows, Linux and macOS are supported.");
 	}
 
-	private static void ThrowIfFailed()
+	/// <summary>Throws when a device has failed.</summary>
+	/// <exception cref="GpuException">One has.</exception>
+	public static void ThrowIfFailed()
 	{
 		if (Volatile.Read(ref error) is { } text)
 		{
 			throw new GpuException(text);
 		}
 	}
+
+	/// <summary>Remembers the first failure.</summary>
+	public static void Failed(string message) => Interlocked.CompareExchange(ref error, message, null);
 
 	private static string Resource(string name)
 	{
@@ -379,24 +398,14 @@ internal sealed unsafe partial class GpuDevice
 	{
 		if (status != 1)
 		{
-			Interlocked.CompareExchange(ref error, message.ToString(), null);
+			Failed(message.ToString());
 		}
 
 		*(nint*)user1 = handle;
 	}
 
 	private static void OnError(nint device, int type, StringView message, nint user1, nint user2)
-		=> Interlocked.CompareExchange(ref error, message.ToString(), null);
-
-	private static void OnMapped(int status, StringView message, nint user1, nint user2)
-	{
-		if (status != 1)
-		{
-			Interlocked.CompareExchange(ref error, message.ToString(), null);
-		}
-
-		Volatile.Write(ref *(int*)user1, status);
-	}
+		=> Failed(message.ToString());
 
 	private void Trim() => GpuEngine.Instance.RunIdle(this.ReleaseBuffers);
 
@@ -410,6 +419,16 @@ internal sealed unsafe partial class GpuDevice
 			return;
 		}
 
+		try
+		{
+			this.Submit();
+		}
+		catch (GpuException)
+		{
+			// The next operation finds the failure.
+			return;
+		}
+
 		foreach ((nint handle, _) in this.buffers.Values)
 		{
 			wgpuBufferRelease(handle);
@@ -418,31 +437,6 @@ internal sealed unsafe partial class GpuDevice
 		this.buffers.Clear();
 		this.ReleaseTextures();
 		_ = wgpuDevicePoll(this.device, 0, null);
-	}
-
-	/// <summary>Waits for the end of a submission and the mapping of its result.</summary>
-	private void WaitForMap(ulong submission)
-	{
-		// On Metal the library waits in steps of a whole millisecond, longer than most frames take: ask without waiting
-		// for as long as a short job lasts.
-		if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-		{
-			long end = Stopwatch.GetTimestamp() + (Stopwatch.Frequency / 100);
-			while (Volatile.Read(ref *this.mapped) == 0 && Stopwatch.GetTimestamp() < end)
-			{
-				_ = wgpuDevicePoll(this.device, 0, null);
-				ThrowIfFailed();
-				Thread.SpinWait(20);
-			}
-		}
-
-		while (Volatile.Read(ref *this.mapped) == 0)
-		{
-			ThrowIfFailed();
-			_ = wgpuDevicePoll(this.device, 1, &submission);
-		}
-
-		ThrowIfFailed();
 	}
 
 	private nint Buffer(string name, ulong size, ulong usage)

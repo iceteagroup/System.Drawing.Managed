@@ -25,6 +25,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	private readonly PixelBuffer buffer;
 	private readonly Rectangle whole;
 	private readonly bool noAlpha;
+	private readonly object fetching = new();
 	private GpuRecording recording = null!;
 	private GpuTexture? texture;
 
@@ -59,43 +60,110 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	/// </summary>
 	public bool IsKept { get; set; }
 
+	/// <summary>
+	/// Gets or sets a value indicating whether nothing has drawn on the pixels here: they are those in the memory of the buffer
+	/// (<see cref="GpuEngine.KeepSource"/>).
+	/// </summary>
+	public bool IsSource { get; set; }
+
 	/// <inheritdoc/>
 	public override Rectangle Bounds => this.whole;
 
 	/// <inheritdoc/>
 	public override long PaintedPixels => this.painted;
 
+	/// <summary>Gets the number of rectangles that wait to be drawn (tests).</summary>
+	internal int Recorded => this.recording.Instances.Count;
+
+	/// <summary>Prepares drawing on the pixels.</summary>
+	/// <returns><see langword="false"/> for a format that only memory has.</returns>
+	public bool TryDraw()
+	{
+		if (this.IsSource && this.buffer.Layout == PixelLayout.Format24bppRgb)
+		{
+			return false;
+		}
+
+		this.IsSource = false;
+		return true;
+	}
+
+	/// <summary>Frees the texture of a source; the next image that needs it brings it back.</summary>
+	public void GiveUpSource()
+	{
+		if (this.IsSource)
+		{
+			this.Fetch();
+		}
+	}
+
 	/// <inheritdoc/>
 	public override void Fetch()
 	{
-		bool usable = this.engine.Take(this.gpu);
-		try
+		// Another thread that reads the bitmap waits here until its pixels are complete.
+		lock (this.fetching)
 		{
-			if (this.closed)
+			GpuRead? read = null;
+			bool complete = false;
+			if (this.engine.Take(this.gpu))
 			{
-				return;
+				try
+				{
+					complete = this.closed || this.engine.Run(() => read = this.ReadPixels());
+				}
+				finally
+				{
+					this.engine.Exit();
+				}
 			}
 
-			// Without the device the memory keeps the pixels from before.
-			bool changed = !this.dirty.IsEmpty || !this.recording.IsEmpty;
-			if (!(usable && this.engine.Run(this.FetchPixels)) && changed)
+			// Other threads can draw while this one waits: only the copy to memory is left.
+			if (read is not null)
 			{
-				this.buffer.PixelsLost = true;
+				complete = this.engine.Run(this.gpu, () => this.CopyHome(read));
 			}
 
-			if (this.IsKept)
+			bool usable = this.engine.Take(this.gpu);
+			try
 			{
-				this.buffer.KeptReads++;
-			}
+				if (read is not null)
+				{
+					if (usable)
+					{
+						this.gpu.Return(read);
+					}
+					else
+					{
+						read.Free();
+					}
+				}
 
-			this.Close();
-			this.buffer.MoveIn();
-		}
-		finally
-		{
-			if (usable)
+				if (this.closed)
+				{
+					return;
+				}
+
+				// Without the device the memory keeps the pixels from before.
+				if (!complete && (!this.dirty.IsEmpty || !this.recording.IsEmpty))
+				{
+					this.buffer.PixelsLost = true;
+				}
+
+				if (this.IsKept)
+				{
+					this.buffer.KeptReads++;
+				}
+
+				this.Close();
+				this.buffer.DrawnTexels = 0;
+				this.buffer.MoveIn();
+			}
+			finally
 			{
-				this.engine.Exit();
+				if (usable)
+				{
+					this.engine.Exit();
+				}
 			}
 		}
 	}
@@ -103,19 +171,22 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	/// <inheritdoc/>
 	public override void Drop()
 	{
-		bool usable = this.engine.Take(this.gpu);
-		try
+		lock (this.fetching)
 		{
-			if (!this.closed)
+			bool usable = this.engine.Take(this.gpu);
+			try
 			{
-				this.Close();
+				if (!this.closed)
+				{
+					this.Close();
+				}
 			}
-		}
-		finally
-		{
-			if (usable)
+			finally
 			{
-				this.engine.Exit();
+				if (usable)
+				{
+					this.engine.Exit();
+				}
 			}
 		}
 	}
@@ -123,6 +194,11 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	/// <inheritdoc/>
 	public override bool TryMove(Rectangle area, int dx, int dy)
 	{
+		if (!this.TryDraw())
+		{
+			return false;
+		}
+
 		area = Rectangle.Intersect(area, this.whole);
 		Rectangle target = Rectangle.Intersect(area, new Rectangle(area.X + dx, area.Y + dy, area.Width, area.Height));
 		if (!this.engine.Take(this.gpu))
@@ -137,10 +213,10 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 				this.Draw(area);
 				this.Own();
 				GpuTexture copy = this.gpu.Rent(this.whole.Width, this.whole.Height);
-				this.gpu.Begin();
+				this.gpu.BeginPicture();
 				this.gpu.Copy(this.texture!, copy, area);
 				this.gpu.Copy(copy, this.texture!, new Rectangle(target.X - dx, target.Y - dy, target.Width, target.Height), target.Location);
-				this.gpu.Submit();
+				this.gpu.EndPicture();
 				this.gpu.Return(copy);
 				this.dirty = Union(this.dirty, target);
 			}));
@@ -189,7 +265,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 	/// <returns><see langword="false"/> when nothing changed.</returns>
 	public bool Blur(Rectangle area, float deviation, BlurEdge edge, uint? tint)
 	{
-		if (area.Width <= 0 || area.Height <= 0 || !this.gpu.Fits((long)area.Width * area.Height * 8) || !this.engine.Take(this.gpu))
+		if (area.Width <= 0 || area.Height <= 0 || !this.engine.Take(this.gpu))
 		{
 			return false;
 		}
@@ -200,24 +276,17 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 			{
 				this.Draw(area);
 				this.Own();
-				this.gpu.Begin();
-				this.gpu.Load(this.texture!, area, "source");
-				GpuOperations.BlurLoaded(this.gpu, area.Size, deviation, edge);
-				GpuRecording result = GpuRecording.Rent();
-				result.Instances.Add(new GpuInstance(area.X, area.Y, area.Width, area.Height, 0, GpuInstance.Constant | 255));
-				result.Paints.Add(new GpuPaint
+				if (this.IsKept && this.gpu.Fits((long)area.Width * area.Height * 8))
 				{
-					Kind = tint is null ? GpuPaintKind.Copy : GpuPaintKind.Tint,
-					Color = tint ?? 0,
-					Stride = (uint)area.Width,
-					AnchorX = area.X,
-					AnchorY = area.Y,
-				});
-				result.Draws.Add(new GpuDraw { Count = 1, Program = GpuProgram.Replace });
-				this.gpu.Draw(this.texture!, result, this.noAlpha, "result");
-				this.gpu.Submit();
-				result.Reset(this.gpu);
-				result.Return();
+					this.BlurExactly(area, deviation, edge, tint);
+				}
+				else
+				{
+					this.gpu.BeginPicture();
+					this.gpu.Blur(this.texture!, area, GpuOperations.BoxSize(deviation), edge, tint, this.noAlpha);
+					this.gpu.EndPicture();
+				}
+
 				this.dirty = Union(this.dirty, area);
 				this.engine.Count();
 			});
@@ -226,6 +295,29 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 		{
 			this.engine.Exit();
 		}
+	}
+
+	/// <summary>Blurs with the arithmetic of the CPU, which <see cref="GpuMode.Auto"/> promises. It takes several times longer.</summary>
+	private void BlurExactly(Rectangle area, float deviation, BlurEdge edge, uint? tint)
+	{
+		this.gpu.Begin();
+		this.gpu.Load(this.texture!, area, "source");
+		GpuOperations.BlurLoaded(this.gpu, area.Size, deviation, edge);
+		GpuRecording result = GpuRecording.Rent();
+		result.Instances.Add(new GpuInstance(area.X, area.Y, area.Width, area.Height, 0, GpuInstance.Constant | 255));
+		result.Paints.Add(new GpuPaint
+		{
+			Kind = tint is null ? GpuPaintKind.Copy : GpuPaintKind.Tint,
+			Color = tint ?? 0,
+			Stride = (uint)area.Width,
+			AnchorX = area.X,
+			AnchorY = area.Y,
+		});
+		result.Draws.Add(new GpuDraw { Count = 1, Program = GpuProgram.Replace });
+		this.gpu.Draw(this.texture!, result, this.noAlpha, "result");
+		this.gpu.Submit();
+		result.Reset(this.gpu);
+		result.Return();
 	}
 
 	/// <summary>Returns the texture with all pixels, and a reference to it, for a drawing that reads them.</summary>
@@ -257,6 +349,27 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 		}
 	}
 
+	/// <summary>Returns a texture with undefined contents and one reference.</summary>
+	/// <returns><see langword="null"/> when the device failed.</returns>
+	private GpuTexture? Rent(Size size)
+	{
+		if (!this.engine.Take(this.gpu))
+		{
+			return null;
+		}
+
+		try
+		{
+			GpuTexture? rented = null;
+			this.engine.Run(() => rented = this.gpu.Rent(size.Width, size.Height));
+			return rented;
+		}
+		finally
+		{
+			this.engine.Exit();
+		}
+	}
+
 	/// <summary>Draws the recording, so that the GPU works while the next shapes are recorded.</summary>
 	private void Flush()
 	{
@@ -264,7 +377,11 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 		{
 			try
 			{
-				this.engine.Run(() => this.Draw(Rectangle.Empty));
+				this.engine.Run(() =>
+				{
+					this.Draw(Rectangle.Empty);
+					this.gpu.Submit();
+				});
 			}
 			finally
 			{
@@ -326,9 +443,9 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 		if (!now.IsEmpty)
 		{
 			this.Own();
-			this.gpu.Begin();
+			this.gpu.BeginPicture();
 			this.gpu.Draw(this.texture, now, this.noAlpha);
-			this.gpu.Submit();
+			this.gpu.EndPicture();
 			this.dirty = Union(this.dirty, now.Bounds);
 			this.engine.Count();
 		}
@@ -343,9 +460,9 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 		if (this.texture is { IsShared: true } old)
 		{
 			GpuTexture copy = this.gpu.Rent(old.Width, old.Height);
-			this.gpu.Begin();
+			this.gpu.BeginPicture();
 			this.gpu.Copy(old, copy, this.whole);
-			this.gpu.Submit();
+			this.gpu.EndPicture();
 			this.texture = copy;
 			this.gpu.Return(old);
 		}
@@ -418,18 +535,27 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 		}
 	}
 
-	private void FetchPixels()
+	/// <summary>Starts the copy of the pixels that memory does not have.</summary>
+	private GpuRead? ReadPixels()
 	{
-		this.Draw(Rectangle.Empty);
-		Rectangle area = this.dirty;
-		if (area.IsEmpty)
+		this.EndText();
+		if (this.dirty.IsEmpty && this.recording.IsEmpty)
 		{
-			return;
+			return null;
 		}
 
+		this.Draw(Rectangle.Empty);
+		return this.dirty.IsEmpty ? null : this.gpu.Read(this.texture!, this.dirty);
+	}
+
+	/// <summary>Waits for the pixels and copies them into the memory of the buffer.</summary>
+	private void CopyHome(GpuRead read)
+	{
 		// The copy of a large picture is worth several threads.
 		const int BandRows = 64;
-		nint pixels = (nint)this.gpu.Map(this.texture!, area, out int pitch);
+		Rectangle area = this.dirty;
+		nint pixels = (nint)read.Wait(this.engine.IsShared);
+		int pitch = read.Stride;
 		fixed (byte* p = this.buffer.HomeSpan)
 		{
 			nint home = (nint)p;
@@ -440,8 +566,6 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 				(long)area.Width * BandRows / 2,
 				band => this.CopyHome(pixels, pitch, new Span<byte>((void*)home, length), area, band * BandRows, Math.Min((band + 1) * BandRows, area.Height)));
 		}
-
-		this.gpu.Unmap();
 	}
 
 	/// <summary>Copies rows of the changed area into the memory of the buffer.</summary>
@@ -484,5 +608,5 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 		}
 	}
 
-	private Span<byte> HomeRow(Span<byte> home, int y) => home.Slice(y * this.buffer.Stride, this.buffer.Width * 4);
+	private Span<byte> HomeRow(Span<byte> home, int y) => home.Slice(y * this.buffer.Stride, this.buffer.Width * PixelLayoutInfo.BitsPerPixel(this.buffer.Layout) / 8);
 }

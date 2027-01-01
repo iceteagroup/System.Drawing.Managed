@@ -33,6 +33,18 @@ internal enum GpuProgram
 
 	/// <summary><see cref="Plain"/> with opaque colours and all the coverage: the GPU need not read the pixels before.</summary>
 	Cover,
+
+	/// <summary><see cref="Blend"/> of one colour.</summary>
+	Solid,
+
+	/// <summary><see cref="Cover"/> with one colour.</summary>
+	Flat,
+
+	/// <summary><see cref="Blend"/> of a picture that is enlarged or rotated.</summary>
+	Image,
+
+	/// <summary><see cref="Replace"/> with one.</summary>
+	ImageReplace,
 }
 
 /// <summary>The kinds of <see cref="GpuPaint"/>.</summary>

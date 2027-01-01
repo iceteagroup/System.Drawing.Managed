@@ -687,6 +687,7 @@ public partial class Graphics
 
 		// Fill the parallelogram with the resampled image, using the clip and compositing mode like any fill.
 		Compositor compositor = this.GetCompositor(pixelCenter, ShapeEffects.Blending);
+		KeepSource(compositor, source, Math.Abs(sampleRect.Width * sampleRect.Height));
 		using ImageSampler sampler = new(source, sampleRect, sampleTransform, interpolation, halfPixel, wrap, border, snapshot: ReferenceEquals(source, compositor.Target), remote: compositor.Canvas is PictureCanvas && !ReferenceEquals(source, compositor.Target));
 		Polygon polygon = new(FillRule.NonZero);
 		polygon.Contours.Add(corners);
@@ -849,12 +850,22 @@ public partial class Graphics
 			return false;
 		}
 
+		KeepSource(compositor, source, src.Width * (long)src.Height);
 		CopyPaint paint = this.copyPaint ??= new CopyPaint();
 		paint.Set(source, dx, dy, adjuster);
 		compositor.SetSource(paint);
 		compositor.FillRectangle(new Rectangle(src.X + dx, src.Y + dy, src.Width, src.Height));
 		paint.Set(null, 0, 0, null);
 		return true;
+	}
+
+	/// <summary>Lets the GPU package keep the pixels of an image that it draws.</summary>
+	private static void KeepSource(Compositor compositor, PixelBuffer source, float texels)
+	{
+		if (compositor.Canvas is PictureCanvas && source.Remote is null && !ReferenceEquals(source, compositor.Target))
+		{
+			Engine.PixelAccelerator.Current?.KeepSource(source, (long)texels);
+		}
 	}
 
 	private static PointF ToPoint(Vector2 point) => new(point.X, point.Y);

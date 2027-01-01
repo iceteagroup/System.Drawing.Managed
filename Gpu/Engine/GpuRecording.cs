@@ -23,6 +23,15 @@ internal sealed class GpuRecording
 
 	public GpuList<GpuBlur> Blurs { get; } = new();
 
+	/// <summary>Gets the images to reduce first.</summary>
+	public GpuList<GpuReduced> Reduced { get; } = new();
+
+	/// <summary>Gets the passes that reduce them.</summary>
+	public GpuList<GpuStep> Steps { get; } = new();
+
+	/// <summary>Gets the weights of these passes.</summary>
+	public GpuList<float> Numbers { get; } = new();
+
 	/// <summary>Gets or sets the rows of the texture that <see cref="Blurs"/> take.</summary>
 	public int BlurRows { get; set; }
 
@@ -103,6 +112,17 @@ internal sealed class GpuRecording
 			}
 		}
 
+		for (int i = 0; i < this.Reduced.Count; i++)
+		{
+			ref GpuReduced image = ref this.Reduced.Items[i];
+			gpu.Return(image.Source);
+			gpu.Return(image.Target);
+			image = default;
+		}
+
+		this.Reduced.Count = 0;
+		this.Steps.Count = 0;
+		this.Numbers.Count = 0;
 		this.Instances.Count = 0;
 		this.Paints.Count = 0;
 		this.Data.Count = 0;

@@ -217,6 +217,25 @@ fn weight(filter_: i32, d: f32) -> f32 {
 	return 0.0;
 }
 
+// The cubic filter without reduction, away from the edges: the two texels in the middle of a row or column are one read
+// between them.
+fn cubic(at: vec2<f32>, f: vec2<f32>) -> vec4<f32> {
+	let w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+	let w1 = 1.0 + f * f * (1.5 * f - 2.5);
+	let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+	let w3 = f * f * (0.5 * f - 0.5);
+	let w = w1 + w2;
+	let one = 1.0 / vec2<f32>(textureDimensions(image));
+	let a = (at - 1.0) * one;
+	let b = (at + w2 / w) * one;
+	let c = (at + 2.0) * one;
+	let sum = (textureSampleLevel(image, linearly, a, 0.0) * w0.x + textureSampleLevel(image, linearly, vec2<f32>(b.x, a.y), 0.0) * w.x + textureSampleLevel(image, linearly, vec2<f32>(c.x, a.y), 0.0) * w3.x) * w0.y
+		+ (textureSampleLevel(image, linearly, vec2<f32>(a.x, b.y), 0.0) * w0.x + textureSampleLevel(image, linearly, b, 0.0) * w.x + textureSampleLevel(image, linearly, vec2<f32>(c.x, b.y), 0.0) * w3.x) * w.y
+		+ (textureSampleLevel(image, linearly, vec2<f32>(a.x, c.y), 0.0) * w0.x + textureSampleLevel(image, linearly, vec2<f32>(b.x, c.y), 0.0) * w.x + textureSampleLevel(image, linearly, c, 0.0) * w3.x) * w3.y;
+	let alpha = floor(clamp(sum.w, 0.0, 1.0) * 255.0 + 0.5);
+	return vec4<f32>(floor(clamp(sum.xyz * 255.0, vec3<f32>(0.0), vec3<f32>(alpha)) + 0.5), alpha);
+}
+
 // The filters of ImageSampler.
 fn sample(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	let d = vec2<f32>(x - p.anchor);
@@ -251,6 +270,23 @@ fn sample(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	sum /= total.x * total.y;
 	let a = floor(clamp(sum.w, 0.0, 255.0) + 0.5);
 	return vec4<f32>(floor(clamp(sum.xyz, vec3<f32>(0.0), vec3<f32>(a)) + 0.5), a);
+}
+
+// The same for the texture of another picture that is not reduced: away from the edges the GPU's own filter does it.
+fn sampleImage(p: Paint, x: vec2<i32>) -> vec4<f32> {
+	let d = vec2<f32>(x - p.anchor);
+	let u = p.fraction + vec2<f32>(d.x * p.matrix.x + d.y * p.matrix.z, d.x * p.matrix.y + d.y * p.matrix.w);
+	let base = floor(u);
+	let t = p.whole + vec2<i32>(base);
+	if (all(p.scale < vec2<f32>(1.0005))) {
+		if (any(t < vec2<i32>(-3)) || any(t > p.a.xy + 2)) { return vec4<f32>(0.0); }
+		if (p.a.z != 0 && all(t >= vec2<i32>(1)) && all(t + 2 < p.a.xy)) {
+			let at = vec2<f32>(t + vec2<i32>(i32(p.offset), i32(p.stride))) + 0.5;
+			if (p.a.z == 3) { return cubic(at, u - base); }
+			return floor(textureSampleLevel(image, linearly, (at + u - base) / vec2<f32>(textureDimensions(image)), 0.0) * 255.0 + 0.5);
+		}
+	}
+	return sample(p, x);
 }
 
 // The colours that need no arithmetic per texel.
@@ -288,6 +324,40 @@ fn fsBlend(v: Varying) -> @location(0) vec4<f32> {
 	return scaled(color(paintOf(v), vec2<i32>(v.position.xy)), coverage);
 }
 
+// One colour: most shapes of an application window. A rectangle with one coverage has nothing left to calculate.
+struct SolidVarying {
+	@builtin(position) position: vec4<f32>,
+	@location(0) @interpolate(flat) color: vec4<f32>,
+	@location(1) @interpolate(flat) place: vec4<u32>,      // The origin, the width and the coverage of the instance.
+}
+
+@vertex
+fn vsSolid(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> SolidVarying {
+	let i = instances[index];
+	let origin = vec2<u32>(i.xy & 0xffffu, i.xy >> 16u);
+	let width = i.wh & 0xffffu;
+	let at = vec2<f32>(origin + vec2<u32>(width, i.wh >> 16u) * vec2<u32>(corner & 1u, corner >> 1u));
+	var v: SolidVarying;
+	v.position = vec4<f32>(at.x / globals.size.x * 2.0 - 1.0, 1.0 - at.y / globals.size.y * 2.0, 0.0, 1.0);
+	v.color = unpack(paints[i.paint].color);
+	if ((i.coverage & CONSTANT) != 0u) { v.color = scaled(v.color, f32(i.coverage & 0xffu)); }
+	v.place = vec4<u32>(origin, width, i.coverage);
+	return v;
+}
+
+@fragment
+fn fsSolid(v: SolidVarying) -> @location(0) vec4<f32> {
+	if ((v.place.w & CONSTANT) != 0u) { return v.color; }
+	let at = vec2<u32>(v.position.xy) - v.place.xy;
+	let o = v.place.w + at.y * v.place.z + at.x;
+	let coverage = f32((data[o >> 2u] >> ((o & 3u) * 8u)) & 0xffu);
+	if (coverage == 0.0) { discard; }
+	return scaled(v.color, coverage);
+}
+
+@fragment
+fn fsFlat(v: SolidVarying) -> @location(0) vec4<f32> { return v.color; }
+
 // Large rectangles: most of the pixels of a picture, with a short program.
 @fragment
 fn fsPlain(v: Varying) -> @location(0) vec4<f32> {
@@ -298,6 +368,20 @@ fn fsPlain(v: Varying) -> @location(0) vec4<f32> {
 @fragment
 fn fsCover(v: Varying) -> @location(0) vec4<f32> {
 	return plain(paintOf(v), vec2<i32>(v.position.xy)) / 255.0;
+}
+
+// Pictures that are enlarged or rotated.
+@fragment
+fn fsImage(v: Varying) -> @location(0) vec4<f32> {
+	let coverage = coverageAt(v);
+	if (coverage == 0.0) { discard; }
+	return scaled(sampleImage(paintOf(v), vec2<i32>(v.position.xy)), coverage);
+}
+
+@fragment
+fn fsImageReplace(v: Varying) -> @location(0) vec4<f32> {
+	let c = sampleImage(paintOf(v), vec2<i32>(v.position.xy)) / 255.0;
+	return vec4<f32>(c.xyz, select(c.w, 1.0, globals.opaque != 0u));
 }
 
 @fragment

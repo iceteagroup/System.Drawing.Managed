@@ -46,6 +46,9 @@ internal static unsafe class Wgpu
 	// WGPUTextureFormat_R8Unorm
 	public const int R8 = 1;
 
+	/// <summary>Four half floats per pixel.</summary>
+	public const int Rgba16Float = 0x28;
+
 	[StructLayout(LayoutKind.Sequential)]
 	public struct StringView
 	{
@@ -627,6 +630,9 @@ internal static unsafe class Wgpu
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern void wgpuDeviceRelease(nint device);
+
+	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+	public static extern void wgpuDeviceAddRef(nint device);
 
 	[DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
 	public static extern void wgpuDeviceDestroy(nint device);

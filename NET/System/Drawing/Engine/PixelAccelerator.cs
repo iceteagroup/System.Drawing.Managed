@@ -56,6 +56,14 @@ internal abstract class PixelAccelerator
 	public abstract PictureCanvas? TryOpen(PixelBuffer buffer, Rectangle area, AcceleratorMode mode);
 
 	/// <summary>
+	/// Copies the pixels of a bitmap to the GPU when that is worth it for an image a canvas draws: they stay there for the
+	/// next times, until something reads or changes them.
+	/// </summary>
+	/// <param name="source">The pixels.</param>
+	/// <param name="texels">The number of its pixels the image has.</param>
+	public abstract void KeepSource(PixelBuffer source, long texels);
+
+	/// <summary>
 	/// Returns where the pixels of a bitmap are on the GPU, or takes them there, for an image that the GPU draws faster: the
 	/// result stays there until something reads it.
 	/// </summary>
