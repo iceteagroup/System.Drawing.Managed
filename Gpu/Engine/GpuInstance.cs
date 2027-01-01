@@ -45,6 +45,9 @@ internal enum GpuProgram
 
 	/// <summary><see cref="Replace"/> with one.</summary>
 	ImageReplace,
+
+	/// <summary><see cref="Shape"/> of one colour.</summary>
+	SolidShape,
 }
 
 /// <summary>The kinds of <see cref="GpuPaint"/>.</summary>
@@ -96,6 +99,15 @@ internal struct GpuInstance
 
 	/// <summary>The flags of the offset of a <see cref="GpuShape"/> in the data, in words.</summary>
 	public const uint Shape = 0xC0000000u;
+
+	/// <summary>The flag of sides that are not upright: their corners are in the data, at 16 times the bits above the coverage.</summary>
+	public const uint Slanted = 0x20000000u;
+
+	/// <summary>The bits of a constant coverage that say where its corners are.</summary>
+	public const uint Corners = 0x3FFFFF00u;
+
+	/// <summary>The highest offset of these corners.</summary>
+	public const int MaxCorners = (1 << 21) - 1;
 
 	public uint Position;
 	public uint Size;

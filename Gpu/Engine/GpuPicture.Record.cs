@@ -349,6 +349,8 @@ internal sealed unsafe partial class GpuPicture
 		if (!perInstance)
 		{
 			index = this.AddPaint(description);
+			count = this.JoinRows(count);
+			items = now.Instances.Items;
 		}
 
 		bool simple = description.Kind is not (GpuPaintKind.Sample or GpuPaintKind.SamplePicture or GpuPaintKind.Circle or GpuPaintKind.Tile);
@@ -367,10 +369,10 @@ internal sealed unsafe partial class GpuPicture
 			}
 
 			instance.Paint = index;
-			bool full = instance.Coverage == (GpuInstance.Constant | 255);
+			bool full = (instance.Coverage & ~GpuInstance.Corners) == (GpuInstance.Constant | 255);
 			GpuProgram program = mode switch
 			{
-				_ when (instance.Coverage & GpuInstance.Shape) == GpuInstance.Shape => this.additive ? GpuProgram.AddShape : GpuProgram.Shape,
+				_ when (instance.Coverage & GpuInstance.Shape) == GpuInstance.Shape => this.additive ? GpuProgram.AddShape : solid ? GpuProgram.SolidShape : GpuProgram.Shape,
 				_ when this.additive => GpuProgram.AddBlend,
 				_ when full && hides && simple && instance.Area >= PlainPixels => solid ? GpuProgram.Flat : GpuProgram.Cover,
 				_ when full && this.copy && !this.opaque => sampled ? GpuProgram.ImageReplace : GpuProgram.Replace,

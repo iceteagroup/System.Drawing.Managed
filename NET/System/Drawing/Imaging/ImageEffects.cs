@@ -288,6 +288,11 @@ namespace System.Drawing.Imaging
 				g.FillRectangle(mask, r);
 			}
 
+			if (r.Size == bitmap.Size && TryMaskRemote(bitmap.WritableRaster, alpha.WritableRaster))
+			{
+				return;
+			}
+
 			BitmapData m = alpha.LockBits(new Rectangle(0, 0, r.Width, r.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
 			try
 			{
@@ -313,6 +318,11 @@ namespace System.Drawing.Imaging
 				alpha.UnlockBits(m);
 			}
 		}
+
+		/// <summary>Masks pixels that the GPU has without a copy to memory, which would wait for it.</summary>
+		private static bool TryMaskRemote(PixelBuffer buffer, PixelBuffer mask)
+			=> buffer.Remote is not null && buffer.Layout is PixelLayout.Format32bppPArgb or PixelLayout.Format32bppArgb
+				&& PixelAccelerator.Current?.TryOpen(buffer, new Rectangle(0, 0, buffer.Width, buffer.Height), AcceleratorMode.Default)?.TryKeepInside(mask) == true;
 
 		private static float CheckRadius(float radius, string name)
 		{

@@ -29,6 +29,15 @@ const TILE = 11u;           // A texture, or pixels in data, on tiles.
 
 const CONSTANT = 0x80000000u;
 
+// The corner of an instance, in pixels. Sides that are not upright are in data, from a quarter of the first row to three
+// quarters of the last one: they cover the centres of the same pixels as the rows they replace.
+fn place(i: Instance, corner: u32) -> vec2<f32> {
+	let side = vec2<u32>(corner & 1u, corner >> 1u);
+	let at = vec2<f32>(vec2<u32>(i.xy & 0xffffu, i.xy >> 16u) + vec2<u32>(i.wh & 0xffffu, i.wh >> 16u) * side);
+	if ((i.coverage & 0xe0000000u) != 0xa0000000u) { return at; }
+	return vec2<f32>(f32(bitcast<i32>(data[((i.coverage >> 8u) & 0x1fffffu) * 4u + corner])) / 256.0, at.y + 0.25 - 0.5 * f32(side.y));
+}
+
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(0) @binding(1) var<storage, read> instances: array<Instance>;
 @group(0) @binding(2) var<storage, read> paints: array<Paint>;
@@ -57,7 +66,7 @@ fn cornerOf(index: u32, corner: u32) -> Varying {
 	var v: Varying;
 	v.origin = vec2<u32>(i.xy & 0xffffu, i.xy >> 16u);
 	v.width = i.wh & 0xffffu;
-	let at = vec2<f32>(v.origin + vec2<u32>(v.width, i.wh >> 16u) * vec2<u32>(corner & 1u, corner >> 1u));
+	let at = place(i, corner);
 	v.position = vec4<f32>(at.x / globals.size.x * 2.0 - 1.0, 1.0 - at.y / globals.size.y * 2.0, 0.0, 1.0);
 	v.coverage = i.coverage;
 	let p = paints[i.paint];
@@ -86,8 +95,17 @@ struct ShapeVarying {
 	@location(8) @interpolate(flat) transform: vec4<f32>,
 }
 
-@vertex
-fn vsShape(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> ShapeVarying {
+// A shape with one colour.
+struct SolidShapeVarying {
+	@builtin(position) position: vec4<f32>,
+	@location(0) @interpolate(flat) center: vec4<f32>,
+	@location(1) @interpolate(flat) halfSize: vec4<f32>,
+	@location(2) @interpolate(flat) hole: vec4<f32>,
+	@location(3) @interpolate(flat) kind: vec4<u32>,
+	@location(4) @interpolate(flat) color: vec4<f32>,
+}
+
+fn shapeOf(index: u32, corner: u32) -> ShapeVarying {
 	let v = cornerOf(index, corner);
 	let at = v.coverage & 0x3fffffffu;
 	var s: ShapeVarying;
@@ -102,6 +120,15 @@ fn vsShape(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u
 	s.fraction = v.fraction;
 	s.transform = v.transform;
 	return s;
+}
+
+@vertex
+fn vsShape(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> ShapeVarying { return shapeOf(index, corner); }
+
+@vertex
+fn vsSolidShape(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> SolidShapeVarying {
+	let s = shapeOf(index, corner);
+	return SolidShapeVarying(s.position, s.center, s.halfSize, s.hole, s.kind, unpack(s.head.y));
 }
 
 fn paintOf(v: Varying) -> Paint {
@@ -336,7 +363,7 @@ fn vsSolid(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u
 	let i = instances[index];
 	let origin = vec2<u32>(i.xy & 0xffffu, i.xy >> 16u);
 	let width = i.wh & 0xffffu;
-	let at = vec2<f32>(origin + vec2<u32>(width, i.wh >> 16u) * vec2<u32>(corner & 1u, corner >> 1u));
+	let at = place(i, corner);
 	var v: SolidVarying;
 	v.position = vec4<f32>(at.x / globals.size.x * 2.0 - 1.0, 1.0 - at.y / globals.size.y * 2.0, 0.0, 1.0);
 	v.color = unpack(paints[i.paint].color);
@@ -447,7 +474,7 @@ fn number(at: u32) -> f32 { return bitcast<f32>(data[at]); }
 fn pair(at: u32) -> vec2<f32> { return vec2<f32>(number(at), number(at + 1u)); }
 
 // GpuShape: the coverage from 0 to 1.
-fn shapeCoverage(v: ShapeVarying) -> f32 {
+fn shapeCoverage(v: SolidShapeVarying) -> f32 {
 	let x = v.position.xy;
 	let scale = bitcast<f32>(v.kind.z);
 	if (v.kind.x == 2u) {
@@ -478,10 +505,17 @@ fn shapeCoverage(v: ShapeVarying) -> f32 {
 
 @fragment
 fn fsShape(v: ShapeVarying) -> @location(0) vec4<f32> {
-	let coverage = shapeCoverage(v);
+	let coverage = shapeCoverage(SolidShapeVarying(v.position, v.center, v.halfSize, v.hole, v.kind, vec4<f32>(0.0)));
 	if (coverage <= 0.0) { discard; }
 	let p = Paint(v.head.x, v.head.y, v.head.z, v.head.w, v.a, v.whole.xy, v.fraction.xy, v.transform, v.whole.zw, v.fraction.zw);
 	return scaled(color(p, vec2<i32>(v.position.xy)), coverage * 255.0);
+}
+
+@fragment
+fn fsSolidShape(v: SolidShapeVarying) -> @location(0) vec4<f32> {
+	let coverage = shapeCoverage(v);
+	if (coverage <= 0.0) { discard; }
+	return scaled(v.color, coverage * 255.0);
 }
 
 fn linear(c: vec3<f32>) -> vec3<f32> {

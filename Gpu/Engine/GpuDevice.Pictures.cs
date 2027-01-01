@@ -18,7 +18,7 @@ internal sealed unsafe partial class GpuDevice
 	private const int MaxBatchParts = 16;
 	private const ulong MaxBatchBytes = 4 << 20;
 	private const ulong PartAlignment = 256;
-	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend", "fsCover", "fsSolid", "fsFlat", "fsImage", "fsImageReplace" };
+	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend", "fsCover", "fsSolid", "fsFlat", "fsImage", "fsImageReplace", "fsSolidShape" };
 	private static readonly string[] SoftenPrograms = { "fsReduce", "fsSoftenX", "fsSoftenY" };
 
 	private readonly List<GpuTexture> free = new();
@@ -489,7 +489,7 @@ internal sealed unsafe partial class GpuDevice
 
 	private (nint Pipeline, nint Layout) RenderPipeline(nint module, string program, int format, BlendState* blend)
 	{
-		byte[] vertex = Encoding.UTF8.GetBytes(program switch { "fsShape" => "vsShape", "fsSolid" or "fsFlat" => "vsSolid", _ => "vs" }), fragment = Encoding.UTF8.GetBytes(program);
+		byte[] vertex = Encoding.UTF8.GetBytes(program switch { "fsShape" => "vsShape", "fsSolidShape" => "vsSolidShape", "fsSolid" or "fsFlat" => "vsSolid", _ => "vs" }), fragment = Encoding.UTF8.GetBytes(program);
 		fixed (byte* vs = vertex, fs = fragment)
 		{
 			ColorTargetState target = new() { Format = format, Blend = blend, WriteMask = 15 };
@@ -602,17 +602,17 @@ internal sealed unsafe partial class GpuDevice
 		}
 
 		entries[4] = new BindGroupEntry { Binding = 4, TextureView = (image ?? (this.noImage ??= this.Rent(1, 1))).View };
-		int count = program switch { GpuProgram.Flat => 3, GpuProgram.Solid => 4, _ => 5 };
+		int count = program is GpuProgram.Flat or GpuProgram.Solid or GpuProgram.SolidShape ? 4 : 5;
 		if (program == GpuProgram.Read)
 		{
 			entries[count++] = new BindGroupEntry { Binding = 5, TextureView = before!.View };
 		}
-		else if (program is GpuProgram.Shape or GpuProgram.AddShape)
+		else if (program is GpuProgram.Shape or GpuProgram.AddShape or GpuProgram.SolidShape)
 		{
 			entries[count++] = new BindGroupEntry { Binding = 6, TextureView = (this.softened[0] ?? (this.noImage ??= this.Rent(1, 1))).View };
 		}
 
-		if (program is GpuProgram.Image or GpuProgram.ImageReplace or GpuProgram.Shape or GpuProgram.AddShape)
+		if (program is GpuProgram.Image or GpuProgram.ImageReplace or GpuProgram.Shape or GpuProgram.AddShape or GpuProgram.SolidShape)
 		{
 			entries[count++] = new BindGroupEntry { Binding = 7, Sampler = this.sampler };
 		}
