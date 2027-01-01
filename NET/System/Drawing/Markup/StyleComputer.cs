@@ -234,13 +234,24 @@ internal sealed class StyleComputer
 				s.Family = this.ParseFamily(value) ?? s.Family;
 				break;
 			case "font-weight":
-				s.Weight = 0;
-				s.Bold = keyword switch
+				int parentWeight = parent.Weight != 0 ? parent.Weight : parent.Bold ? 700 : 400;
+				int? weight = keyword switch
 				{
-					"bold" or "bolder" => true,
-					"normal" or "lighter" => false,
-					_ => SvgValueParser.TryParseNumber(value, out float weight) ? weight >= 600 : s.Bold,
+					"bold" => 700,
+					"normal" => 400,
+
+					// CSS Fonts 4, 2.2.1.
+					"bolder" => parentWeight < 350 ? 400 : parentWeight < 550 ? 700 : Math.Max(parentWeight, 900),
+					"lighter" => parentWeight < 550 ? Math.Min(parentWeight, 100) : parentWeight < 750 ? 400 : 700,
+					_ => SvgValueParser.TryParseNumber(value, out float number) && number is >= 1F and <= 1000F ? (int)MathF.Round(number) : null,
 				};
+				if (weight is { } set)
+				{
+					// Regular and bold are those of the family, as in other fonts.
+					s.Bold = set >= 600;
+					s.Weight = set is 400 or 700 ? 0 : set;
+				}
+
 				break;
 			case "font-style":
 				s.Italic = keyword == "italic" || keyword.StartsWith("oblique", StringComparison.Ordinal);

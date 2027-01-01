@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Text;
 using Xunit;
 
 namespace System.Drawing.Markup.Tests;
@@ -42,6 +43,69 @@ public class HtmlTests
 		var style = new MarkupStyle { StyleSheet = "p { margin: 0; line-height: 40px }" };
 		Assert.Equal(40F, MarkupDocument.FromHtml("<p>a", font, style).Layout(100).Height);
 		Assert.Equal(40F, MarkupDocument.FromMarkdown("a", font, style).Layout(100).Height);
+	}
+
+	[Theory]
+	[InlineData("font-weight: 900", 900)]
+	[InlineData("font-weight: 300", 300)]
+	[InlineData("font-weight: 650", 650)]
+	[InlineData("font-weight: bold", 700)]
+	[InlineData("font-weight: 700", 700)]
+	[InlineData("font-weight: 900; font-weight: 400", 400)]
+	[InlineData("font-weight: 900; font-weight: 0", 900)]
+	[InlineData("font: 900 40px Var", 900)]
+	public void FontWeight_IsThatOfTheText(string css, int weight) => AssertWeight($"<p style='{css}'>Hamburg</p>", weight);
+
+	[Theory]
+	[InlineData("normal", "bolder", 700)]
+	[InlineData("bold", "bolder", 900)]
+	[InlineData("200", "bolder", 400)]
+	[InlineData("900", "lighter", 700)]
+	[InlineData("700", "lighter", 400)]
+	[InlineData("400", "lighter", 100)]
+	[InlineData("900", "inherit", 900)]
+	public void RelativeFontWeight_DependsOnTheParent(string parent, string child, int weight)
+		=> AssertWeight($"<div style='font-weight: {parent}'><p style='font-weight: {child}'>Hamburg</p></div>", weight);
+
+	// The font of the document at that weight draws the same. The test font has the weights from 400 to 900.
+	private static void AssertWeight(string html, int weight)
+	{
+		using var fonts = new PrivateFontCollection();
+		fonts.AddFontFile(Path.Combine(AppContext.BaseDirectory, "Fonts", "var-r.ttf"));
+		FontFamily family = fonts.Families[0];
+		html = html.Replace("Var", $"\"{family.Name}\"");
+		using Bitmap actual = Draw(html, new Font(family, 40F, GraphicsUnit.Pixel));
+		using Bitmap expected = Draw("<p>Hamburg</p>", new Font(family, 40F, GraphicsUnit.Pixel) { Weight = weight });
+		using Bitmap other = Draw("<p>Hamburg</p>", new Font(family, 40F, GraphicsUnit.Pixel) { Weight = weight <= 500 ? 900 : 400 });
+		Assert.Equal(GetInk(expected), GetInk(actual));
+		Assert.NotEqual(GetInk(other), GetInk(actual));
+
+		static Bitmap Draw(string html, Font font)
+		{
+			MarkupDocument document = MarkupDocument.FromHtml("<style>p { margin: 0 }</style>" + html, font);
+			document.Layout(300F);
+			var bitmap = new Bitmap(300, 60);
+			using Graphics g = Graphics.FromImage(bitmap);
+			g.Clear(Color.White);
+			g.TextRenderingHint = TextRenderingHint.AntiAlias;
+			document.Draw(g, PointF.Empty);
+			font.Dispose();
+			return bitmap;
+		}
+
+		static long GetInk(Bitmap bitmap)
+		{
+			long ink = 0;
+			for (int y = 0; y < bitmap.Height; y++)
+			{
+				for (int x = 0; x < bitmap.Width; x++)
+				{
+					ink += 255 - bitmap.GetPixel(x, y).G;
+				}
+			}
+
+			return ink;
+		}
 	}
 
 	private static MarkupDocument Create(string html)
