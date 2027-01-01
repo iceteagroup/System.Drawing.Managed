@@ -145,19 +145,13 @@ public sealed partial class Graphics
 	/// <param name="deviceClip">The clip, in device coordinates; the graphics takes it over.</param>
 	internal void RestoreDeviceClip(Region deviceClip) => this.ReplaceClip(deviceClip);
 
-	/// <summary>Sets the world transformation as the <see cref="Transform"/> setter does, without a
-	/// <see cref="Matrix"/> for it (the restore of a saved state).</summary>
+	/// <summary>Puts back the world transformation of a saved state.</summary>
+	/// <remarks>Unlike the <see cref="Transform"/> setter, it accepts a transformation that is not invertible: the
+	/// graphics had it when the state was saved (after <c>ScaleTransform(0, 0)</c>, for example).</remarks>
 	/// <param name="elements">The transformation.</param>
 	internal void RestoreTransform(in Matrix3x2 elements)
 	{
-		Matrix3x2 previous = this.matrix.MatrixElements;
 		this.matrix.MatrixElements = elements;
-		if (!this.matrix.IsInvertible)
-		{
-			this.matrix.MatrixElements = previous;
-			throw new ArgumentException("Parameter is not valid.", "value");
-		}
-
 		this.SettingRecorder?.SetWorldTransform(elements);
 	}
 
