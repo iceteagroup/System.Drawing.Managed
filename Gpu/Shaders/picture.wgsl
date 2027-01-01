@@ -602,8 +602,11 @@ fn softSpan(x: f32, e: f32, sigma: f32) -> f32 {
 	return 0.5 * (v.x - v.y);
 }
 
-// The blur of a box with round corners: exact along x, summed up along y.
-fn softCoverage(p: vec2<f32>, h: vec2<f32>, r: vec2<f32>, sigma: f32) -> f32 {
+// The blur of a box with round corners: exact along one axis, summed up along the other.
+fn softCoverage(at: vec2<f32>, box: vec2<f32>, radii: vec2<f32>, sigma: f32) -> f32 {
+	var p = at;
+	var h = box;
+	var r = radii;
 	if (h.x <= 0.0 || h.y <= 0.0) { return 0.0; }
 	// Without a round corner in reach the blurs along x and y are apart.
 	if (r.x <= 0.0 || r.y <= 0.0 || any(abs(p) + 3.0 * sigma <= h - r)) { return softSpan(p.x, h.x, sigma) * softSpan(p.y, h.y, sigma); }
@@ -611,9 +614,9 @@ fn softCoverage(p: vec2<f32>, h: vec2<f32>, r: vec2<f32>, sigma: f32) -> f32 {
 	// integral it is off by less than a level (of 255), as the sum below.
 	if (max(r.x, r.y) <= select(1.0, 1.75, all(r < h)) * sigma) {
 		let wide = sigma * sigma + 0.035159 * r * r;
-		let at = h - 0.223368 * r;
-		let near = p - at;
-		let far = p + at;
+		let middle = h - 0.223368 * r;
+		let near = p - middle;
+		let far = p + middle;
 		let g = exp(vec4<f32>(near * near, far * far) * (-0.5 / wide).xyxy);
 		let corners = 0.0341549 * r.x * r.y / sqrt(wide.x * wide.y) * (g.x + g.z) * (g.y + g.w);
 		return max(softSpan(p.x, h.x, sigma) * softSpan(p.y, h.y, sigma) - corners, 0.0);
@@ -624,6 +627,15 @@ fn softCoverage(p: vec2<f32>, h: vec2<f32>, r: vec2<f32>, sigma: f32) -> f32 {
 		let away = (length(q / r) - 1.0) * min(r.x, r.y);
 		if (away > 3.5 * sigma) { return 0.0; }
 		if (away < -3.5 * sigma && all(h == r)) { return 1.0; }
+	}
+	// The steps go along the edge rather than across it, where the lines through the shape change their length at once. In
+	// a flat shape they go along it: both edges are in reach.
+	let least = min(h.x, h.y);
+	let most = max(h.x, h.y);
+	if (select(q.y * r.x * r.x > q.x * r.y * r.y, h.x > h.y, most > 3.0 * least && least < 6.0 * sigma)) {
+		p = p.yx;
+		h = h.yx;
+		r = r.yx;
 	}
 	let low = max(-h.y, p.y - 3.0 * sigma);
 	let high = min(h.y, p.y + 3.0 * sigma);
@@ -637,7 +649,8 @@ fn softCoverage(p: vec2<f32>, h: vec2<f32>, r: vec2<f32>, sigma: f32) -> f32 {
 		let d = (y - p.y) / sigma;
 		sum += exp(-0.5 * d * d) * softSpan(p.x, e, sigma);
 	}
-	return sum * step * 0.39894228 / sigma;
+	// What is beyond three deviations is missing.
+	return min(sum * step * 0.40001942 / sigma, 1.0);
 }
 
 fn number(at: u32) -> f32 { return bitcast<f32>(data[at]); }

@@ -55,5 +55,25 @@ public class ShadowTests : GpuTest
 		Assert.Equal(0, g.BlurRadius);
 		g.FillPath(Brushes.Gold, path);
 		return bitmap;
-	}, others: 900);
+	}, others: radius < 10 ? 600 : 20);
+
+	/// <summary>
+	/// The shadow of a large ellipse, whose edge is as good as level at its top and bottom, and of a flat one. The CPU blurs
+	/// with three boxes, which is not exactly the same.
+	/// </summary>
+	[Theory]
+	[InlineData(1000, 520, 36, 3)]
+	[InlineData(1000, 520, 12, 3)]
+	[InlineData(900, 90, 24, 6)]
+	public void OfALargeEllipse(int width, int height, float radius, int tolerance) => AssertSame(tolerance, () =>
+	{
+		Bitmap bitmap = new(width + 200, height + 200, PixelFormat.Format32bppPArgb);
+		using Graphics g = Graphics.FromImage(bitmap);
+		g.Clear(Color.White);
+		g.SmoothingMode = SmoothingMode.AntiAlias;
+		using GraphicsPath path = new();
+		path.AddEllipse(100, 100, width, height);
+		ImageEffects.DropShadow(g, path, Color.Black, radius, new PointF(4, 4));
+		return bitmap;
+	});
 }
