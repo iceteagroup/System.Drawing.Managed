@@ -12,6 +12,9 @@ internal sealed class MarkdownInlineParser
 	private const string Punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
 	private const int MaxDepth = 32;
 
+	// The tags without an end that are looked at in a block: each can take the time of the whole text.
+	private const int MaxUnendedTags = 32;
+
 	// What has been read: finished inlines, and runs of * _ ~~ and brackets that may still open something.
 	private sealed class Node
 	{
@@ -25,6 +28,7 @@ internal sealed class MarkdownInlineParser
 		public bool Active = true;
 		public int After;
 		public int Depth;
+		public MarkdownTag? Tag;
 #pragma warning restore SA1401
 	}
 
@@ -33,14 +37,26 @@ internal sealed class MarkdownInlineParser
 	private readonly List<int> brackets = new();
 	private readonly StringBuilder pending = new();
 	private readonly HashSet<int> unclosedTicks = new();
+	private readonly ICollection<string>? tagNames;
+
+	// The start tags without their end yet, and how many there are of each name.
+	private readonly List<int> tags = new();
+	private readonly Dictionary<string, int> openTags = new(StringComparer.Ordinal);
+	private int unendedTags;
 	private int at;
 
-	private MarkdownInlineParser(string text)
+	private MarkdownInlineParser(string text, ICollection<string>? tagNames)
 	{
+		this.tagNames = tagNames;
 		this.text = text;
 	}
 
-	public static IReadOnlyList<MarkdownInline> Parse(string text) => string.IsNullOrEmpty(text) ? [] : new MarkdownInlineParser(text).Run();
+	/// <summary>Parses the content of a block.</summary>
+	/// <param name="text">The text.</param>
+	/// <param name="tagNames">The names of the HTML tags that are read, or null.</param>
+	/// <returns>The content.</returns>
+	public static IReadOnlyList<MarkdownInline> Parse(string text, ICollection<string>? tagNames = null)
+		=> string.IsNullOrEmpty(text) ? [] : new MarkdownInlineParser(text, tagNames).Run();
 
 	/// <summary>The text without its formatting.</summary>
 	public static string PlainText(IEnumerable<MarkdownInline> inlines)
@@ -57,6 +73,7 @@ internal sealed class MarkdownInlineParser
 					case MarkdownBreak: text.Append(' '); break;
 					case MarkdownSpan s: Add(s.Inlines); break;
 					case MarkdownLink l: Add(l.Inlines); break;
+					case MarkdownTag g: Add(g.Inlines); break;
 				}
 			}
 		}
@@ -78,7 +95,7 @@ internal sealed class MarkdownInlineParser
 				'[' => this.OpenBracket(image: false),
 				'!' when this.Peek(1) == '[' => this.OpenBracket(image: true),
 				']' => this.CloseBracket(),
-				'<' => this.AngleLink(),
+				'<' => this.Tag() || this.AngleLink(),
 				'&' => this.Entity(),
 				'\n' => this.LineBreak(),
 				'h' or 'H' or 'w' or 'W' => this.BareLink(),
@@ -331,6 +348,9 @@ internal sealed class MarkdownInlineParser
 				case null when node.Mark == '!':
 					text.Append("![");
 					break;
+				case null when node.Tag is not null:
+					text.Append(node.Tag.Start);
+					break;
 				case null:
 					text.Append(node.Mark, node.Count);
 					break;
@@ -380,6 +400,11 @@ internal sealed class MarkdownInlineParser
 		if (!bracket.Active || !this.Destination(ref end, out string url, out string? title))
 		{
 			return false;
+		}
+
+		while (this.tags.Count > 0 && this.tags[^1] > open)
+		{
+			this.PopTag();
 		}
 
 		List<MarkdownInline> content = this.Finish(open + 1, out int depth);
@@ -522,6 +547,99 @@ internal sealed class MarkdownInlineParser
 		}
 
 		return true;
+	}
+
+	// <name attribute="value">, <name /> and </name>, for the names of the application.
+	private bool Tag()
+	{
+		if (this.tagNames is null)
+		{
+			return false;
+		}
+
+		bool isEnd = this.Peek(1) == '/';
+		int start = this.at + (isEnd ? 2 : 1), end = start;
+		while (end < this.text.Length && !char.IsWhiteSpace(this.text[end]) && this.text[end] is not ('/' or '>' or '<'))
+		{
+			end++;
+		}
+
+		string name = this.text[start..end].ToLowerInvariant();
+		return name.Length > 0 && this.tagNames.Contains(name) && (isEnd ? this.EndTag(name, end) : this.StartTag(name, end));
+	}
+
+	private bool StartTag(string name, int end)
+	{
+		if (this.unendedTags >= MaxUnendedTags)
+		{
+			return false;
+		}
+
+		if (HtmlReader.ReadAttributes(this.text, ref end, out bool isClosed) is not { } attributes)
+		{
+			this.unendedTags++;
+			return false;
+		}
+
+		var tag = new MarkdownTag(name, attributes, this.text[this.at..end], string.Empty, []);
+		if (isClosed || HtmlReader.IsVoid(name))
+		{
+			this.Add(tag, 1);
+		}
+		else
+		{
+			this.Flush();
+			this.openTags[name] = (this.openTags.TryGetValue(name, out int count) ? count : 0) + 1;
+			this.tags.Add(this.nodes.Count);
+			this.nodes.Add(new Node { Mark = '<', Count = 1, Tag = tag });
+		}
+
+		this.at = end;
+		return true;
+	}
+
+	private bool EndTag(string name, int end)
+	{
+		end = this.SkipSpace(end);
+		if (end >= this.text.Length || this.text[end] != '>' || !this.openTags.TryGetValue(name, out int count) || count == 0)
+		{
+			return false;
+		}
+
+		// The tags opened after it have no end: they are text, and so are the brackets.
+		int open;
+		MarkdownTag tag;
+		do
+		{
+			open = this.PopTag();
+			tag = this.nodes[open].Tag!;
+		}
+		while (tag.Name != name);
+
+		while (this.brackets.Count > 0 && this.brackets[^1] > open)
+		{
+			this.brackets.RemoveAt(this.brackets.Count - 1);
+		}
+
+		List<MarkdownInline> content = this.Finish(open + 1, out int depth);
+		this.nodes.RemoveAt(open);
+		if (depth >= MaxDepth)
+		{
+			content = [new MarkdownText(PlainText(content))];
+			depth = 0;
+		}
+
+		this.Add(new MarkdownTag(name, tag.Attributes, tag.Start, this.text[this.at..(end + 1)], content), depth + 1);
+		this.at = end + 1;
+		return true;
+	}
+
+	private int PopTag()
+	{
+		int open = this.tags[^1];
+		this.tags.RemoveAt(this.tags.Count - 1);
+		this.openTags[this.nodes[open].Tag!.Name]--;
+		return open;
 	}
 
 	// <https://example.com>, <name@example.com>

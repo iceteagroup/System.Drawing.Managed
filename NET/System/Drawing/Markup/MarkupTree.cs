@@ -196,6 +196,13 @@ internal static class MarkupTree
 					};
 					AddInlines(span.Inlines, Create(name, parent));
 					break;
+				case MarkdownTag tag:
+					SvgElement custom = Create(tag.Name, parent);
+					custom.SetAttribute(MarkupExtender.StartAttribute, tag.Start);
+					custom.SetAttribute(MarkupExtender.EndAttribute, tag.End);
+					HtmlReader.SetAttributes(custom, tag.Attributes);
+					AddInlines(tag.Inlines, custom);
+					break;
 				case MarkdownLink link:
 					SvgElement element = Create(link.IsImage ? "img" : "a", parent);
 					element.SetAttribute(link.IsImage ? "src" : "href", link.Url);

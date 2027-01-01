@@ -10,6 +10,7 @@ internal sealed class BoxBuilder
 {
 	private readonly StyleComputer styles;
 	private readonly Func<string, Image?>? imageResolver;
+	private readonly MarkupExtender extender;
 	private readonly Dictionary<SvgElement, (int Index, int Number)> counters = new();
 
 	/// <summary>
@@ -17,8 +18,10 @@ internal sealed class BoxBuilder
 	/// </summary>
 	/// <param name="styles">The styles.</param>
 	/// <param name="imageResolver">The function that returns the images, or null.</param>
-	public BoxBuilder(StyleComputer styles, Func<string, Image?>? imageResolver)
+	/// <param name="extender">What the application supplied for the elements.</param>
+	public BoxBuilder(StyleComputer styles, Func<string, Image?>? imageResolver, MarkupExtender extender)
 	{
+		this.extender = extender;
 		this.styles = styles;
 		this.imageResolver = imageResolver;
 	}
@@ -242,7 +245,8 @@ internal sealed class BoxBuilder
 			result = this.Reusable.Dequeue();
 		}
 
-		result ??= new MarkupObject(name) { Size = new SizeF(ParseSize(style.Width), ParseSize(style.Height)) };
+		MarkupTagContent? content = this.extender.GetObject(element);
+		result ??= new MarkupObject(name) { Size = content?.Size ?? new SizeF(ParseSize(style.Width), ParseSize(style.Height)), Tag = content?.Tag };
 		result.Info = element.GetAttribute("title") ?? string.Empty;
 		result.Text = element.GetTextContent();
 		result.IsComplete = !element.HasAttribute(MarkupTree.OpenAttribute);

@@ -8,7 +8,7 @@ namespace System.Drawing.Markup;
 
 /// <summary>
 /// Parses Markdown: CommonMark's blocks and inlines, with GitHub's tables, task lists, strikethrough and bare links.
-/// Raw HTML is text, never markup, and link reference definitions are not supported.
+/// Raw HTML is text, except the tags the application names, and link reference definitions are not supported.
 /// </summary>
 internal static class MarkdownParser
 {
@@ -21,25 +21,28 @@ internal static class MarkdownParser
 	}
 
 	/// <summary>Parses a text.</summary>
-	public static List<MarkdownBlock> Parse(string? text) => Parse(text ?? string.Empty, 0);
+	/// <param name="text">The text.</param>
+	/// <param name="tags">The names of the HTML tags that are read, or null.</param>
+	/// <returns>The blocks.</returns>
+	public static List<MarkdownBlock> Parse(string? text, ICollection<string>? tags = null) => Parse(text ?? string.Empty, 0, tags);
 
 	/// <summary>
 	/// Parses <paramref name="text"/> knowing the blocks of the text it continues: the blocks before the last one cannot
 	/// change when text is added at the end, so they are kept (the same objects) and only the rest is parsed.
 	/// </summary>
-	public static List<MarkdownBlock> Continue(IReadOnlyList<MarkdownBlock> blocks, string previous, string text)
+	public static List<MarkdownBlock> Continue(IReadOnlyList<MarkdownBlock> blocks, string previous, string text, ICollection<string>? tags = null)
 	{
 		if (blocks.Count < 2 || !text.StartsWith(previous, StringComparison.Ordinal))
 		{
-			return Parse(text);
+			return Parse(text, tags);
 		}
 
 		var result = new List<MarkdownBlock>(blocks.Take(blocks.Count - 1));
-		result.AddRange(Parse(text, blocks[^1].Start));
+		result.AddRange(Parse(text, blocks[^1].Start, tags));
 		return result;
 	}
 
-	private static List<MarkdownBlock> Parse(string text, int from) => ParseBlocks(SplitLines(text, from), 0);
+	private static List<MarkdownBlock> Parse(string text, int from, ICollection<string>? tags) => ParseBlocks(SplitLines(text, from), 0, tags);
 
 	private static List<Line> SplitLines(string text, int from)
 	{
@@ -61,7 +64,7 @@ internal static class MarkdownParser
 		return lines;
 	}
 
-	private static List<MarkdownBlock> ParseBlocks(List<Line> lines, int depth)
+	private static List<MarkdownBlock> ParseBlocks(List<Line> lines, int depth, ICollection<string>? tags)
 	{
 		var blocks = new List<MarkdownBlock>();
 		int i = 0;
@@ -74,7 +77,7 @@ internal static class MarkdownParser
 			}
 
 			int start = lines[i].Start;
-			MarkdownBlock block = ParseBlock(lines, ref i, depth);
+			MarkdownBlock block = ParseBlock(lines, ref i, depth, tags);
 			block.Start = start;
 			blocks.Add(block);
 		}
@@ -82,7 +85,7 @@ internal static class MarkdownParser
 		return blocks;
 	}
 
-	private static MarkdownBlock ParseBlock(List<Line> lines, ref int i, int depth)
+	private static MarkdownBlock ParseBlock(List<Line> lines, ref int i, int depth, ICollection<string>? tags)
 	{
 		string line = lines[i].Text;
 		if (Indent(line) >= 4)
@@ -98,7 +101,7 @@ internal static class MarkdownParser
 		if (Heading(line, out int level, out string title))
 		{
 			i++;
-			return new MarkdownHeading(level, MarkdownInlineParser.Parse(title));
+			return new MarkdownHeading(level, MarkdownInlineParser.Parse(title, tags));
 		}
 
 		if (IsRule(line))
@@ -111,24 +114,24 @@ internal static class MarkdownParser
 		{
 			if (IsQuote(line))
 			{
-				return ParseQuote(lines, ref i, depth);
+				return ParseQuote(lines, ref i, depth, tags);
 			}
 
 			if (Marker(line, out ListMarker marker))
 			{
-				return ParseList(lines, ref i, marker, depth);
+				return ParseList(lines, ref i, marker, depth, tags);
 			}
 		}
 
 		if (IsTable(lines, i, out List<MarkdownAlignment>? alignments))
 		{
-			return ParseTable(lines, ref i, alignments, depth);
+			return ParseTable(lines, ref i, alignments, depth, tags);
 		}
 
-		return ParseParagraph(lines, ref i, depth);
+		return ParseParagraph(lines, ref i, depth, tags);
 	}
 
-	private static MarkdownBlock ParseParagraph(List<Line> lines, ref int i, int depth)
+	private static MarkdownBlock ParseParagraph(List<Line> lines, ref int i, int depth, ICollection<string>? tags)
 	{
 		var text = new StringBuilder(lines[i++].Text.TrimStart());
 		while (i < lines.Count && !lines[i].IsBlank)
@@ -137,7 +140,7 @@ internal static class MarkdownParser
 			if (Indent(line) < 4 && Underline(line) is int level and > 0)
 			{
 				i++;
-				return new MarkdownHeading(level, MarkdownInlineParser.Parse(text.ToString().TrimEnd()));
+				return new MarkdownHeading(level, MarkdownInlineParser.Parse(text.ToString().TrimEnd(), tags));
 			}
 
 			if (Interrupts(line, depth) || IsTable(lines, i, out _))
@@ -149,7 +152,7 @@ internal static class MarkdownParser
 			i++;
 		}
 
-		return new MarkdownParagraph(MarkdownInlineParser.Parse(text.ToString().TrimEnd()));
+		return new MarkdownParagraph(MarkdownInlineParser.Parse(text.ToString().TrimEnd(), tags));
 	}
 
 	// Whether a line ends the paragraph before it.
@@ -282,7 +285,7 @@ internal static class MarkdownParser
 
 	private static bool IsQuote(string line) => Indent(line) < 4 && line.TrimStart().StartsWith(">", StringComparison.Ordinal);
 
-	private static MarkdownQuote ParseQuote(List<Line> lines, ref int i, int depth)
+	private static MarkdownQuote ParseQuote(List<Line> lines, ref int i, int depth, ICollection<string>? tags)
 	{
 		var inner = new List<Line>();
 		bool lazy = false;
@@ -311,7 +314,7 @@ internal static class MarkdownParser
 			i++;
 		}
 
-		return new MarkdownQuote(ParseBlocks(inner, depth + 1));
+		return new MarkdownQuote(ParseBlocks(inner, depth + 1, tags));
 	}
 
 	private static bool Marker(string line, out ListMarker marker)
@@ -362,7 +365,7 @@ internal static class MarkdownParser
 		return true;
 	}
 
-	private static MarkdownList ParseList(List<Line> lines, ref int i, ListMarker first, int depth)
+	private static MarkdownList ParseList(List<Line> lines, ref int i, ListMarker first, int depth, ICollection<string>? tags)
 	{
 		var items = new List<MarkdownListItem>();
 		bool loose = false, blank = false;
@@ -415,7 +418,7 @@ internal static class MarkdownParser
 				inner[0] = new Line(text[4..], 0);
 			}
 
-			List<MarkdownBlock> blocks = ParseBlocks(inner, depth + 1);
+			List<MarkdownBlock> blocks = ParseBlocks(inner, depth + 1, tags);
 			loose |= blankInside && blocks.Count > 1 && blocks.Skip(1).Any(b => b is not MarkdownList);
 			items.Add(new MarkdownListItem(isChecked, blocks));
 			while (i < lines.Count && lines[i].IsBlank)
@@ -477,13 +480,13 @@ internal static class MarkdownParser
 		return Cells(lines[i].Text).Count == found.Count;
 	}
 
-	private static MarkdownTable ParseTable(List<Line> lines, ref int i, List<MarkdownAlignment> alignments, int depth)
+	private static MarkdownTable ParseTable(List<Line> lines, ref int i, List<MarkdownAlignment> alignments, int depth, ICollection<string>? tags)
 	{
 		IReadOnlyList<IReadOnlyList<MarkdownInline>> Row(string line)
 		{
 			List<string> cells = Cells(line);
 			return Enumerable.Range(0, alignments.Count)
-				.Select(c => (IReadOnlyList<MarkdownInline>)(c < cells.Count ? MarkdownInlineParser.Parse(cells[c]) : []))
+				.Select(c => (IReadOnlyList<MarkdownInline>)(c < cells.Count ? MarkdownInlineParser.Parse(cells[c], tags) : []))
 				.ToArray();
 		}
 

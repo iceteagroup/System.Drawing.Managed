@@ -32,14 +32,22 @@ internal sealed class HtmlReader
 
 	private readonly string html;
 	private readonly List<string> styleSheets;
+	private readonly ICollection<string>? tagNames;
 	private readonly SvgElement root = MarkupTree.Create("body");
 	private SvgElement current;
 	private int depth;
 	private int elements;
 	private int at;
 
-	private HtmlReader(string html, List<string> styleSheets)
+	// Whether the last tag read ended with "/>".
+	private bool isClosed;
+
+	// Whether the last tag read had its ">".
+	private bool hasEnd;
+
+	private HtmlReader(string html, List<string> styleSheets, ICollection<string>? tagNames = null)
 	{
+		this.tagNames = tagNames;
 		this.html = html;
 		this.styleSheets = styleSheets;
 		this.current = this.root;
@@ -48,12 +56,51 @@ internal sealed class HtmlReader
 	/// <summary>Reads a document or a fragment.</summary>
 	/// <param name="html">The HTML.</param>
 	/// <param name="styleSheets">Receives the content of the <c>style</c> elements.</param>
+	/// <param name="tagNames">The names of the tags of the application, which can be closed as in XML, or null.</param>
 	/// <returns>The body.</returns>
-	public static SvgElement Read(string html, List<string> styleSheets)
+	public static SvgElement Read(string html, List<string> styleSheets, ICollection<string>? tagNames = null)
 	{
-		var reader = new HtmlReader(html, styleSheets);
+		var reader = new HtmlReader(html, styleSheets, tagNames);
 		reader.Read();
 		return reader.root;
+	}
+
+	/// <summary>Reads the attributes of a start tag in another text.</summary>
+	/// <param name="text">The text.</param>
+	/// <param name="at">Where the name of the tag ends; receives where the tag does.</param>
+	/// <param name="isClosed">Receives whether the tag ends with "/>".</param>
+	/// <returns>The attributes, or null when the tag has no end.</returns>
+	public static List<KeyValuePair<string, string>>? ReadAttributes(string text, ref int at, out bool isClosed)
+	{
+		var reader = new HtmlReader(text, []) { at = at };
+		List<KeyValuePair<string, string>> attributes = reader.ReadAttributes();
+		isClosed = reader.isClosed;
+		if (!reader.hasEnd)
+		{
+			return null;
+		}
+
+		at = reader.at;
+		return attributes;
+	}
+
+	/// <summary>Returns whether an element has no content and no end tag.</summary>
+	/// <param name="name">The name, in lowercase.</param>
+	/// <returns>Whether it has none.</returns>
+	public static bool IsVoid(string name) => VoidElements.Contains(name);
+
+	/// <summary>Sets the attributes of an element that it does not have yet.</summary>
+	/// <param name="element">The element.</param>
+	/// <param name="attributes">The attributes.</param>
+	public static void SetAttributes(SvgElement element, IReadOnlyList<KeyValuePair<string, string>> attributes)
+	{
+		foreach (KeyValuePair<string, string> attribute in attributes)
+		{
+			if (!element.HasAttribute(attribute.Key))
+			{
+				element.SetAttribute(attribute.Key, attribute.Value);
+			}
+		}
 	}
 
 	private void Read()
@@ -122,13 +169,17 @@ internal sealed class HtmlReader
 	private List<KeyValuePair<string, string>> ReadAttributes()
 	{
 		var attributes = new List<KeyValuePair<string, string>>();
+		this.isClosed = false;
 		while (this.at < this.html.Length && this.html[this.at] != '>')
 		{
 			if (char.IsWhiteSpace(this.html[this.at]) || this.html[this.at] == '/')
 			{
+				this.isClosed |= this.html[this.at] == '/';
 				this.at++;
 				continue;
 			}
+
+			this.isClosed = false;
 
 			// A name can begin with "=" (as in the standard), so that every pass goes on.
 			int start = this.at++;
@@ -150,6 +201,7 @@ internal sealed class HtmlReader
 			attributes.Add(new KeyValuePair<string, string>(name, value));
 		}
 
+		this.hasEnd = this.at < this.html.Length;
 		this.at = Math.Min(this.at + 1, this.html.Length);
 		return attributes;
 	}
@@ -206,7 +258,7 @@ internal sealed class HtmlReader
 		}
 
 		this.CloseImplied(name);
-		bool isVoid = VoidElements.Contains(name);
+		bool isVoid = VoidElements.Contains(name) || (this.isClosed && this.tagNames is not null && this.tagNames.Contains(name));
 		if (this.elements >= MarkupLimits.MaxElements || (this.depth >= MarkupLimits.MaxDepth && !isVoid))
 		{
 			return;
@@ -231,17 +283,6 @@ internal sealed class HtmlReader
 			{
 				// The first line break of a preformatted text is not part of it.
 				this.at += this.html[this.at] == '\r' && this.at + 1 < this.html.Length && this.html[this.at + 1] == '\n' ? 2 : 1;
-			}
-		}
-	}
-
-	private static void SetAttributes(SvgElement element, List<KeyValuePair<string, string>> attributes)
-	{
-		foreach (KeyValuePair<string, string> attribute in attributes)
-		{
-			if (!element.HasAttribute(attribute.Key))
-			{
-				element.SetAttribute(attribute.Key, attribute.Value);
 			}
 		}
 	}
