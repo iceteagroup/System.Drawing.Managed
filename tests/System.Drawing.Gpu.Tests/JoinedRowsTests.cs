@@ -40,6 +40,32 @@ public class JoinedRowsTests : GpuTest
 		AssertSame(smooth ? 1 : 0, () => Draw(smooth, g => g.FillPolygon(Brushes.Navy, points, FillMode.Alternate)));
 	}
 
+	/// <summary>A large upright rectangle of a photo or a polygon has the pixels whose centres are inside, with any fraction.</summary>
+	[Theory]
+	[InlineData(PixelOffsetMode.None)]
+	[InlineData(PixelOffsetMode.Half)]
+	public void AnUprightRectangleAtAFraction(PixelOffsetMode offset)
+	{
+		foreach (float move in new[] { -20.5F, -0.25F, 0F, 0.499F, 0.5F, 0.501F, 7.75F })
+		{
+			AssertSame(2, () => Draw(false, g =>
+			{
+				using Bitmap photo = new(280, 270, PixelFormat.Format32bppPArgb);
+				using (Graphics on = Graphics.FromImage(photo))
+				{
+					on.Clear(Color.Teal);
+				}
+
+				g.PixelOffsetMode = offset;
+				g.InterpolationMode = InterpolationMode.NearestNeighbor;
+				g.DrawImage(photo, move, move + 3, 280, 270);
+				g.SetClip(new Rectangle(0, 0, 300, 290));
+				using SolidBrush brush = new(Color.FromArgb(90, Color.Red));
+				g.FillPolygon(brush, [new PointF(move + 30, move + 5), new PointF(move + 30, move + 300), new PointF(move + 290.5F, move + 300), new PointF(move + 290.5F, move + 5)]);
+			}));
+		}
+	}
+
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]

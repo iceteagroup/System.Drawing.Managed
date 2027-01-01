@@ -83,12 +83,6 @@ internal sealed partial class Compositor
 		}
 
 		PointF a = figure[0], b = figure[1], c = figure[2], d = figure[3];
-		if ((a.X == b.X && a.Y == d.Y) || (a.Y == b.Y && a.X == d.X))
-		{
-			// An upright one is a rectangle of whole pixels, which may hide all pixels before.
-			return false;
-		}
-
 		float left = Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X)), right = Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X));
 		float top = Math.Min(Math.Min(a.Y, b.Y), Math.Min(c.Y, d.Y)), bottom = Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y));
 		float area = Math.Abs(((b.X - a.X) * (d.Y - a.Y)) - ((b.Y - a.Y) * (d.X - a.X)));
@@ -108,12 +102,22 @@ internal sealed partial class Compositor
 			return false;
 		}
 
+		if ((a.X == b.X && c.X == d.X && a.Y == d.Y && b.Y == c.Y) || (a.Y == b.Y && c.Y == d.Y && a.X == d.X && b.X == c.X))
+		{
+			// An upright one is a rectangle of whole pixels, those whose centres are inside. It may hide all pixels before.
+			visible.Intersect(Rectangle.FromLTRB(First(left), First(top), First(right), First(bottom)));
+			this.FillCanvas(canvas, visible.X, visible.Y, visible.Width, visible.Height);
+			return true;
+		}
+
 		float shift = 0.5F - pixelCenter;
 		SizeF move = new(shift, shift);
 		this.BeginCanvas(canvas);
 		picture.Box(a + move, b + move, d + move, visible);
 		canvas.End();
 		return true;
+
+		int First(float side) => (int)Math.Ceiling(side - (double)pixelCenter);
 	}
 
 	private void FillCanvas(IShapeCanvas canvas, int x, int y, int width, int height)
