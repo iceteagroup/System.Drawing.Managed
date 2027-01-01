@@ -26,6 +26,13 @@ internal sealed unsafe partial class GpuPicture
 	/// <summary>The shapes before that a new rectangle may continue: most of a row.</summary>
 	private const int RowSpans = 8;
 
+	/// <summary>The width from which it is always worth looking at all of them.</summary>
+	private const int WideRow = 32;
+
+	/// <summary>The narrow rectangles that look at all of them: at least, in a new shape, and after one that continued another.</summary>
+	private const int MinTries = 12;
+	private const int MaxTries = 32;
+
 	/// <summary>The glyphs that are searched for one that overlaps.</summary>
 	private const int MaxTextRun = 256;
 
@@ -42,6 +49,9 @@ internal sealed unsafe partial class GpuPicture
 	// What the rectangles get instead of a coverage: the offset of a shape in the data, with its flags, or 0.
 	private uint shape;
 	private int first;
+
+	// The narrow rectangles that still look at all of the row before: those of slanted and round sides find nothing.
+	private int tries;
 	private GpuTexture? snapshot;
 
 	// The solid colour of the last paint, if it had one.
@@ -89,6 +99,7 @@ internal sealed unsafe partial class GpuPicture
 		}
 
 		this.first = this.recording.Instances.Count;
+		this.tries = Math.Max(this.tries, MinTries);
 	}
 
 	/// <inheritdoc/>
@@ -96,7 +107,8 @@ internal sealed unsafe partial class GpuPicture
 	{
 		GpuList<GpuInstance> all = this.recording.Instances;
 		uint value = this.shape != 0 ? this.shape : GpuInstance.Constant | coverage;
-		for (int i = all.Count - 1; i >= Math.Max(this.first, all.Count - RowSpans); i--)
+		int oldest = Math.Max(this.first, all.Count - (width < WideRow && this.tries <= 0 ? 1 : RowSpans));
+		for (int i = all.Count - 1; i >= oldest; i--)
 		{
 			// The edges on both sides of the row before came after its middle.
 			ref GpuInstance last = ref all.Items[i];
@@ -104,10 +116,12 @@ internal sealed unsafe partial class GpuPicture
 				&& last.Position + (last.Size & 0xFFFF0000u) == ((uint)x | ((uint)y << 16)))
 			{
 				last.Size += (uint)height << 16;
+				this.tries = MaxTries;
 				return;
 			}
 		}
 
+		this.tries--;
 		all.Add(new GpuInstance(x, y, width, height, 0, value));
 	}
 
@@ -309,13 +323,25 @@ internal sealed unsafe partial class GpuPicture
 			items = now.Instances.Items;
 		}
 
-		Rectangle bounds = items[this.first].Bounds;
-		long area = 0;
-		for (int i = this.first; i < this.first + count; i++)
+		uint left = uint.MaxValue, top = uint.MaxValue, right = 0, bottom = 0;
+		long area = 0, filled = 0;
+		int fills = 0;
+		foreach (ref readonly GpuInstance one in items.AsSpan(this.first, count))
 		{
-			bounds = Rectangle.Union(bounds, items[i].Bounds);
-			area += items[i].Area;
+			uint x = one.Position & 0xFFFF, y = one.Position >> 16, w = one.Size & 0xFFFF, h = one.Size >> 16;
+			left = Math.Min(left, x);
+			top = Math.Min(top, y);
+			right = Math.Max(right, x + w);
+			bottom = Math.Max(bottom, y + h);
+			area += w * h;
+			if ((one.Coverage & GpuInstance.Shape) == GpuInstance.Constant)
+			{
+				filled += w * h;
+				fills++;
+			}
 		}
+
+		Rectangle bounds = Rectangle.FromLTRB((int)left, (int)top, (int)right, (int)bottom);
 
 		now.Bounds = Union(now.Bounds, bounds);
 
@@ -345,12 +371,27 @@ internal sealed unsafe partial class GpuPicture
 		}
 
 		bool hides = this.opaque || (description.Kind == GpuPaintKind.Radial && this.Hides(description, bounds));
+		if (hides && bounds == this.whole && count == 1 && items[this.first].Coverage == (GpuInstance.Constant | 255))
+		{
+			// Nothing before it is seen: the GPU need not read it.
+			now.Clear = this.noAlpha ? 0xFF000000u : 0;
+		}
+
 		uint index = 0;
 		if (!perInstance)
 		{
 			index = this.AddPaint(description);
-			count = this.JoinRows(count);
-			items = now.Instances.Items;
+			if (fills >= MinJoined && filled >= fills * (long)(description.Kind == GpuPaintKind.Solid ? SolidJoined : PaintJoined))
+			{
+				count = this.JoinRows(count);
+				items = now.Instances.Items;
+			}
+
+			if (count >= MinPacked && description.Kind == GpuPaintKind.Solid)
+			{
+				count = this.PackTiles(count, bounds);
+				items = now.Instances.Items;
+			}
 		}
 
 		bool simple = description.Kind is not (GpuPaintKind.Sample or GpuPaintKind.SamplePicture or GpuPaintKind.Circle or GpuPaintKind.Tile);
@@ -360,6 +401,12 @@ internal sealed unsafe partial class GpuPicture
 		const float Same = 1.0005F;
 		GpuProgram? sampled = description.Kind != GpuPaintKind.SamplePicture || description.A2 == (int)CanvasFilter.Nearest || description.ScaleX >= Same || description.ScaleY >= Same ? null
 			: description.A2 == (int)CanvasFilter.Cubic ? GpuProgram.Cubic : GpuProgram.Linear;
+		GpuProgram? ramp = description.Kind switch
+		{
+			GpuPaintKind.Gradient => GpuProgram.Gradient,
+			GpuPaintKind.Radial when description is { Stride: 0, ScaleX: 0, ScaleY: 0 } => GpuProgram.Radial,
+			_ => null,
+		};
 		GpuDraw draw = new() { First = this.first };
 		int firstDraw = now.Draws.Count;
 		for (int i = this.first; i < this.first + count; i++)
@@ -373,15 +420,22 @@ internal sealed unsafe partial class GpuPicture
 			}
 
 			instance.Paint = index;
+			bool large = (instance.Coverage & GpuInstance.Constant) != 0 && instance.Area >= PlainPixels;
 			bool full = (instance.Coverage & ~GpuInstance.Corners) == (GpuInstance.Constant | 255);
 			GpuProgram program = mode switch
 			{
-				_ when (instance.Coverage & GpuInstance.Shape) == GpuInstance.Shape => this.additive ? GpuProgram.AddShape : solid ? GpuProgram.SolidShape : GpuProgram.Shape,
-				_ when this.additive => GpuProgram.AddBlend,
-				_ when full && hides && simple && instance.Area >= PlainPixels => solid ? GpuProgram.Flat : GpuProgram.Cover,
+				_ when (instance.Coverage & GpuInstance.Shape) == GpuInstance.Shape => (this.additive, solid) switch
+				{
+					(true, true) => GpuProgram.AddSolidShape,
+					(true, false) => GpuProgram.AddShape,
+					(false, true) => GpuProgram.SolidShape,
+					_ => GpuProgram.Shape,
+				},
+				_ when this.additive => large && ramp is { } gradient ? gradient + 2 : GpuProgram.AddBlend,
+				_ when full && hides && simple && large => solid ? GpuProgram.Flat : ramp is { } gradient ? gradient + 1 : GpuProgram.Cover,
 				_ when full && this.copy && !this.opaque => sampled is { } filter ? filter + 1 : GpuProgram.Replace,
-				GpuReadMode.None => Blended(instance, simple, solid, sampled),
-				_ when full && this.opaque => Blended(instance, simple, solid, sampled),
+				GpuReadMode.None => Blended(instance),
+				_ when full && this.opaque => Blended(instance),
 				_ => GpuProgram.Read,
 			};
 			if (program != draw.Program && draw.Count > 0)
@@ -401,8 +455,20 @@ internal sealed unsafe partial class GpuPicture
 			this.gpu.Return(image);
 		}
 
-		static GpuProgram Blended(in GpuInstance instance, bool simple, bool solid, GpuProgram? sampled)
-			=> solid ? GpuProgram.Solid : (instance.Coverage & GpuInstance.Constant) == 0 ? GpuProgram.Blend : sampled is { } filter ? filter : simple && instance.Area >= PlainPixels ? GpuProgram.Plain : GpuProgram.Blend;
+		GpuProgram Blended(in GpuInstance instance)
+		{
+			if (solid)
+			{
+				return GpuProgram.Solid;
+			}
+
+			if ((instance.Coverage & GpuInstance.Constant) == 0)
+			{
+				return GpuProgram.Blend;
+			}
+
+			return sampled ?? (!simple || instance.Area < PlainPixels ? GpuProgram.Blend : ramp ?? GpuProgram.Plain);
+		}
 	}
 
 	private uint Table(uint[] colors)

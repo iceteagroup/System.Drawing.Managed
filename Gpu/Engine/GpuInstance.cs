@@ -54,6 +54,27 @@ internal enum GpuProgram
 
 	/// <summary><see cref="Shape"/> of one colour.</summary>
 	SolidShape,
+
+	/// <summary><see cref="AddShape"/> of one colour.</summary>
+	AddSolidShape,
+
+	/// <summary><see cref="Plain"/> with a gradient along a line.</summary>
+	Gradient,
+
+	/// <summary><see cref="Gradient"/>, but it replaces the pixels.</summary>
+	GradientCover,
+
+	/// <summary><see cref="Gradient"/>, but the colours are added.</summary>
+	GradientAdd,
+
+	/// <summary><see cref="Plain"/> with a gradient around a point.</summary>
+	Radial,
+
+	/// <summary><see cref="Radial"/>, but it replaces the pixels.</summary>
+	RadialCover,
+
+	/// <summary><see cref="Radial"/>, but the colours are added.</summary>
+	RadialAdd,
 }
 
 /// <summary>The kinds of <see cref="GpuPaint"/>.</summary>

@@ -341,9 +341,7 @@ fn fsSolid(v: SolidVarying) -> @location(0) vec4<f32> {
 	if ((v.place.w & CONSTANT) != 0u) { return v.color; }
 	let at = vec2<u32>(v.position.xy) - v.place.xy;
 	let o = v.place.w + at.y * v.place.z + at.x;
-	let coverage = f32((data[o >> 2u] >> ((o & 3u) * 8u)) & 0xffu);
-	if (coverage == 0.0) { discard; }
-	return scaled(v.color, coverage);
+	return scaled(v.color, f32((data[o >> 2u] >> ((o & 3u) * 8u)) & 0xffu));
 }
 
 @fragment
@@ -359,6 +357,45 @@ fn fsPlain(v: Varying) -> @location(0) vec4<f32> {
 @fragment
 fn fsCover(v: Varying) -> @location(0) vec4<f32> {
 	return plain(paintOf(v), vec2<i32>(v.position.xy)) / 255.0;
+}
+
+// Gradients with one coverage: many pictures have one behind everything.
+struct RampVarying {
+	@builtin(position) position: vec4<f32>,
+	@location(0) @interpolate(flat) transform: vec4<f32>,
+	@location(1) @interpolate(flat) center: vec2<f32>,
+	@location(2) @interpolate(flat) table: vec2<u32>,      // Its offset in data, and the bits of a phase below it.
+	@location(3) @interpolate(flat) phase: vec3<u32>,
+	@location(4) @interpolate(flat) coverage: f32,
+}
+
+@vertex
+fn vsRamp(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> RampVarying {
+	let i = instances[index];
+	let p = paints[i.paint];
+	let at = place(i, corner);
+	var v: RampVarying;
+	v.position = vec4<f32>(at.x / globals.size.x * 2.0 - 1.0, 1.0 - at.y / globals.size.y * 2.0, 0.0, 1.0);
+	v.transform = p.matrix;
+	v.center = vec2<f32>(p.anchor) + p.fraction;
+	v.table = vec2<u32>(p.offset, p.stride);
+	v.phase = vec3<u32>(p.a.xyz);
+	v.coverage = f32(i.coverage & 0xffu) / 255.0;
+	return v;
+}
+
+// gradient() and radial(), the latter without a focus.
+@fragment
+fn fsGradient(v: RampVarying) -> @location(0) vec4<f32> {
+	let x = vec2<u32>(v.position.xy);
+	return unpack4x8unorm(data[v.table.x + ((v.phase.x + x.x * v.phase.y + x.y * v.phase.z) >> v.table.y)]).zyxw * v.coverage;
+}
+
+@fragment
+fn fsRadial(v: RampVarying) -> @location(0) vec4<f32> {
+	let d = v.position.xy - v.center;
+	let r = length(vec2<f32>(d.x * v.transform.x + d.y * v.transform.z, d.x * v.transform.y + d.y * v.transform.w));
+	return unpack4x8unorm(data[v.table.x + u32((1.0 - min(r, 1.0)) * 1024.0 + 0.5)]).zyxw * select(0.0, v.coverage, r <= 1.0);
 }
 
 // The texture of another picture that is enlarged, turned or moved, with the filter of the GPU. The texels outside the

@@ -12,14 +12,12 @@ internal sealed unsafe partial class GpuPicture
 	/// <summary>The rectangles from which a shape is worth the search.</summary>
 	private const int MinJoined = 4;
 
-	/// <summary>The pieces that grow at the same time: an outline has two sides and a middle, and often several of them.</summary>
-	private const int OpenJoins = 8;
+	/// <summary>The pixels per rectangle that are worth it: for one colour, and for others, which take the GPU longer.</summary>
+	private const int SolidJoined = 64;
+	private const int PaintJoined = 24;
 
-	/// <summary>The highest piece of coverage.</summary>
-	private const int MaxMaskRows = 16;
-
-	/// <summary>The pixels of a piece of coverage for each one that has any: the others cost less than more rows.</summary>
-	private const int MaskSlack = 4;
+	/// <summary>The pieces that grow at the same time: a shape has one, or a few next to each other.</summary>
+	private const int OpenJoins = 4;
 
 	// How far a side may be from the edges of the rows it replaces: half a pixel is that of the next centre. The rest
 	// is for the rounding of the GPU, which is at least to 1/256.
@@ -35,21 +33,17 @@ internal sealed unsafe partial class GpuPicture
 	private Join[]? joins;
 
 	/// <summary>Replaces rows of the last shape by larger pieces with the same pixels and coverage.</summary>
+	/// <param name="count">The instances of the shape.</param>
 	/// <returns>The instances that are left.</returns>
 	private int JoinRows(int count)
 	{
 		GpuList<GpuInstance> all = this.recording.Instances;
-		if (count < MinJoined)
-		{
-			return count;
-		}
-
 		this.joins ??= CreateJoins();
 		this.joined.Count = 0;
 		for (int i = this.first; i < this.first + count; i++)
 		{
 			GpuInstance next = all.Items[i];
-			if ((next.Coverage & GpuInstance.Shape) == GpuInstance.Shape)
+			if ((next.Coverage & GpuInstance.Shape) != GpuInstance.Constant)
 			{
 				this.joined.Add(next);
 				continue;
@@ -128,33 +122,10 @@ internal sealed unsafe partial class GpuPicture
 		{
 			this.joined.Add(parts[0]);
 		}
-		else if (join.IsMask)
-		{
-			this.JoinMasks(parts, join.Area);
-		}
 		else
 		{
 			this.JoinSides(parts, join);
 		}
-	}
-
-	private void JoinMasks(ReadOnlySpan<GpuInstance> parts, Rectangle area)
-	{
-		GpuList<byte> data = this.recording.Data;
-		int offset = data.Extend(area.Width * area.Height);
-		Span<byte> to = data.Items.AsSpan(offset, area.Width * area.Height);
-		to.Clear();
-		foreach (GpuInstance part in parts)
-		{
-			Rectangle own = part.Bounds;
-			for (int row = 0; row < own.Height; row++)
-			{
-				data.Items.AsSpan((int)part.Coverage + (row * own.Width), own.Width)
-					.CopyTo(to.Slice(((own.Y - area.Y + row) * area.Width) + own.X - area.X));
-			}
-		}
-
-		this.joined.Add(new GpuInstance(area.X, area.Y, area.Width, area.Height, 0, (uint)offset));
 	}
 
 	private void JoinSides(ReadOnlySpan<GpuInstance> parts, Join join)
@@ -212,13 +183,10 @@ internal sealed unsafe partial class GpuPicture
 	{
 		private GpuInstance[] parts = new GpuInstance[64];
 		private uint coverage;
-		private long pixels;
 
 		public int Count { get; set; }
 
 		public int Age { get; private set; }
-
-		public bool IsMask { get; private set; }
 
 		public Rectangle Area { get; private set; }
 
@@ -234,34 +202,21 @@ internal sealed unsafe partial class GpuPicture
 			this.Count = 1;
 			this.Age = age;
 			this.Area = area;
-			this.IsMask = (part.Coverage & GpuInstance.Constant) == 0;
 			this.coverage = part.Coverage;
-			this.pixels = part.Area;
-			if (!this.IsMask)
-			{
-				this.Left.Start(area.Left, area.Height);
-				this.Right.Start(area.Right, area.Height);
-			}
+			this.Left.Start(area.Left, area.Height);
+			this.Right.Start(area.Right, area.Height);
 		}
 
 		/// <summary>Adds an instance, when it continues this one.</summary>
 		public bool Add(in GpuInstance part, Rectangle area, int age)
 		{
-			if (area.Y != this.Area.Bottom)
+			if (area.Y != this.Area.Bottom || part.Coverage != this.coverage)
 			{
 				return false;
 			}
 
-			Rectangle last = this.parts[this.Count - 1].Bounds, all = Rectangle.Union(this.Area, area);
-			if (this.IsMask)
-			{
-				if ((part.Coverage & GpuInstance.Constant) != 0 || all.Height > MaxMaskRows
-					|| (long)all.Width * all.Height > MaskSlack * (this.pixels + part.Area))
-				{
-					return false;
-				}
-			}
-			else if (part.Coverage != this.coverage || area.Left >= last.Right || area.Right <= last.Left
+			Rectangle last = this.parts[this.Count - 1].Bounds;
+			if (area.Left >= last.Right || area.Right <= last.Left
 				|| !Side.Continue(this.Left, area.Left, this.Right, area.Right, area.Top - this.Area.Top, area.Height))
 			{
 				return false;
@@ -273,8 +228,7 @@ internal sealed unsafe partial class GpuPicture
 			}
 
 			this.parts[this.Count++] = part;
-			this.pixels += part.Area;
-			this.Area = all;
+			this.Area = Rectangle.Union(this.Area, area);
 			this.Age = age;
 			return true;
 		}
@@ -341,8 +295,26 @@ internal sealed unsafe partial class GpuPicture
 		{
 			this.corners.AsSpan(0, this.count).CopyTo(this.next);
 			this.nextCount = this.count;
+			if (this.Fits(edge, row) && (rows == 1 || this.Fits(edge, row + rows - 1)))
+			{
+				return true;
+			}
+
 			return this.Cut(edge, row, 1) && this.Cut(edge, row, -1)
 				&& (rows == 1 || (this.Cut(edge, row + rows - 1, 1) && this.Cut(edge, row + rows - 1, -1)));
+		}
+
+		private bool Fits(int edge, int row)
+		{
+			foreach ((double x, double slope) in this.corners.AsSpan(0, this.count))
+			{
+				if (Math.Abs(x + (slope * row) - edge) > SideReach)
+				{
+					return false;
+				}
+			}
+
+			return true;
 		}
 
 		private void Accept()
