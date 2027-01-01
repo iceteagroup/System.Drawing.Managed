@@ -607,6 +607,130 @@ fn fsSolidShape(v: SolidShapeVarying) -> @location(0) vec4<f32> {
 	return scaled(v.color, coverage * 255.0);
 }
 
+// A segment of a stroked line. The coverage of a pixel is that of the nearest segment: no pixel is blended twice where
+// two of them meet.
+struct StrokeVarying {
+	@builtin(position) position: vec4<f32>,
+	@location(0) @interpolate(flat) ends: vec4<f32>,       // The segment,
+	@location(1) @interpolate(flat) beside: vec4<f32>,     // the points before and after it, or its own at the end of a line,
+	@location(2) @interpolate(flat) limit: vec4<f32>,      // the pixels it may change,
+	@location(3) @interpolate(flat) style: vec4<f32>,      // half the width, the length of the caps, 1 for round ones, 1 for mitered joins,
+	@location(4) @interpolate(flat) color: vec4<f32>,
+	@location(5) @interpolate(flat) closing: u32,          // and whether a closed line starts (1) or ends (2) with it.
+}
+
+// How far the join of two directions reaches beyond the point they meet in: to the tip of a miter or the end of its side.
+fn joinReach(u: vec2<f32>, v: vec2<f32>, style: vec4<f32>) -> f32 {
+	let c = dot(u, v) / max(length(u) * length(v), 1e-12);
+	return style.x * select(1.0, max(sqrt(max(1.0 - c, 0.0) / max(1.0 + c, 1e-3)), sqrt(max(1.0 - c * c, 0.0))), style.w == 1.0);
+}
+
+@vertex
+fn vsStroke(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> StrokeVarying {
+	let i = instances[index];
+	let p = paints[i.paint];
+	let at = i.coverage & 0x0fffffffu;
+	let a = pair(at + 2u);
+	let b = pair(at + 4u);
+	let u = normalize(b - a);
+	let low = vec2<f32>(vec2<u32>(i.xy & 0xffffu, i.xy >> 16u));
+	var v: StrokeVarying;
+	v.ends = vec4<f32>(a, b);
+	v.beside = vec4<f32>(pair(at), pair(at + 6u));
+	v.limit = vec4<f32>(low, low + vec2<f32>(vec2<u32>(i.wh & 0xffffu, i.wh >> 16u)));
+	v.style = p.matrix;
+	v.color = unpack(p.color);
+	v.closing = (i.coverage >> 28u) & 3u;
+	// The segment before it draws the join at its start.
+	var before = v.style.y;
+	if (any(v.beside.xy != a)) { before = select(0.1, joinReach(a - v.beside.xy, u, v.style), v.closing == 1u); }
+	var after = v.style.y;
+	if (any(v.beside.zw != b)) { after = joinReach(u, v.beside.zw - b, v.style); }
+	let wide = vec2<f32>(-u.y, u.x) * (v.style.x + 0.75) * (f32(corner & 1u) * 2.0 - 1.0);
+	let place = select(a - u * (before + 0.75), b + u * (after + 0.75), (corner >> 1u) == 1u) + wide;
+	v.position = vec4<f32>(place.x / globals.size.x * 2.0 - 1.0, 1.0 - place.y / globals.size.y * 2.0, 0.0, 1.0);
+	return v;
+}
+
+// The area of a pixel on one side of a line, from the distance of its centre and the direction across the line.
+fn halfArea(s: f32, n: vec2<f32>) -> f32 {
+	let a = max(abs(n.x), abs(n.y));
+	let b = min(abs(n.x), abs(n.y));
+	if (abs(s) <= 0.5 * (a - b)) { return 0.5 + s / a; }
+	let v = max(0.5 * (a + b) - abs(s), 0.0);
+	let rest = v * v / max(2.0 * a * b, 1e-9);
+	return select(rest, 1.0 - rest, s > 0.0);
+}
+
+fn bandArea(s: f32, n: vec2<f32>, r: f32) -> f32 { return halfArea(r - s, n) - halfArea(-r - s, n); }
+
+fn segmentDistance(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+	let d = b - a;
+	return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0));
+}
+
+// A pixel beyond the end of a segment, where another one starts or ends.
+fn joinArea(p: vec2<f32>, at: vec2<f32>, other: vec2<f32>, own: f32, v: StrokeVarying) -> f32 {
+	let r = v.style.x;
+	if (v.style.w == 1.0) {
+		let u = normalize(other - at);
+		let n = vec2<f32>(-u.y, u.x);
+		let side = bandArea(dot(p - at, n), n, r);
+		// What both have of the pixel: of sides in the same direction the smaller part, of opposite ones what is over all of it.
+		let same = dot(normalize(at - select(v.ends.xy, v.ends.zw, all(at == v.ends.xy))), u);
+		return mix(own * side, select(max(own + side - 1.0, 0.0), min(own, side), same > 0.0), abs(same));
+	}
+	let l = length(p - at);
+	return bandArea(l, (p - at) / max(l, 1e-6), r);
+}
+
+fn capArea(beyond: f32, across: f32, n: vec2<f32>, u: vec2<f32>, own: f32, style: vec4<f32>) -> f32 {
+	let r = style.x;
+	if (style.z == 1.0 && r >= 1.0) {
+		if (beyond <= 0.0) { return own; }
+		let d = u * beyond + n * across;
+		let l = length(d);
+		return bandArea(l, d / max(l, 1e-6), r);
+	}
+	// A round cap smaller than a pixel covers its area.
+	return own * clamp(0.5 + select(style.y, 0.7854 * r, style.z == 1.0) - beyond, 0.0, 1.0);
+}
+
+@fragment
+fn fsStroke(v: StrokeVarying) -> @location(0) vec4<f32> {
+	let p = v.position.xy;
+	if (any(p < v.limit.xy) || any(p > v.limit.zw)) { discard; }
+	let a = v.ends.xy;
+	let b = v.ends.zw;
+	let size = length(b - a);
+	let u = (b - a) / size;
+	let n = vec2<f32>(-u.y, u.x);
+	let along = dot(p - a, u);
+	let across = dot(p - a, n);
+	let own = segmentDistance(p, a, b);
+	// Where two are as near, the first one draws: with some room, so that rounding leaves no pixel to neither.
+	const LATER = 0.001;
+	const EARLIER = 0.002;
+	let joinsBefore = any(v.beside.xy != a);
+	let joinsAfter = any(v.beside.zw != b);
+	if (joinsBefore && own - segmentDistance(p, v.beside.xy, a) >= select(-LATER, EARLIER, v.closing == 1u)) { discard; }
+	if (joinsAfter && own - segmentDistance(p, b, v.beside.zw) >= select(EARLIER, -LATER, v.closing == 2u)) { discard; }
+	let line = bandArea(across, n, v.style.x);
+	var c = line;
+	if (joinsBefore) {
+		if (along < 0.0) { c = joinArea(p, a, v.beside.xy, line, v); }
+	} else {
+		c = min(c, capArea(-along, across, n, -u, line, v.style));
+	}
+	if (joinsAfter) {
+		if (along > size) { c = joinArea(p, b, v.beside.zw, line, v); }
+	} else {
+		c = min(c, capArea(along - size, across, n, u, line, v.style));
+	}
+	if (c <= 0.0) { discard; }
+	return scaled(v.color, c * 255.0);
+}
+
 // Shapes with a gradient.
 struct RampShapeVarying {
 	@builtin(position) position: vec4<f32>,

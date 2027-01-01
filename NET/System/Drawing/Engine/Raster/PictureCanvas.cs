@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Engine.Geometry;
 using System.Drawing.Engine.Paint;
 using System.Drawing.Engine.Pixels;
 
@@ -36,6 +37,12 @@ internal abstract class PictureCanvas : RemotePixels, IShapeCanvas
 	/// <paramref name="shape"/> in. The shape neither replaces pixels nor blends in linear light.
 	/// </summary>
 	public abstract void BeginShape(in CanvasShape shape);
+
+	/// <summary>Adds the stroke of a line to the shape, whose colour is opaque and replaces or hides the pixels.</summary>
+	/// <param name="lines">The points, in device coordinates.</param>
+	/// <param name="style">The pen.</param>
+	/// <param name="limit">The pixels that may change.</param>
+	public abstract void Stroke(Polylines lines, in CanvasStroke style, Rectangle limit);
 
 	/// <summary>
 	/// Makes the next rectangles of the shape, up to <see cref="EndShape"/>, those the GPU blurs a coverage in.

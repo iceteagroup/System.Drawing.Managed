@@ -47,13 +47,15 @@ public class JoinedRowsTests : GpuTest
 	{
 		AssertSame(smooth ? 1 : 0, () => Draw(smooth, g =>
 		{
-			using Pen wide = new(Color.FromArgb(255, 20, 120, 60), 23), thin = new(Color.Red, 1);
+			// The GPU works out the coverage of smooth opaque ones itself.
+			int alpha = smooth ? 250 : 255;
+			using Pen wide = new(Color.FromArgb(alpha, 20, 120, 60), 23), thin = new(Color.FromArgb(alpha, Color.Red), 1);
 			g.DrawBezier(wide, 10, 300, 100, -200, 190, 500, 310, 20);
 			g.DrawBezier(thin, 10, 20, 100, 500, 190, -200, 310, 280);
 			g.FillPie(Brushes.Purple, 60, 60, 171, 143, 20, 250);
 			if (!smooth)
 			{
-				// The GPU works out the coverage of smooth ones itself.
+				// And that of a single smooth one whatever its colour.
 				g.DrawLine(thin, 3, 5, 9, 317);
 				g.DrawLine(thin, 3, 5, 317, 9);
 			}

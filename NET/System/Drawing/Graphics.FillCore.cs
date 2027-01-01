@@ -294,6 +294,11 @@ public sealed partial class Graphics
 			return;
 		}
 
+		if (this.CanCalculateShapes && this.TryStrokeGeometry(description, geometry, compositor, worldToDevice))
+		{
+			return;
+		}
+
 		// The target bounds limit the work on long dashed lines that are mostly outside.
 		RectangleF deviceClip = new(-1, -1, this.surfaceBounds.Width + 2, this.surfaceBounds.Height + 2);
 		bool antialias = this.Antialias;

@@ -87,6 +87,9 @@ internal enum GpuProgram
 
 	/// <summary><see cref="RadialShape"/>, but the colours are added.</summary>
 	AddRadialShape,
+
+	/// <summary>Blends one colour through the coverage of the segments of a line.</summary>
+	Stroke,
 }
 
 /// <summary>The kinds of <see cref="GpuPaint"/>.</summary>
@@ -139,6 +142,12 @@ internal struct GpuInstance
 
 	/// <summary>The flags of the offset of a <see cref="GpuShape"/> in the data, in words.</summary>
 	public const uint Shape = 0xC0000000u;
+
+	/// <summary>The flag, for <see cref="GpuProgram.Stroke"/>, of the first segment of a closed line.</summary>
+	public const uint First = 0x10000000u;
+
+	/// <summary>The flag of the last one.</summary>
+	public const uint Last = 0x20000000u;
 
 	/// <summary>The flag of sides that are not upright: their corners are in the data, at 16 times the bits above the coverage.</summary>
 	public const uint Slanted = 0x20000000u;

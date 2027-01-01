@@ -18,7 +18,7 @@ internal sealed unsafe partial class GpuDevice
 	private const int MaxBatchParts = 16;
 	private const ulong MaxBatchBytes = 4 << 20;
 	private const ulong PartAlignment = 256;
-	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend", "fsCover", "fsSolid", "fsFlat", "fsLinear", "fsLinear", "fsCubic", "fsCubic", "fsSolidShape", "fsSolidShape", "fsGradient", "fsGradient", "fsGradient", "fsRadial", "fsRadial", "fsRadial", "fsGradientShape", "fsGradientShape", "fsRadialShape", "fsRadialShape" };
+	private static readonly string[] Programs = { "fsBlend", "fsPlain", "fsReplace", "fsRead", "fsShape", "fsBlend", "fsShape", "fsBlend", "fsCover", "fsSolid", "fsFlat", "fsLinear", "fsLinear", "fsCubic", "fsCubic", "fsSolidShape", "fsSolidShape", "fsGradient", "fsGradient", "fsGradient", "fsRadial", "fsRadial", "fsRadial", "fsGradientShape", "fsGradientShape", "fsRadialShape", "fsRadialShape", "fsStroke" };
 	private static readonly string[] SoftenPrograms = { "fsReduce", "fsSoftenX", "fsSoftenY" };
 
 	private readonly List<GpuTexture> free = new();
@@ -521,7 +521,7 @@ internal sealed unsafe partial class GpuDevice
 
 	private (nint Pipeline, nint Layout) RenderPipeline(nint module, string program, int format, BlendState* blend)
 	{
-		byte[] vertex = Encoding.UTF8.GetBytes(program switch { "fsShape" => "vsShape", "fsSolidShape" => "vsSolidShape", "fsSolid" or "fsFlat" => "vsSolid", "fsLinear" or "fsCubic" => "vsImage", "fsGradient" or "fsRadial" => "vsRamp", "fsGradientShape" or "fsRadialShape" => "vsRampShape", _ => "vs" }), fragment = Encoding.UTF8.GetBytes(program);
+		byte[] vertex = Encoding.UTF8.GetBytes(program switch { "fsShape" => "vsShape", "fsSolidShape" => "vsSolidShape", "fsStroke" => "vsStroke", "fsSolid" or "fsFlat" => "vsSolid", "fsLinear" or "fsCubic" => "vsImage", "fsGradient" or "fsRadial" => "vsRamp", "fsGradientShape" or "fsRadialShape" => "vsRampShape", _ => "vs" }), fragment = Encoding.UTF8.GetBytes(program);
 		fixed (byte* vs = vertex, fs = fragment)
 		{
 			ColorTargetState target = new() { Format = format, Blend = blend, WriteMask = 15 };
@@ -639,12 +639,12 @@ internal sealed unsafe partial class GpuDevice
 		{
 			entries[count++] = new BindGroupEntry { Binding = 5, TextureView = before!.View };
 		}
-		else if (program is GpuProgram.Shape or GpuProgram.AddShape or GpuProgram.SolidShape or GpuProgram.AddSolidShape or >= GpuProgram.GradientShape)
+		else if (program is GpuProgram.Shape or GpuProgram.AddShape or GpuProgram.SolidShape or GpuProgram.AddSolidShape or (>= GpuProgram.GradientShape and < GpuProgram.Stroke))
 		{
 			entries[count++] = new BindGroupEntry { Binding = 6, TextureView = (this.softened[0] ?? (this.noImage ??= this.Rent(1, 1))).View };
 		}
 
-		if (program is GpuProgram.Linear or GpuProgram.LinearReplace or GpuProgram.Cubic or GpuProgram.CubicReplace or GpuProgram.Shape or GpuProgram.AddShape or GpuProgram.SolidShape or GpuProgram.AddSolidShape or >= GpuProgram.GradientShape)
+		if (program is GpuProgram.Linear or GpuProgram.LinearReplace or GpuProgram.Cubic or GpuProgram.CubicReplace or GpuProgram.Shape or GpuProgram.AddShape or GpuProgram.SolidShape or GpuProgram.AddSolidShape or (>= GpuProgram.GradientShape and < GpuProgram.Stroke))
 		{
 			entries[count++] = new BindGroupEntry { Binding = 7, Sampler = this.sampler };
 		}

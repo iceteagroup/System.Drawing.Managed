@@ -65,7 +65,7 @@ public class PackedTilesTests : GpuTest
 	}
 
 	[Theory]
-	[InlineData(255)]
+	[InlineData(250)]
 	[InlineData(110)]
 	public void OutlinedText(int alpha)
 	{
@@ -80,6 +80,7 @@ public class PackedTilesTests : GpuTest
 				path.AddString("The outlines of a page of text", family, 0, 15, new PointF(3.3F, i * 16.4F), StringFormat.GenericDefault);
 			}
 
+			// The GPU works out the coverage of opaque lines itself.
 			using Pen pen = new(Color.FromArgb(alpha, 20, 30, 140), 1);
 			g.FillPath(Brushes.Gold, path);
 			g.DrawPath(pen, path);

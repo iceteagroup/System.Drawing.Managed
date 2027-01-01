@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Drawing.Engine.Geometry;
 using System.Drawing.Engine.Memory;
 using System.Drawing.Engine.Paint;
 using System.Drawing.Engine.Pixels;
@@ -144,6 +145,31 @@ internal sealed partial class Compositor
 		{
 			this.Clip = before;
 		}
+	}
+
+	/// <summary>Strokes lines whose coverage the GPU calculates.</summary>
+	/// <param name="lines">The points, in device coordinates.</param>
+	/// <param name="style">The pen.</param>
+	/// <returns><see langword="false"/> when nothing was drawn: the stroke has to be rasterized.</returns>
+	public bool TryStroke(Polylines lines, in CanvasStroke style)
+	{
+		this.Prepare();
+
+		// Where a line crosses itself, its edge is blended twice: only an opaque colour stays the same.
+		if (this.Canvas is not PictureCanvas canvas || this.Clip?.Mask != null || this.additive || this.gamma || this.copy || this.paint is not null || !this.opaque)
+		{
+			return false;
+		}
+
+		Rectangle limit = this.Clip is null ? canvas.Bounds : Rectangle.Intersect(canvas.Bounds, this.Clip.Bounds);
+		if (limit.Width > 0 && limit.Height > 0)
+		{
+			this.BeginCanvas(canvas);
+			canvas.Stroke(lines, style, limit);
+			canvas.End();
+		}
+
+		return true;
 	}
 
 	private void DropEffects()

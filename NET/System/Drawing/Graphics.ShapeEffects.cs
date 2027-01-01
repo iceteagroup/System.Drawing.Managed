@@ -204,6 +204,120 @@ public sealed partial class Graphics
 		}));
 	}
 
+	/// <summary>Strokes lines and curves; see <see cref="TryFillShape"/>.</summary>
+	/// <param name="geometry">The path, in world coordinates.</param>
+	/// <param name="compositor">The compositor, with the brush of the pen.</param>
+	/// <param name="toDevice">The transformation.</param>
+	/// <returns><see langword="false"/> when nothing was drawn: the pen or a point needs the outline of the stroke.</returns>
+	private bool TryStrokeGeometry(Engine.Geometry.PenDescription pen, Engine.Geometry.PathGeometry geometry, Compositor compositor, in Matrix3x2 toDevice)
+	{
+		// What the recording takes for one shape is limited.
+		const int MaximumPoints = 1 << 15;
+		if (!compositor.HasShapes || geometry.Count > MaximumPoints || !TryGetWidth(pen, toDevice, out float device)
+			|| pen.StartCap != pen.EndCap || pen.StartCap is not (Engine.Geometry.CapStyle.Flat or Engine.Geometry.CapStyle.Round or Engine.Geometry.CapStyle.Square))
+		{
+			return false;
+		}
+
+		// A line of up to a pixel is drawn one pixel wide, without caps and joins.
+		bool thin = device <= 1F, miter = !thin && pen.LineJoin is Engine.Geometry.JoinStyle.Miter or Engine.Geometry.JoinStyle.MiterClipped;
+		if (!thin && !miter && pen.LineJoin != Engine.Geometry.JoinStyle.Round)
+		{
+			return false;
+		}
+
+		float half = Math.Max(device, 1F) / 2, limit = Math.Max(1F, MathCompat.IsFinite(pen.MiterLimit) ? pen.MiterLimit : 10F);
+		Engine.Geometry.Polylines lines = this.Scratch.StrokeOutline;
+		lines.Clear();
+		Engine.Geometry.PathFlattener.ToPolylines(geometry, toDevice, FlatteningTolerance, lines, half);
+		if (lines.PointCount > 2 * MaximumPoints || !CanStroke(lines, miter, limit, out float reach))
+		{
+			return false;
+		}
+
+		return compositor.TryStroke(lines, new CanvasStroke
+		{
+			Half = half,
+			Cap = thin || pen.StartCap == Engine.Geometry.CapStyle.Flat ? 0F : half,
+			RoundCaps = !thin && pen.StartCap == Engine.Geometry.CapStyle.Round,
+			Miter = miter,
+			Reach = reach,
+			Offset = new Vector2(0.5F - this.StrokePixelCenter),
+		});
+	}
+
+	/// <summary>Returns whether every figure is a line with joins that the GPU calculates, and how far they reach.</summary>
+	private static bool CanStroke(Engine.Geometry.Polylines lines, bool miter, float limit, out float reach)
+	{
+		// The cosine of the angle from which on a miter is longer than its limit.
+		float least = (2F / (limit * limit)) - 1F, cosine = 1F;
+		reach = 1F;
+		for (int f = 0; f < lines.FigureCount; f++)
+		{
+			ReadOnlySpan<PointF> points = lines.GetFigure(f);
+			bool closed = lines.IsClosed(f);
+			Vector2 before = points[0].ToVector2(), direction = default, first = default;
+			int segments = 0;
+			for (int i = 1; i <= points.Length; i++)
+			{
+				if (i == points.Length && !closed)
+				{
+					break;
+				}
+
+				Vector2 next = points[i == points.Length ? 0 : i].ToVector2(), along = next - before;
+				float square = along.LengthSquared();
+
+				// Coordinates far outside have no precision left.
+				if (!(square < 1e9F) || !(Math.Abs(next.X) + Math.Abs(next.Y) < 1e6F))
+				{
+					return false;
+				}
+
+				if (square < CanvasStroke.Shortest)
+				{
+					continue;
+				}
+
+				if (miter)
+				{
+					along /= MathF.Sqrt(square);
+					if (segments == 0)
+					{
+						first = along;
+					}
+					else
+					{
+						cosine = Math.Min(cosine, Vector2.Dot(direction, along));
+					}
+
+					direction = along;
+				}
+
+				segments++;
+				before = next;
+			}
+
+			if (segments < (closed ? 3 : 1))
+			{
+				return false;
+			}
+
+			if (closed && miter)
+			{
+				cosine = Math.Min(cosine, Vector2.Dot(direction, first));
+			}
+		}
+
+		if (!miter)
+		{
+			return true;
+		}
+
+		reach = 1F / MathF.Sqrt(Math.Max((1F + cosine) / 2F, 1e-6F));
+		return cosine > least;
+	}
+
 	private float GetDeviceBlur(in Matrix3x2 toDevice)
 	{
 		float deviation = this.blurRadius > 0F ? this.blurRadius * MathF.Sqrt(Math.Abs(toDevice.GetDeterminant())) : 0F;
@@ -213,9 +327,15 @@ public sealed partial class Graphics
 	/// <summary>Returns the width in pixels of a pen that draws one solid line along the centre of the shape.</summary>
 	private bool TryGetLine(Pen pen, in Matrix3x2 toDevice, out float width)
 	{
-		width = 0F;
 		pen.FillDescription(this.PenDescription);
-		Engine.Geometry.PenDescription d = this.PenDescription;
+		bool solid = TryGetWidth(this.PenDescription, toDevice, out width);
+		width = Math.Max(width, 1F);
+		return solid;
+	}
+
+	private static bool TryGetWidth(Engine.Geometry.PenDescription d, in Matrix3x2 toDevice, out float width)
+	{
+		width = 0F;
 		float x = (toDevice.M11 * toDevice.M11) + (toDevice.M12 * toDevice.M12), y = (toDevice.M21 * toDevice.M21) + (toDevice.M22 * toDevice.M22);
 		if (d.DashStyle != Engine.Geometry.DashPatternStyle.Solid || d.CompoundArray != null || d.Alignment != Engine.Geometry.PenAlign.Center || !d.Transform.IsIdentity
 			|| !(Math.Abs(x - y) <= 1e-3F * x) || !(Math.Abs((toDevice.M11 * toDevice.M21) + (toDevice.M12 * toDevice.M22)) <= 1e-3F * x))
@@ -223,7 +343,7 @@ public sealed partial class Graphics
 			return false;
 		}
 
-		width = Math.Max(pen.Width * MathF.Sqrt(x), 1F);
+		width = Math.Abs(d.Width) * MathF.Sqrt(x);
 		return MathCompat.IsFinite(width);
 	}
 

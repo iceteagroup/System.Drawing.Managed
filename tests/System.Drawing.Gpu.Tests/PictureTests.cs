@@ -89,7 +89,8 @@ public class PictureTests : GpuTest
 			path.AddRectangle(new Rectangle(130, 60, 200, 200));
 			g.FillPath(translucent, path);
 			g.DrawPath(pen, path);
-			g.DrawPath(Pens.Black, path);
+			using Pen thin = new(Color.FromArgb(250, 0, 0, 0));
+			g.DrawPath(thin, path);
 			pen.DashStyle = DashStyle.Dash;
 			g.DrawLine(pen, 3, 290, 390, 7);
 			g.FillPie(translucent, 200, 100, 180, 180, 30, 250);
