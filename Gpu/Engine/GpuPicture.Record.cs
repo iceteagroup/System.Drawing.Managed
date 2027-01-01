@@ -100,6 +100,7 @@ internal sealed unsafe partial class GpuPicture
 
 		this.first = this.recording.Instances.Count;
 		this.tries = Math.Max(this.tries, MinTries);
+		this.BeginTiles();
 	}
 
 	/// <inheritdoc/>
@@ -121,6 +122,12 @@ internal sealed unsafe partial class GpuPicture
 			}
 		}
 
+		if (height == 1 && width <= TileSize && this.tries <= 0 && this.tiled && this.shape == 0)
+		{
+			this.AddToTiles(x, y, width, coverage);
+			return;
+		}
+
 		this.tries--;
 		all.Add(new GpuInstance(x, y, width, height, 0, value));
 	}
@@ -132,6 +139,12 @@ internal sealed unsafe partial class GpuPicture
 		{
 			// The rows of an upright line, for example, become one rectangle.
 			this.Fill(x, y, width, 1, coverage[0]);
+			return;
+		}
+
+		if (height == 1 && width <= TileSize && this.tiled)
+		{
+			this.AddToTiles(x, y, coverage.Slice(0, width));
 			return;
 		}
 
@@ -237,6 +250,7 @@ internal sealed unsafe partial class GpuPicture
 	public override void End()
 	{
 		GpuRecording now = this.recording;
+		this.EndTiles();
 		int count = now.Instances.Count - this.first;
 		if (count > 0)
 		{
@@ -347,7 +361,7 @@ internal sealed unsafe partial class GpuPicture
 
 		// The CPU needs many times as long for the pixels of a blur.
 		const int BlurredPixels = 8;
-		this.painted += this.blurred ? BlurredPixels * area : area;
+		this.painted += this.blurred ? BlurredPixels * area : area + this.tilePixels;
 
 		// What the coverage blends. An opaque colour replaces the pixels and is blended over them alike.
 		GpuReadMode mode = this.gamma ? (this.copy ? GpuReadMode.GammaCopy : GpuReadMode.Gamma) : this.copy && !this.opaque ? GpuReadMode.Copy : GpuReadMode.None;
@@ -384,12 +398,6 @@ internal sealed unsafe partial class GpuPicture
 			if (fills >= MinJoined && filled >= fills * (long)(description.Kind == GpuPaintKind.Solid ? SolidJoined : PaintJoined))
 			{
 				count = this.JoinRows(count);
-				items = now.Instances.Items;
-			}
-
-			if (count >= MinPacked && description.Kind == GpuPaintKind.Solid)
-			{
-				count = this.PackTiles(count, bounds);
 				items = now.Instances.Items;
 			}
 		}

@@ -3,151 +3,112 @@
 namespace System.Drawing.Gpu;
 
 /// <summary>
-/// Packs the small rectangles of a shape into tiles of coverage. The outlines of a page of text have tens of thousands
-/// of them, a few pixels each, and a rectangle costs a GPU as much as many pixels.
+/// Collects the short rows of a shape in tiles of coverage. The outlines of a page of text have tens of thousands of
+/// them, a few pixels each, and a rectangle costs a GPU as much as many pixels.
 /// </summary>
 internal sealed unsafe partial class GpuPicture
 {
-	/// <summary>The rectangles from which a shape is worth the search.</summary>
-	private const int MinPacked = 64;
-
-	/// <summary>The pixels up to which a rectangle is small.</summary>
-	private const int SmallPixels = 64;
-
-	/// <summary>The small rectangles that are worth a tile.</summary>
-	private const int TileParts = 6;
-
-	/// <summary>The tiles per rectangle that are looked at: a line across the picture touches few of them.</summary>
-	private const int MaxCells = 16;
-
 	private const int TileShift = 4;
 	private const int TileSize = 1 << TileShift;
 	private const int TileBytes = TileSize * TileSize;
 
-	// For every tile of the shape: the small rectangles that begin in it, then the offset of its coverage or -1.
-	private int[] tiles = Array.Empty<int>();
+	// The tiles of the shape, and for every tile of the picture the offset of its coverage plus one, or 0.
+	private readonly GpuList<int> tiles = new();
+	private int[]? tileOffsets;
+	private int tilesPitch;
 
-	/// <summary>Replaces small rectangles of the last shape, which do not overlap, by tiles.</summary>
-	/// <param name="count">The instances of the shape.</param>
-	/// <param name="bounds">What they cover.</param>
-	/// <returns>The instances that are left.</returns>
-	private int PackTiles(int count, Rectangle bounds)
+	// Whether the short rows of the shape go to tiles.
+	private bool tiled;
+
+	// The pixels of these rows.
+	private long tilePixels;
+
+	/// <summary>Adds a row no longer than a tile.</summary>
+	private void AddToTiles(int x, int y, ReadOnlySpan<byte> coverage)
 	{
-		int pitch = ((bounds.Width - 1) >> TileShift) + 1, cells = pitch * (((bounds.Height - 1) >> TileShift) + 1);
-		if (cells > count * MaxCells)
+		this.tilePixels += coverage.Length;
+		int inside = x & (TileSize - 1), left = Math.Min(coverage.Length, TileSize - inside);
+		int row = (y & (TileSize - 1)) << TileShift, cell = ((y >> TileShift) * this.tilesPitch) + (x >> TileShift);
+		Copy(coverage.Slice(0, left), this.TileRow(cell, row, inside));
+		if (left < coverage.Length)
 		{
-			return count;
+			Copy(coverage.Slice(left), this.TileRow(cell + 1, row, 0));
 		}
 
-		if (this.tiles.Length < cells)
+		// These are few: a loop takes less time than a call.
+		static void Copy(ReadOnlySpan<byte> from, Span<byte> to)
 		{
-			this.tiles = new int[cells];
-		}
-
-		GpuList<GpuInstance> all = this.recording.Instances;
-		Span<GpuInstance> shapes = all.Items.AsSpan(this.first, count);
-		Span<int> grid = this.tiles.AsSpan(0, cells);
-		grid.Clear();
-		foreach (ref readonly GpuInstance one in shapes)
-		{
-			if (IsSmall(one))
+			to = to.Slice(0, from.Length);
+			for (int i = 0; i < from.Length; i++)
 			{
-				// By its first pixel: it may touch another tile.
-				int x = (int)(one.Position & 0xFFFF) - bounds.X, y = (int)(one.Position >> 16) - bounds.Y;
-				grid[((y >> TileShift) * pitch) + (x >> TileShift)]++;
+				to[i] = from[i];
 			}
 		}
+	}
 
-		int used = 0;
-		foreach (ref int cell in grid)
-		{
-			cell = cell < TileParts ? -1 : used++ * TileBytes;
-		}
+	private void AddToTiles(int x, int y, int width, byte coverage)
+	{
+		Span<byte> row = stackalloc byte[TileSize];
+		row.Fill(coverage);
+		this.AddToTiles(x, y, row.Slice(0, width));
+	}
 
-		if (used == 0)
-		{
-			return count;
-		}
-
+	private Span<byte> TileRow(int cell, int row, int inside)
+	{
 		GpuList<byte> data = this.recording.Data;
-		int start = data.Extend(used * TileBytes), left = 0;
-		byte[] bytes = data.Items;
-		Array.Clear(bytes, start, used * TileBytes);
-		for (int i = 0; i < count; i++)
+		int offset = this.tileOffsets![cell] - 1;
+		if (offset < 0)
 		{
-			GpuInstance one = shapes[i];
-			if (!IsSmall(one) || !Pack(one, bounds, grid, pitch, bytes, start))
-			{
-				shapes[left++] = one;
-			}
+			offset = data.Extend(TileBytes);
+			data.Items.AsSpan(offset, TileBytes).Clear();
+			this.tileOffsets[cell] = offset + 1;
+			this.tiles.Add(cell);
 		}
 
-		all.Count = this.first + left;
-		for (int cell = 0; cell < cells; cell++)
-		{
-			if (this.tiles[cell] >= 0)
-			{
-				int x = (cell % pitch) << TileShift, y = (cell / pitch) << TileShift;
-				int width = Math.Min(TileSize, bounds.Width - x), height = Math.Min(TileSize, bounds.Height - y);
-				int offset = start + this.tiles[cell];
-				if (width < TileSize)
-				{
-					// The rows of a coverage follow each other.
-					for (int row = 1; row < height; row++)
-					{
-						Array.Copy(bytes, offset + (row * TileSize), bytes, offset + (row * width), width);
-					}
-				}
-
-				all.Add(new GpuInstance(bounds.X + x, bounds.Y + y, width, height, 0, (uint)offset));
-			}
-		}
-
-		return all.Count - this.first;
+		return data.Items.AsSpan(offset + row + inside, TileSize - inside);
 	}
 
-	private static bool IsSmall(in GpuInstance one)
+	private void BeginTiles()
 	{
-		uint width = one.Size & 0xFFFF, height = one.Size >> 16;
-		return width <= TileSize && height <= TileSize && width * height <= SmallPixels
-			&& ((one.Coverage & GpuInstance.Constant) == 0 || (one.Coverage & (GpuInstance.Shape | GpuInstance.Corners)) == GpuInstance.Constant);
+		this.tiled = this.paint is null;
+		this.tilePixels = 0;
+		for (int i = 0; i < this.tiles.Count; i++)
+		{
+			// The shape before was not completed.
+			this.tileOffsets![this.tiles.Items[i]] = 0;
+		}
+
+		this.tiles.Count = 0;
+		if (this.tileOffsets is null)
+		{
+			this.tilesPitch = ((this.whole.Width - 1) >> TileShift) + 1;
+			this.tileOffsets = new int[this.tilesPitch * (((this.whole.Height - 1) >> TileShift) + 1)];
+		}
 	}
 
-	/// <summary>Writes a small rectangle into its tiles, when it has all of them.</summary>
-	private static bool Pack(in GpuInstance one, Rectangle bounds, ReadOnlySpan<int> grid, int pitch, byte[] bytes, int start)
+	/// <summary>Adds the tiles to the rectangles of the shape.</summary>
+	private void EndTiles()
 	{
-		int width = (int)(one.Size & 0xFFFF), height = (int)(one.Size >> 16);
-		int x = (int)(one.Position & 0xFFFF) - bounds.X, y = (int)(one.Position >> 16) - bounds.Y;
-		int x0 = x >> TileShift, x1 = (x + width - 1) >> TileShift, y0 = (y >> TileShift) * pitch, y1 = ((y + height - 1) >> TileShift) * pitch;
-		if ((grid[y0 + x0] | grid[y0 + x1] | grid[y1 + x0] | grid[y1 + x1]) < 0)
+		byte[] data = this.recording.Data.Items;
+		for (int i = 0; i < this.tiles.Count; i++)
 		{
-			return false;
-		}
-
-		// The pixels in the left one of two tiles. They are few: a loop is faster than a call.
-		int split = x0 == x1 ? width : (x1 << TileShift) - x;
-		bool constant = (one.Coverage & GpuInstance.Constant) != 0;
-		int from = constant ? 0 : (int)one.Coverage;
-		for (int row = y; row < y + height; row++)
-		{
-			int cells = (row >> TileShift) * pitch, line = start + ((row & (TileSize - 1)) << TileShift);
-			int a = grid[cells + x0] + line + (x & (TileSize - 1)), b = grid[cells + x1] + line - split;
-			if (constant)
+			int cell = this.tiles.Items[i], offset = this.tileOffsets![cell] - 1;
+			this.tileOffsets[cell] = 0;
+			int x = (cell % this.tilesPitch) << TileShift, y = (cell / this.tilesPitch) << TileShift;
+			int width = Math.Min(TileSize, this.whole.Width - x), height = Math.Min(TileSize, this.whole.Height - y);
+			if (width < TileSize)
 			{
-				for (int i = 0; i < width; i++)
+				// The rows of a coverage follow each other.
+				for (int row = 1; row < height; row++)
 				{
-					bytes[(i < split ? a : b) + i] = (byte)one.Coverage;
+					Array.Copy(data, offset + (row * TileSize), data, offset + (row * width), width);
 				}
 			}
-			else
-			{
-				for (int i = 0; i < width; i++)
-				{
-					bytes[(i < split ? a : b) + i] = bytes[from++];
-				}
-			}
+
+			this.tilePixels -= width * height;
+			this.recording.Instances.Add(new GpuInstance(x, y, width, height, 0, (uint)offset));
 		}
 
-		return true;
+		this.tiles.Count = 0;
 	}
 }
