@@ -355,7 +355,11 @@ internal sealed unsafe partial class GpuPicture
 
 		bool simple = description.Kind is not (GpuPaintKind.Sample or GpuPaintKind.SamplePicture or GpuPaintKind.Circle or GpuPaintKind.Tile);
 		bool solid = description.Kind == GpuPaintKind.Solid;
-		bool sampled = description.Kind == GpuPaintKind.SamplePicture;
+
+		// The filters of the GPU do not reduce: the slack is that of a rotation.
+		const float Same = 1.0005F;
+		GpuProgram? sampled = description.Kind != GpuPaintKind.SamplePicture || description.A2 == (int)CanvasFilter.Nearest || description.ScaleX >= Same || description.ScaleY >= Same ? null
+			: description.A2 == (int)CanvasFilter.Cubic ? GpuProgram.Cubic : GpuProgram.Linear;
 		GpuDraw draw = new() { First = this.first };
 		int firstDraw = now.Draws.Count;
 		for (int i = this.first; i < this.first + count; i++)
@@ -375,7 +379,7 @@ internal sealed unsafe partial class GpuPicture
 				_ when (instance.Coverage & GpuInstance.Shape) == GpuInstance.Shape => this.additive ? GpuProgram.AddShape : solid ? GpuProgram.SolidShape : GpuProgram.Shape,
 				_ when this.additive => GpuProgram.AddBlend,
 				_ when full && hides && simple && instance.Area >= PlainPixels => solid ? GpuProgram.Flat : GpuProgram.Cover,
-				_ when full && this.copy && !this.opaque => sampled ? GpuProgram.ImageReplace : GpuProgram.Replace,
+				_ when full && this.copy && !this.opaque => sampled is { } filter ? filter + 1 : GpuProgram.Replace,
 				GpuReadMode.None => Blended(instance, simple, solid, sampled),
 				_ when full && this.opaque => Blended(instance, simple, solid, sampled),
 				_ => GpuProgram.Read,
@@ -397,8 +401,8 @@ internal sealed unsafe partial class GpuPicture
 			this.gpu.Return(image);
 		}
 
-		static GpuProgram Blended(in GpuInstance instance, bool simple, bool solid, bool sampled)
-			=> solid ? GpuProgram.Solid : sampled ? GpuProgram.Image : simple && (instance.Coverage & GpuInstance.Constant) != 0 && instance.Area >= PlainPixels ? GpuProgram.Plain : GpuProgram.Blend;
+		static GpuProgram Blended(in GpuInstance instance, bool simple, bool solid, GpuProgram? sampled)
+			=> solid ? GpuProgram.Solid : (instance.Coverage & GpuInstance.Constant) == 0 ? GpuProgram.Blend : sampled is { } filter ? filter : simple && instance.Area >= PlainPixels ? GpuProgram.Plain : GpuProgram.Blend;
 	}
 
 	private uint Table(uint[] colors)
@@ -651,6 +655,7 @@ internal sealed unsafe partial class GpuPicture
 			}
 
 			description.Kind = GpuPaintKind.SamplePicture;
+			description.Color = (uint)image!.Width | ((uint)image.Height << 16);
 			description.Offset = (uint)sampler.Origin.X;
 			description.Stride = (uint)sampler.Origin.Y;
 			part = new Rectangle(Point.Empty, shape.Source);
@@ -736,15 +741,56 @@ internal sealed unsafe partial class GpuPicture
 		void AddTaps(ref GpuStep pass, double origin, double move, int count, int size, float scale)
 		{
 			(int[] first, float[] weights, int taps) = GpuOperations.Taps(origin, move, count, size, kernel, scale);
-			pass.Count = taps;
-			pass.First = now.Numbers.Extend(first.Length + weights.Length);
+			int reads = 0;
 			for (int i = 0; i < first.Length; i++)
 			{
-				now.Numbers.Items[pass.First + i] = first[i];
+				reads = Math.Max(reads, Pair(weights.AsSpan(i * taps, taps), default));
 			}
 
-			weights.CopyTo(now.Numbers.Items, pass.First + first.Length);
+			pass.Count = reads;
+			pass.First = now.Numbers.Extend(first.Length * (1 + (2 * reads)));
+			Span<float> numbers = now.Numbers.Items.AsSpan(pass.First, first.Length * (1 + (2 * reads)));
+			for (int i = 0; i < first.Length; i++)
+			{
+				numbers[i] = first[i];
+				Span<float> own = numbers.Slice(first.Length + (i * 2 * reads), 2 * reads);
+				own.Clear();
+				Pair(weights.AsSpan(i * taps, taps), own);
+			}
 		}
+	}
+
+	/// <summary>
+	/// Makes one read between two texels of two weights with the same sign: the distance from the first texel, and the weight.
+	/// </summary>
+	/// <returns>The number of reads.</returns>
+	private static int Pair(ReadOnlySpan<float> weights, Span<float> reads)
+	{
+		int count = 0;
+		for (int i = 0; i < weights.Length; i++)
+		{
+			float weight = weights[i], distance = i;
+			if (weight == 0)
+			{
+				continue;
+			}
+
+			if (i + 1 < weights.Length && weight * weights[i + 1] > 0)
+			{
+				weight += weights[++i];
+				distance += weights[i] / weight;
+			}
+
+			if (!reads.IsEmpty)
+			{
+				reads[2 * count] = distance;
+				reads[(2 * count) + 1] = weight;
+			}
+
+			count++;
+		}
+
+		return count;
 	}
 
 	private static void CopyTexels(ImageSampler sampler, Rectangle part, Span<uint> to)

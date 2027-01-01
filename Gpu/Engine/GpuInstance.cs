@@ -40,11 +40,17 @@ internal enum GpuProgram
 	/// <summary><see cref="Cover"/> with one colour.</summary>
 	Flat,
 
-	/// <summary><see cref="Blend"/> of a picture that is enlarged or rotated.</summary>
-	Image,
+	/// <summary><see cref="Blend"/> of another picture through one coverage, with the linear filter.</summary>
+	Linear,
 
-	/// <summary><see cref="Replace"/> with one.</summary>
-	ImageReplace,
+	/// <summary><see cref="Linear"/>, but it replaces the pixels.</summary>
+	LinearReplace,
+
+	/// <summary><see cref="Linear"/> with the cubic filter.</summary>
+	Cubic,
+
+	/// <summary><see cref="Cubic"/>, but it replaces the pixels.</summary>
+	CubicReplace,
 
 	/// <summary><see cref="Shape"/> of one colour.</summary>
 	SolidShape,

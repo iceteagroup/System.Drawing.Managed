@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Collections.Generic;
 using System.Drawing.Engine.Pixels;
 using static System.Drawing.Gpu.Wgpu;
 
@@ -8,12 +9,16 @@ namespace System.Drawing.Gpu;
 /// <summary>The filters that take several passes.</summary>
 internal sealed unsafe partial class GpuDevice
 {
+	// The textures between two passes: how many of each, and the pixels from which one may be too large.
+	private const int MaxBetween = 4;
+	private const int MinBetween = 1 << 16;
+
 	private static readonly string[] FilterPrograms = { "fsColumns", "fsRows", "fsReduce", "fsSpreadX", "fsSpreadY", "fsEnlarge" };
 
 	private readonly (nint Pipeline, nint Layout)[] filters = new (nint, nint)[FilterPrograms.Length];
 
 	// The colours between two passes.
-	private readonly GpuTexture?[] between = new GpuTexture?[2];
+	private readonly List<GpuTexture>[] between = { new(), new() };
 
 	private enum Filter
 	{
@@ -127,19 +132,32 @@ internal sealed unsafe partial class GpuDevice
 	/// <summary>Returns a texture of at least a size for the colours between two passes.</summary>
 	private GpuTexture Between(int index, Size size)
 	{
-		ref GpuTexture? known = ref this.between[index];
-		if (known is null || known.Width < size.Width || known.Height < size.Height)
+		// A pass writes all of its target, whatever it needs of it: one that is much too large takes longer than the filter.
+		List<GpuTexture> all = this.between[index];
+		long pixels = (long)size.Width * size.Height;
+		for (int i = all.Count - 1; i >= 0; i--)
 		{
-			// Room for the next, somewhat larger one.
-			int width = Math.Min((size.Width + 255) & ~255, this.MaxTextureSize), height = Math.Min((size.Height + 255) & ~255, this.MaxTextureSize);
-			width = Math.Max(width, known?.Width ?? 0);
-			height = Math.Max(height, known?.Height ?? 0);
-			known?.Free();
-			known = null;
-			known = this.CreateTexture(width, height, Rgba16Float, TextureBinding | RenderAttachment, bytesPerPixel: 8);
+			GpuTexture known = all[i];
+			if (known.Width >= size.Width && known.Height >= size.Height && (long)known.Width * known.Height <= Math.Max(MinBetween, 2 * pixels))
+			{
+				// The last one is the one that stays longest.
+				all.RemoveAt(i);
+				all.Add(known);
+				return known;
+			}
 		}
 
-		return known;
+		if (all.Count == MaxBetween)
+		{
+			all[0].Free();
+			all.RemoveAt(0);
+		}
+
+		// Room for the next, somewhat larger one.
+		int width = Math.Min((size.Width + 63) & ~63, this.MaxTextureSize), height = Math.Min((size.Height + 63) & ~63, this.MaxTextureSize);
+		GpuTexture texture = this.CreateTexture(width, height, Rgba16Float, TextureBinding | RenderAttachment, bytesPerPixel: 8);
+		all.Add(texture);
+		return texture;
 	}
 
 	private void Pass(Filter filter, int step, GpuTexture source, GpuTexture target)
@@ -155,10 +173,7 @@ internal sealed unsafe partial class GpuDevice
 
 		source.Batch = this.batch;
 		entries[count++] = new BindGroupEntry { Binding = 2, TextureView = source.View };
-		if (filter is not (Filter.Columns or Filter.Rows))
-		{
-			entries[count++] = new BindGroupEntry { Binding = 3, Sampler = this.sampler };
-		}
+		entries[count++] = new BindGroupEntry { Binding = 3, Sampler = this.sampler };
 
 		BindGroupDescriptor descriptor = new() { Layout = layout, Count = (nuint)count, Entries = entries };
 		nint group = wgpuDeviceCreateBindGroup(this.device, &descriptor);

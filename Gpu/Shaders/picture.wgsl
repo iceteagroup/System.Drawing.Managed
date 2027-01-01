@@ -4,7 +4,7 @@
 struct Globals { size: vec2<f32>, opaque: u32, unused: u32 }
 struct Instance { xy: u32, wh: u32, paint: u32, coverage: u32 }
 struct Paint {
-	kind: u32, color: u32, offset: u32, stride: u32,
+	kind: u32, color: u32, offset: u32, stride: u32,        // The colour is the size of the texture for SAMPLE_PICTURE.
 	a: vec4<i32>,           // The texels of an image (xy), its filter (z); how to blend with fsRead (w).
 	whole: vec2<i32>,       // The texel at the anchor: whole texels
 	fraction: vec2<f32>,    // and the rest.
@@ -244,25 +244,6 @@ fn weight(filter_: i32, d: f32) -> f32 {
 	return 0.0;
 }
 
-// The cubic filter without reduction, away from the edges: the two texels in the middle of a row or column are one read
-// between them.
-fn cubic(at: vec2<f32>, f: vec2<f32>) -> vec4<f32> {
-	let w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-	let w1 = 1.0 + f * f * (1.5 * f - 2.5);
-	let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-	let w3 = f * f * (0.5 * f - 0.5);
-	let w = w1 + w2;
-	let one = 1.0 / vec2<f32>(textureDimensions(image));
-	let a = (at - 1.0) * one;
-	let b = (at + w2 / w) * one;
-	let c = (at + 2.0) * one;
-	let sum = (textureSampleLevel(image, linearly, a, 0.0) * w0.x + textureSampleLevel(image, linearly, vec2<f32>(b.x, a.y), 0.0) * w.x + textureSampleLevel(image, linearly, vec2<f32>(c.x, a.y), 0.0) * w3.x) * w0.y
-		+ (textureSampleLevel(image, linearly, vec2<f32>(a.x, b.y), 0.0) * w0.x + textureSampleLevel(image, linearly, b, 0.0) * w.x + textureSampleLevel(image, linearly, vec2<f32>(c.x, b.y), 0.0) * w3.x) * w.y
-		+ (textureSampleLevel(image, linearly, vec2<f32>(a.x, c.y), 0.0) * w0.x + textureSampleLevel(image, linearly, vec2<f32>(b.x, c.y), 0.0) * w.x + textureSampleLevel(image, linearly, c, 0.0) * w3.x) * w3.y;
-	let alpha = floor(clamp(sum.w, 0.0, 1.0) * 255.0 + 0.5);
-	return vec4<f32>(floor(clamp(sum.xyz * 255.0, vec3<f32>(0.0), vec3<f32>(alpha)) + 0.5), alpha);
-}
-
 // The filters of ImageSampler.
 fn sample(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	let d = vec2<f32>(x - p.anchor);
@@ -297,23 +278,6 @@ fn sample(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	sum /= total.x * total.y;
 	let a = floor(clamp(sum.w, 0.0, 255.0) + 0.5);
 	return vec4<f32>(floor(clamp(sum.xyz, vec3<f32>(0.0), vec3<f32>(a)) + 0.5), a);
-}
-
-// The same for the texture of another picture that is not reduced: away from the edges the GPU's own filter does it.
-fn sampleImage(p: Paint, x: vec2<i32>) -> vec4<f32> {
-	let d = vec2<f32>(x - p.anchor);
-	let u = p.fraction + vec2<f32>(d.x * p.matrix.x + d.y * p.matrix.z, d.x * p.matrix.y + d.y * p.matrix.w);
-	let base = floor(u);
-	let t = p.whole + vec2<i32>(base);
-	if (all(p.scale < vec2<f32>(1.0005))) {
-		if (any(t < vec2<i32>(-3)) || any(t > p.a.xy + 2)) { return vec4<f32>(0.0); }
-		if (p.a.z != 0 && all(t >= vec2<i32>(1)) && all(t + 2 < p.a.xy)) {
-			let at = vec2<f32>(t + vec2<i32>(i32(p.offset), i32(p.stride))) + 0.5;
-			if (p.a.z == 3) { return cubic(at, u - base); }
-			return floor(textureSampleLevel(image, linearly, (at + u - base) / vec2<f32>(textureDimensions(image)), 0.0) * 255.0 + 0.5);
-		}
-	}
-	return sample(p, x);
 }
 
 // The colours that need no arithmetic per texel.
@@ -397,18 +361,71 @@ fn fsCover(v: Varying) -> @location(0) vec4<f32> {
 	return plain(paintOf(v), vec2<i32>(v.position.xy)) / 255.0;
 }
 
-// Pictures that are enlarged or rotated.
-@fragment
-fn fsImage(v: Varying) -> @location(0) vec4<f32> {
-	let coverage = coverageAt(v);
-	if (coverage == 0.0) { discard; }
-	return scaled(sampleImage(paintOf(v), vec2<i32>(v.position.xy)), coverage);
+// The texture of another picture that is enlarged, turned or moved, with the filter of the GPU. The texels outside the
+// image are transparent: what the filter takes from them is the rest of the weight. No pixel takes a longer way than the
+// others.
+struct ImageVarying {
+	@builtin(position) position: vec4<f32>,
+	@location(0) @interpolate(flat) transform: vec4<f32>,
+	@location(1) @interpolate(flat) start: vec4<f32>,      // The texel of the pixel (0, 0), and the size of the image.
+	@location(2) @interpolate(flat) origin: vec4<f32>,     // The image in the texture, and the size of a texel.
+	@location(3) @interpolate(flat) amount: vec2<f32>,     // The coverage, and the least alpha.
 }
 
+@vertex
+fn vsImage(@builtin(vertex_index) corner: u32, @builtin(instance_index) index: u32) -> ImageVarying {
+	let i = instances[index];
+	let p = paints[i.paint];
+	let at = place(i, corner);
+	let d = vec2<f32>(p.anchor) + 0.5;
+	var v: ImageVarying;
+	v.position = vec4<f32>(at.x / globals.size.x * 2.0 - 1.0, 1.0 - at.y / globals.size.y * 2.0, 0.0, 1.0);
+	v.transform = p.matrix;
+	v.start = vec4<f32>(vec2<f32>(p.whole) + (p.fraction - vec2<f32>(d.x * p.matrix.x + d.y * p.matrix.z, d.x * p.matrix.y + d.y * p.matrix.w)), vec2<f32>(p.a.xy));
+	v.origin = vec4<f32>(vec2<f32>(vec2<u32>(p.offset, p.stride)) + 0.5, 1.0 / vec2<f32>(vec2<u32>(p.color & 0xffffu, p.color >> 16u)));
+	v.amount = vec2<f32>(f32(i.coverage & 0xffu) / 255.0, select(0.0, 1.0, globals.opaque != 0u && p.a.w == 1));
+	return v;
+}
+
+fn texelAt(v: ImageVarying) -> vec2<f32> {
+	return v.start.xy + vec2<f32>(v.position.x * v.transform.x + v.position.y * v.transform.z, v.position.x * v.transform.y + v.position.y * v.transform.w);
+}
+
+fn texelsAt(v: ImageVarying, t: vec2<f32>) -> vec4<f32> { return textureSampleLevel(image, linearly, (t + v.origin.xy) * v.origin.zw, 0.0); }
+
 @fragment
-fn fsImageReplace(v: Varying) -> @location(0) vec4<f32> {
-	let c = sampleImage(paintOf(v), vec2<i32>(v.position.xy)) / 255.0;
-	return vec4<f32>(c.xyz, select(c.w, 1.0, globals.opaque != 0u));
+fn fsLinear(v: ImageVarying) -> @location(0) vec4<f32> {
+	let t = texelAt(v);
+	let inside = clamp(t + 1.0, vec2<f32>(0.0), vec2<f32>(1.0)) * clamp(v.start.zw - t, vec2<f32>(0.0), vec2<f32>(1.0));
+	let c = texelsAt(v, clamp(t, vec2<f32>(0.0), v.start.zw - 1.0)) * (inside.x * inside.y * v.amount.x);
+	return vec4<f32>(c.xyz, max(c.w, v.amount.y));
+}
+
+// A weight, when its texel is one of the image.
+fn within(w: vec2<f32>, i: vec2<f32>, size: vec2<f32>) -> vec2<f32> {
+	return select(vec2<f32>(0.0), w, (i >= vec2<f32>(0.0)) & (i < size));
+}
+
+// Four by four texels: the two in the middle of a row or column are one read between them.
+@fragment
+fn fsCubic(v: ImageVarying) -> @location(0) vec4<f32> {
+	let t = texelAt(v);
+	let b = floor(t);
+	let f = t - b;
+	let size = v.start.zw;
+	let w0 = within(f * (-0.5 + f * (1.0 - 0.5 * f)), b - 1.0, size);
+	let w1 = within(1.0 + f * f * (1.5 * f - 2.5), b, size);
+	let w2 = within(f * (0.5 + f * (2.0 - 1.5 * f)), b + 1.0, size);
+	let w3 = within(f * f * (0.5 * f - 0.5), b + 2.0, size);
+	let w = w1 + w2;
+	let m = b + w2 / max(w, vec2<f32>(1e-6));
+	let l = b - 1.0;
+	let h = b + 2.0;
+	let sum = (texelsAt(v, l) * w0.x + texelsAt(v, vec2<f32>(m.x, l.y)) * w.x + texelsAt(v, vec2<f32>(h.x, l.y)) * w3.x) * w0.y
+		+ (texelsAt(v, vec2<f32>(l.x, m.y)) * w0.x + texelsAt(v, m) * w.x + texelsAt(v, vec2<f32>(h.x, m.y)) * w3.x) * w.y
+		+ (texelsAt(v, vec2<f32>(l.x, h.y)) * w0.x + texelsAt(v, vec2<f32>(m.x, h.y)) * w.x + texelsAt(v, h) * w3.x) * w3.y;
+	let a = clamp(sum.w, 0.0, 1.0);
+	return vec4<f32>(clamp(sum.xyz, vec3<f32>(0.0), vec3<f32>(a)) * v.amount.x, max(a * v.amount.x, v.amount.y));
 }
 
 @fragment
