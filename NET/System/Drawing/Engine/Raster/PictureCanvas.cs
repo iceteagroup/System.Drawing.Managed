@@ -38,6 +38,16 @@ internal abstract class PictureCanvas : RemotePixels, IShapeCanvas
 	/// </summary>
 	public abstract void BeginShape(in CanvasShape shape);
 
+	/// <summary>Makes the next shape, of one colour, leave its coverage for <see cref="TakeCoverage"/>.</summary>
+	public abstract void KeepCoverage();
+
+	/// <summary>Returns the coverage of the shape after <see cref="KeepCoverage"/>, and its bytes.</summary>
+	public abstract object? TakeCoverage(out long size);
+
+	/// <summary>Adds the coverage of an earlier shape to one that has none yet.</summary>
+	/// <returns><see langword="false"/> when nothing was added: the shape has to be rasterized.</returns>
+	public abstract bool TryAddCoverage(object coverage);
+
 	/// <summary>Adds the stroke of a line to the shape, whose colour is opaque and replaces or hides the pixels.</summary>
 	/// <param name="lines">The points, in device coordinates.</param>
 	/// <param name="style">The pen.</param>

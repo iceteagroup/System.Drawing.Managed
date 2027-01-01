@@ -4,6 +4,7 @@ using System.Drawing.Engine.Geometry;
 using System.Drawing.Engine.Memory;
 using System.Drawing.Engine.Paint;
 using System.Drawing.Engine.Pixels;
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 namespace System.Drawing.Engine.Raster;
@@ -167,6 +168,55 @@ internal sealed partial class Compositor
 			this.BeginCanvas(canvas);
 			canvas.Stroke(lines, style, limit);
 			canvas.End();
+		}
+
+		return true;
+	}
+
+	/// <summary>Fills a path, or takes its coverage from <see cref="KnownShapes"/>.</summary>
+	/// <param name="geometry">The path, in world coordinates.</param>
+	/// <param name="toDevice">The transformation.</param>
+	/// <param name="tolerance">How far a curve may be from its lines.</param>
+	/// <param name="figures">Scratch memory.</param>
+	/// <param name="antialias">Whether the edges are smooth.</param>
+	/// <param name="pixelCenter">0 or 0.5, see <see cref="RasterSettings.PixelCenter"/>.</param>
+	/// <returns><see langword="false"/> when nothing was drawn: use <see cref="FillFigures"/>.</returns>
+	public bool TryFillKnown(PathGeometry geometry, in Matrix3x2 toDevice, float tolerance, Polylines figures, bool antialias, float pixelCenter)
+	{
+		if (this.Canvas is not PictureCanvas canvas || this.paint is not null || this.additive || this.Clip?.Mask != null)
+		{
+			return false;
+		}
+
+		this.Prepare();
+		Rectangle bounds = this.DrawBounds();
+		if (bounds.Width <= 0 || bounds.Height <= 0)
+		{
+			return true;
+		}
+
+		var view = new KnownShapes.View(toDevice, geometry.FillRule, antialias, this.BoxFilter, pixelCenter, bounds, canvas.Bounds);
+		if (KnownShapes.Find(geometry, view, out ulong key, out bool again) is { } known)
+		{
+			this.BeginCanvas(canvas);
+			bool added = canvas.TryAddCoverage(known);
+			canvas.End();
+			if (added)
+			{
+				return true;
+			}
+		}
+
+		if (again)
+		{
+			canvas.KeepCoverage();
+		}
+
+		PathFlattener.ToPolylines(geometry, toDevice, tolerance, figures);
+		this.FillCanvas(canvas, figures, geometry.FillRule, bounds, antialias, pixelCenter);
+		if (again && canvas.TakeCoverage(out long size) is { } coverage)
+		{
+			KnownShapes.Keep(key, geometry, view, coverage, size);
 		}
 
 		return true;

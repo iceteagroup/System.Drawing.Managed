@@ -21,6 +21,9 @@ internal sealed unsafe partial class GpuPicture
 
 	/// <summary>The shapes of every further part: few enough that little is left to draw after the last one is recorded.</summary>
 	private const int NextInstances = 1 << 12;
+
+	/// <summary>The shapes of every part on a GPU that draws in tiles.</summary>
+	private const int TileInstances = 1 << 14;
 	private const int MaxDataBytes = 1 << 24;
 
 	/// <summary>The size from which a rectangle is worth another pipeline.</summary>
@@ -45,8 +48,8 @@ internal sealed unsafe partial class GpuPicture
 	// The columns of a cell of the levels: glyphs are a few pixels wide.
 	private const int CellShift = 3;
 
-	// A GPU that draws in tiles loads and stores all of them for every part: there the first part is as large as the others.
-	private static readonly int FirstPart = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? MaxInstances : FirstInstances;
+	// A GPU that draws in tiles loads and stores all of them for every part: there only large ones save time.
+	private static readonly int FirstPart = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? TileInstances : FirstInstances;
 
 	private int partInstances = FirstPart;
 	private IPaintSource? paint;
@@ -113,6 +116,8 @@ internal sealed unsafe partial class GpuPicture
 
 		this.first = this.recording.Instances.Count;
 		this.tries = Math.Max(this.tries, MinTries);
+		this.known = false;
+		this.keptData = this.keeps ? this.AlignData() : 0;
 		this.BeginTiles();
 	}
 
@@ -408,11 +413,16 @@ internal sealed unsafe partial class GpuPicture
 		if (!perInstance)
 		{
 			index = this.AddPaint(description);
-			if (fills >= MinJoined && filled >= fills * (long)(description.Kind == GpuPaintKind.Solid ? SolidJoined : PaintJoined))
+			if (!this.known && fills >= MinJoined && filled >= fills * (long)(description.Kind == GpuPaintKind.Solid ? SolidJoined : PaintJoined))
 			{
 				count = this.JoinRows(count);
 				items = now.Instances.Items;
 			}
+		}
+
+		if (this.keeps && this.paint is null)
+		{
+			this.KeepShape(count);
 		}
 
 		bool simple = description.Kind is not (GpuPaintKind.Sample or GpuPaintKind.SamplePicture or GpuPaintKind.Circle or GpuPaintKind.Tile or GpuPaintKind.Fan);

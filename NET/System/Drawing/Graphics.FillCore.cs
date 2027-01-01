@@ -232,6 +232,16 @@ public sealed partial class Graphics
 		Matrix3x2 worldToDevice = this.GetWorldToDevice();
 		Polylines device = this.DeviceFigures;
 		device.Clear();
+		if (geometry.Count >= KnownShapes.MinimumPoints && Engine.DrawingExtras.Used && Engine.PixelAccelerator.Current is not null)
+		{
+			Compositor compositor = this.GetCompositor(this.FillPixelCenter);
+			if (compositor.HasShapes && (!this.SetSource(compositor, brush, worldToDevice)
+				|| compositor.TryFillKnown(geometry, worldToDevice, FlatteningTolerance, device, this.Antialias, this.FillPixelCenter)))
+			{
+				return;
+			}
+		}
+
 		PathFlattener.ToPolylines(geometry, worldToDevice, FlatteningTolerance, device);
 		this.FillDevice(brush, device, geometry.FillRule, this.Antialias, this.FillPixelCenter, worldToDevice);
 	}

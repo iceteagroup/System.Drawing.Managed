@@ -412,6 +412,7 @@ internal sealed unsafe partial class GpuDevice
 	private void ReleaseBuffers()
 	{
 		GpuRecording.ReleaseKept();
+		System.Drawing.Engine.Raster.KnownShapes.Clear();
 
 		// The timer can fire once more after it is disposed.
 		if (this.released)
