@@ -183,6 +183,12 @@ internal sealed partial class Compositor
 	/// <returns><see langword="false"/> when nothing was drawn: use <see cref="FillFigures"/>.</returns>
 	public bool TryFillKnown(PathGeometry geometry, in Matrix3x2 toDevice, float tolerance, Polylines figures, bool antialias, float pixelCenter)
 	{
+		if (this.Canvas is SoftCanvas soft)
+		{
+			this.FillKnownSoft(soft, geometry, toDevice, tolerance, figures, antialias, pixelCenter);
+			return true;
+		}
+
 		if (this.Canvas is not PictureCanvas canvas || this.paint is not null || this.additive || this.Clip?.Mask != null)
 		{
 			return false;
@@ -220,6 +226,36 @@ internal sealed partial class Compositor
 		}
 
 		return true;
+	}
+
+	// The same for a shape that is blurred: what is kept is its coverage before the blur, so that the colour, the blur
+	// and the shapes it is held together with can change.
+	private void FillKnownSoft(SoftCanvas soft, PathGeometry geometry, in Matrix3x2 toDevice, float tolerance, Polylines figures, bool antialias, float pixelCenter)
+	{
+		this.Prepare();
+		Rectangle bounds = this.DrawBounds();
+		if (bounds.Width <= 0 || bounds.Height <= 0)
+		{
+			return;
+		}
+
+		// No other shape has an empty rectangle for all pixels.
+		var view = new KnownShapes.View(toDevice, geometry.FillRule, antialias, this.BoxFilter, pixelCenter, bounds, Rectangle.Empty);
+		if (KnownShapes.Find(geometry, view, out ulong key, out bool again) is SoftCoverage known)
+		{
+			this.BeginCanvas(soft);
+			soft.Mask(known.Area.X, known.Area.Y, known.Area.Width, known.Area.Height, known.Pixels, known.Area.Width);
+			soft.End();
+			return;
+		}
+
+		soft.Keep = again;
+		PathFlattener.ToPolylines(geometry, toDevice, tolerance, figures);
+		this.FillCanvas(soft, figures, geometry.FillRule, bounds, antialias, pixelCenter);
+		if (soft.TakeKept() is { } coverage)
+		{
+			KnownShapes.Keep(key, geometry, view, coverage, coverage.Pixels.Length);
+		}
 	}
 
 	private void DropEffects()
@@ -316,6 +352,14 @@ internal sealed partial class Compositor
 		}
 	}
 
+	/// <summary>The coverage of a shape before it is blurred.</summary>
+	private sealed class SoftCoverage(Rectangle area, byte[] pixels)
+	{
+		public Rectangle Area { get; } = area;
+
+		public byte[] Pixels { get; } = pixels;
+	}
+
 	/// <summary>
 	/// Collects the coverage of a shape, also outside the clip, blurs it and draws it: with the canvas of the GPU package,
 	/// or as a coverage of its own.
@@ -336,8 +380,12 @@ internal sealed partial class Compositor
 		private uint solid;
 		private uint solidStraight;
 		private bool opaque;
+		private SoftCoverage? coverage;
 
 		public Rectangle Bounds { get; private set; }
+
+		/// <summary>Gets or sets a value indicating whether the next shape leaves its coverage for <see cref="TakeKept"/>.</summary>
+		public bool Keep { get; set; }
 
 		/// <summary>Gets the canvas that draws the result, or <see langword="null"/> for the memory.</summary>
 		public IShapeCanvas? Lower { get; private set; }
@@ -385,6 +433,9 @@ internal sealed partial class Compositor
 			this.solid = solid;
 			this.solidStraight = compositor.solidStraight;
 			this.opaque = compositor.opaque;
+
+			// With another shape below it, its own coverage is not there any more.
+			this.Keep &= this.touched.IsEmpty;
 		}
 
 		public void Fill(int x, int y, int width, int height, byte coverage)
@@ -430,10 +481,31 @@ internal sealed partial class Compositor
 
 		public void End()
 		{
+			if (this.Keep && !this.touched.IsEmpty)
+			{
+				Rectangle area = this.touched;
+				byte[] pixels = new byte[area.Width * area.Height];
+				for (int row = 0; row < area.Height; row++)
+				{
+					this.Row(area.X, area.Y + row, area.Width).CopyTo(pixels.AsSpan(row * area.Width));
+				}
+
+				this.coverage = new SoftCoverage(area, pixels);
+			}
+
 			if (!this.Hold)
 			{
 				this.Flush();
 			}
+		}
+
+		/// <summary>Returns the coverage of the shape after <see cref="Keep"/> was set, if there is any.</summary>
+		public SoftCoverage? TakeKept()
+		{
+			SoftCoverage? taken = this.coverage;
+			this.coverage = null;
+			this.Keep = false;
+			return taken;
 		}
 
 		/// <summary>Draws the coverage collected so far.</summary>

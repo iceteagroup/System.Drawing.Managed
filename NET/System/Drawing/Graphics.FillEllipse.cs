@@ -52,7 +52,7 @@ public partial class Graphics
 	public void FillEllipse(Brush brush, float x, float y, float width, float height)
 	{
 		Arguments.ThrowIfNull(brush);
-		if (this.CanCalculateShapes && this.TryFillShape(brush, new RectangleF(x, y, width, height), new SizeF(width, height)))
+		if (this.CanCalculateEllipses && this.TryFillShape(brush, new RectangleF(x, y, width, height), new SizeF(width, height)))
 		{
 			return;
 		}

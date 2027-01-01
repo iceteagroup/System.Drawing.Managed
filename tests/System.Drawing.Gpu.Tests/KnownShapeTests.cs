@@ -1,5 +1,6 @@
 // Copyright (c) Ice Tea Group LLC.
 
+using System.Collections.Generic;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using Xunit;
@@ -69,6 +70,86 @@ public class KnownShapeTests : GpuTest
 			}
 		}
 	}
+
+	/// <summary>A blurred path too, in other colours, with another blur, and together with others.</summary>
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void ABlurredPathAgain(bool smooth)
+	{
+		KnownShapes.Clear();
+		using GraphicsPath path = Star(FillMode.Winding);
+		using LinearGradientBrush gradient = new(new Point(0, 0), new Point(Size, 0), Color.Navy, Color.Gold);
+		Action<Graphics>[] draws =
+		{
+			g => g.FillPath(Brushes.Navy, path),
+			g => g.FillPath(Brushes.Crimson, path),
+			g => g.FillPath(gradient, path),
+			g => g.BlurRadius = 9,
+			g => g.SetClip(new Rectangle(40, 50, 120, 90)),
+			g => g.TranslateTransform(-90, 30),
+			g => g.AdditiveBlending = true,
+		};
+		Start();
+		GpuAcceleration.Mode = GpuMode.Full;
+		Bitmap DrawAll(Action<Graphics> change) => Draw(smooth, g =>
+		{
+			g.BlurRadius = 6;
+			change(g);
+			g.FillPath(Brushes.Teal, path);
+		});
+		foreach (Action<Graphics> change in draws)
+		{
+			// Every shape is new here, and known from the third time on.
+			KnownShapes.Clear();
+			using Bitmap first = DrawAll(change);
+			uint[] expected = Pixels(first);
+			for (int i = 0; i < 3; i++)
+			{
+				using Bitmap again = DrawAll(change);
+				Assert.Equal(expected, Pixels(again));
+			}
+		}
+
+		Assert.True(KnownShapes.Bytes > 0);
+	}
+
+	/// <summary>The data of many known shapes needs more memory than the recording has.</summary>
+	[Fact]
+	public void ManyAgain()
+	{
+		KnownShapes.Clear();
+		List<GraphicsPath> paths = new();
+		for (int i = 0; i < 100; i++)
+		{
+			GraphicsPath path = new(FillMode.Winding);
+			path.AddEllipse((i % 10 * 32) + 1.3F, (i / 10 * 32) + 1.6F, 29, 28);
+			path.AddEllipse((i % 10 * 32) + 9.3F, (i / 10 * 32) + 4.6F, 17, 21);
+			paths.Add(path);
+		}
+
+		// One by one they are kept, all in one picture make it grow.
+		foreach (GraphicsPath path in paths)
+		{
+			AssertSame(1, () => Draw(true, g => g.FillPath(Brushes.Navy, path)));
+			AssertSame(1, () => Draw(true, g => g.FillPath(Brushes.Navy, path)));
+		}
+
+		AssertSame(1, () => Draw(true, g => paths.ForEach(path => g.FillPath(Brushes.Navy, path))));
+		paths.ForEach(path => path.Dispose());
+	}
+
+	/// <summary>An ellipse whose edge is not smooth: the GPU calculates it under a wide blur.</summary>
+	[Theory]
+	[InlineData(16F)]
+	[InlineData(40F)]
+	public void ABlurredEllipseWithHardEdges(float radius)
+		=> AssertSame(7, () => Draw(false, g =>
+		{
+			g.BlurRadius = radius;
+			g.FillEllipse(Brushes.Navy, 60.25F, 70.5F, 130, 120);
+			g.FillEllipse(Brushes.Crimson, 200, 200, 90, 91);
+		}));
 
 	/// <summary>A changed path is another one.</summary>
 	[Fact]

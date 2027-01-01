@@ -308,6 +308,14 @@ internal sealed partial class Compositor
 		if (this.Canvas is { } canvas)
 		{
 			this.BeginCanvas(canvas);
+			if (!antialias && HairlineRasterizer.TryGetRun(lines, bounds, pixelCenter, out Rectangle run))
+			{
+				// A grid line: one rectangle instead of one for every pixel of a vertical line.
+				this.CanvasFill(canvas, run.X, run.Y, run.Width, run.Height, 255);
+				canvas.End();
+				return;
+			}
+
 			var canvasSink = new CanvasSink(this, canvas);
 			(this.hairlineRasterizer ??= new HairlineRasterizer()).Rasterize(lines, bounds, antialias, pixelCenter, ref canvasSink);
 			canvas.End();

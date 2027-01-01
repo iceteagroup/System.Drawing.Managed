@@ -33,4 +33,35 @@ public class GradientTablesTests
 		uint[] table = GradientTables.Get(new GradientColorBlend([1, 2], [0f, 1f]), false, 1024, 0, 1f / 1024);
 		Assert.Same(table, GradientTables.Get(new GradientColorBlend([1, 2], [0f, 1f]), false, 1024, 0, 1f / 1024));
 	}
+
+	/// <summary>The entries that are calculated four at once are those calculated alone.</summary>
+	[Fact]
+	public void ATableHasTheColoursOfItsPlaces()
+	{
+		var random = new Random(5);
+		for (int round = 0; round < 60; round++)
+		{
+			int stops = 2 + (round % 5);
+			uint[] colors = new uint[stops];
+			float[] positions = new float[stops];
+			for (int i = 0; i < stops; i++)
+			{
+				colors[i] = (uint)random.Next(0x1000000) | (random.Next(5) == 0 ? 0x80000000u : 0xFF000000u);
+				positions[i] = i == stops - 1 ? 1 : i == 0 ? 0 : random.Next(8) == 0 ? positions[i - 1] : positions[i - 1] + ((1 - positions[i - 1]) * (float)random.NextDouble());
+			}
+
+			GradientRamp ramp = round % 3 == 0
+				? GradientRamp.FromColors(colors[0], colors[1], new GradientBlend([0f, 1.5f, -0.5f, 1f], [0f, 0.2f, 0.7f, 1f]), false)
+				: GradientRamp.FromColorBlend(new GradientColorBlend(colors, positions), round % 7 == 0);
+			float first = (round % 4) * -0.1f, step = 1f / (100 + (50 * (round % 6)));
+			uint[] table = new uint[301], expected = new uint[table.Length];
+			ramp.Fill(table, first, step);
+			for (int i = 0; i < table.Length; i++)
+			{
+				expected[i] = ramp.Evaluate(first + (i * step));
+			}
+
+			Assert.Equal(expected, table);
+		}
+	}
 }
