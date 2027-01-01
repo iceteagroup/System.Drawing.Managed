@@ -27,6 +27,7 @@ const LINE = 9u;            // A table by the position on a line,
 const CIRCLE = 10u;         // or between a point and a circle.
 const TILE = 11u;           // A texture, or pixels in data, on tiles.
 const FAN = 12u;            // Triangles around a point, with a colour per corner.
+const HATCH = 13u;          // Eight by eight pixels in data that repeat.
 
 const CONSTANT = 0x80000000u;
 
@@ -317,6 +318,7 @@ fn plain(p: Paint, x: vec2<i32>) -> vec4<f32> {
 		case RADIAL: { return radial(p, x); }
 		case LINE: { return entry(p, mapped(p, x).x); }
 		case COPY: { return unpack(data[p.offset + u32(x.y - p.anchor.y) * p.stride + u32(x.x - p.anchor.x)]); }
+		case HATCH: { return unpack(data[p.offset + u32(((x.y - p.anchor.y) & 7) * 8 + ((x.x - p.anchor.x) & 7))]); }
 		case COPY_PICTURE: { return textureLoad(image, x - p.anchor, 0) * 255.0; }
 		case SCALE_PICTURE: {
 			let c = textureLoad(image, x - p.anchor, 0) * 255.0;

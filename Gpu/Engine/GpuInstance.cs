@@ -117,6 +117,7 @@ internal enum GpuPaintKind : uint
 	Circle,
 	Tile,
 	Fan,
+	Hatch,
 }
 
 /// <summary>What <see cref="GpuProgram.Read"/> does.</summary>

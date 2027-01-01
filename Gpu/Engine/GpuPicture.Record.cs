@@ -604,6 +604,14 @@ internal sealed unsafe partial class GpuPicture
 				description.ScaleX = focus;
 				return true;
 
+			case HatchPaint hatch:
+				// The eight by eight pixels that repeat.
+				description.Kind = GpuPaintKind.Hatch;
+				description.Offset = this.Table(hatch.Cells);
+				description.AnchorX = hatch.Origin.X;
+				description.AnchorY = hatch.Origin.Y;
+				return true;
+
 			case ICopyPaintSource pixels when pixels.TryGetSource(out PixelBuffer source, out int dx, out int dy):
 				bool self = ReferenceEquals(source, this.buffer);
 				image = self ? this.snapshot?.Share() : this.Picture(source);

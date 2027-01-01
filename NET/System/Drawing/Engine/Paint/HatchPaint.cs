@@ -63,6 +63,12 @@ internal sealed class HatchPaint : IPaintSource
 	/// <summary>Gets the hatch style.</summary>
 	public PaintHatchStyle Style { get; }
 
+	/// <summary>Gets the premultiplied colours of the eight by eight pixels that repeat, in rows.</summary>
+	public uint[] Cells => this.cells;
+
+	/// <summary>Gets the device pixel of the first one.</summary>
+	public Point Origin => new(this.originX, this.originY);
+
 	/// <inheritdoc/>
 	public bool IsOpaque { get; }
 
