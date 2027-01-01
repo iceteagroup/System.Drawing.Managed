@@ -188,6 +188,8 @@ public class KnownShapeTests : GpuTest
 
 	/// <summary>An ellipse whose edge is not smooth: the GPU calculates it under a wide blur.</summary>
 	[Theory]
+	[InlineData(8F)]
+	[InlineData(12F)]
 	[InlineData(16F)]
 	[InlineData(40F)]
 	public void ABlurredEllipseWithHardEdges(float radius)

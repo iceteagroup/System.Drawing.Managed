@@ -87,7 +87,7 @@ public sealed partial class Graphics
 	/// Gets the same for <see cref="FillEllipse(Brush, float, float, float, float)"/>: under a wide blur, nobody can see
 	/// whether the edge of an ellipse was smooth.
 	/// </summary>
-	private bool CanCalculateEllipses => this.IsGpuCanvas && (this.Antialias || (this.blurRadius > 0F && this.GetDeviceBlur(this.GetWorldToDevice()) >= 16F));
+	private bool CanCalculateEllipses => this.IsGpuCanvas && (this.Antialias || (this.blurRadius > 0F && this.GetDeviceBlur(this.GetWorldToDevice()) >= 8F));
 
 	private bool IsGpuCanvas => Engine.DrawingExtras.Used && Engine.PixelAccelerator.Current is not null && this.recorder is null;
 

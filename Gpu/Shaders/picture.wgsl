@@ -607,6 +607,13 @@ fn softCoverage(p: vec2<f32>, h: vec2<f32>, r: vec2<f32>, sigma: f32) -> f32 {
 	if (h.x <= 0.0 || h.y <= 0.0) { return 0.0; }
 	// Without a round corner in reach the blurs along x and y are apart.
 	if (r.x <= 0.0 || r.y <= 0.0 || any(abs(p) + 3.0 * sigma <= h - r)) { return softSpan(p.x, h.x, sigma) * softSpan(p.y, h.y, sigma); }
+	// Nor is there anything to sum up away from the edge, which is at least this far from a pixel by a corner.
+	let q = abs(p) - h + r;
+	if (q.x > 0.0 && q.y > 0.0) {
+		let away = (length(q / r) - 1.0) * min(r.x, r.y);
+		if (away > 3.5 * sigma) { return 0.0; }
+		if (away < -3.5 * sigma && all(h == r)) { return 1.0; }
+	}
 	let low = max(-h.y, p.y - 3.0 * sigma);
 	let high = min(h.y, p.y + 3.0 * sigma);
 	if (high <= low) { return 0.0; }
