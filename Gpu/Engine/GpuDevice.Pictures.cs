@@ -462,18 +462,31 @@ internal sealed unsafe partial class GpuDevice
 	/// </summary>
 	private void Soften(GpuRecording recording)
 	{
-		int width = this.BlurTextureSize, height = 256;
+		// The passes clear the whole texture: it is not larger than the blurs so far needed.
+		int width = 256, height = 128;
+		foreach (GpuTexture? known in this.softened)
+		{
+			(width, height) = known is null ? (width, height) : (known.Width, known.Height);
+		}
+
+		while (width < recording.BlurColumns)
+		{
+			width *= 2;
+		}
+
 		while (height < recording.BlurRows)
 		{
 			height *= 2;
 		}
 
+		(width, height) = (Math.Min(width, this.BlurTextureSize), Math.Min(height, this.BlurTextureSize));
+
 		for (int i = 0; i < this.softened.Length; i++)
 		{
-			if (this.softened[i] is null || this.softened[i]!.Height < height)
+			if (this.softened[i] is null || this.softened[i]!.Width < width || this.softened[i]!.Height < height)
 			{
 				this.softened[i]?.Free();
-				this.softened[i] = this.CreateTexture(width, Math.Min(height, width), R8, TextureBinding | RenderAttachment);
+				this.softened[i] = this.CreateTexture(width, height, R8, TextureBinding | RenderAttachment);
 			}
 		}
 

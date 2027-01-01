@@ -39,6 +39,9 @@ internal sealed class GpuRecording
 	/// <summary>Gets or sets the rows of the texture that <see cref="Blurs"/> take.</summary>
 	public int BlurRows { get; set; }
 
+	/// <summary>Gets or sets its columns that they take.</summary>
+	public int BlurColumns { get; set; }
+
 	/// <summary>Gets or sets where the next blur goes: right of the last one, or below this row of blurs.</summary>
 	public Point NextBlur { get; set; }
 
@@ -196,6 +199,7 @@ internal sealed class GpuRecording
 		this.Draws.Count = 0;
 		this.Blurs.Count = 0;
 		this.BlurRows = 0;
+		this.BlurColumns = 0;
 		this.NextBlur = Point.Empty;
 		this.Tables.Clear();
 		this.Bounds = Rectangle.Empty;
