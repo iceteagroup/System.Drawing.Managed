@@ -228,6 +228,62 @@ internal sealed partial class Compositor
 		return true;
 	}
 
+	/// <summary>Strokes a path with the coverage of the last time.</summary>
+	/// <param name="geometry">The path, in world coordinates.</param>
+	/// <param name="pen">The pen.</param>
+	/// <param name="toDevice">The transformation.</param>
+	/// <param name="antialias">Whether the edges are smooth.</param>
+	/// <param name="pixelCenter">0 or 0.5, see <see cref="RasterSettings.PixelCenter"/>.</param>
+	/// <param name="keep">What <see cref="EndStroke"/> takes after the path is stroked, or <see langword="null"/>.</param>
+	/// <returns><see langword="false"/> when nothing was drawn.</returns>
+	public bool TryStrokeKnown(PathGeometry geometry, PenDescription pen, in Matrix3x2 toDevice, bool antialias, float pixelCenter, out (ulong Key, KnownShapes.View View)? keep)
+	{
+		keep = null;
+		if (this.Canvas is not PictureCanvas canvas || this.paint is not null || this.additive || this.Clip?.Mask != null || KnownShapes.Pen.Of(pen) is not { } style)
+		{
+			return false;
+		}
+
+		this.Prepare();
+		Rectangle bounds = this.DrawBounds();
+		if (bounds.Width <= 0 || bounds.Height <= 0)
+		{
+			return true;
+		}
+
+		var view = new KnownShapes.View(toDevice, geometry.FillRule, antialias, this.BoxFilter, pixelCenter, bounds, canvas.Bounds, style);
+		if (KnownShapes.Find(geometry, view, out ulong key, out bool again) is { } known)
+		{
+			this.BeginCanvas(canvas);
+			bool added = canvas.TryAddCoverage(known);
+			canvas.End();
+			if (added)
+			{
+				return true;
+			}
+		}
+
+		if (again)
+		{
+			canvas.KeepCoverage();
+			keep = (key, view);
+		}
+
+		return false;
+	}
+
+	/// <summary>Keeps the coverage of a stroke after <see cref="TryStrokeKnown"/>.</summary>
+	/// <param name="geometry">The path.</param>
+	/// <param name="stroke">What <see cref="TryStrokeKnown"/> returned.</param>
+	/// <param name="whole">Whether the stroke was one shape: only the first one is kept.</param>
+	public void EndStroke(PathGeometry geometry, in (ulong Key, KnownShapes.View View) stroke, bool whole)
+	{
+		if (this.Canvas is PictureCanvas canvas && canvas.TakeCoverage(out long size) is { } coverage && whole)
+		{
+			KnownShapes.Keep(stroke.Key, geometry, stroke.View, coverage, size);
+		}
+	}
+
 	// The same for a shape that is blurred: what is kept is its coverage before the blur, so that the colour, the blur
 	// and the shapes it is held together with can change.
 	private void FillKnownSoft(SoftCanvas soft, PathGeometry geometry, in Matrix3x2 toDevice, float tolerance, Polylines figures, bool antialias, float pixelCenter)

@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 namespace System.Drawing.Engine.Raster;
 
 /// <summary>
-/// The coverage of filled paths that were drawn more than once: a map or a chart that is drawn again for every frame has
+/// The coverage of filled and stroked paths that were drawn more than once: a map or a chart that is drawn again for every frame has
 /// the same ones each time, and rasterizing them takes longer than comparing their points. Every thread may use it.
 /// </summary>
 internal static class KnownShapes
@@ -140,7 +140,19 @@ internal static class KnownShapes
 	/// <param name="PixelCenter">The place of the centre of a pixel.</param>
 	/// <param name="Limit">The pixels that may change.</param>
 	/// <param name="Whole">All pixels.</param>
-	internal readonly record struct View(Matrix3x2 ToDevice, FillRule Rule, bool Antialias, bool BoxFilter, float PixelCenter, Rectangle Limit, Rectangle Whole);
+	/// <param name="Pen">The pen of a stroke.</param>
+	internal readonly record struct View(Matrix3x2 ToDevice, FillRule Rule, bool Antialias, bool BoxFilter, float PixelCenter, Rectangle Limit, Rectangle Whole, Pen? Pen = null);
+
+	/// <summary>The pen of a stroke, when it has no arrays and no caps of its own.</summary>
+	internal readonly record struct Pen(float Width, JoinStyle Join, float MiterLimit, CapStyle StartCap, CapStyle EndCap, DashCapStyle DashCap, DashPatternStyle Dash, float DashOffset, PenAlign Alignment, Matrix3x2 Transform, bool Dots)
+	{
+		/// <summary>Returns the pen of a description.</summary>
+		/// <param name="pen">The description.</param>
+		/// <returns><see langword="null"/> for a pen whose strokes are not kept.</returns>
+		public static Pen? Of(PenDescription pen)
+			=> pen.CustomStartCap is not null || pen.CustomEndCap is not null || pen.DashStyle == DashPatternStyle.Custom || pen.CompoundArray is { Length: > 0 } ? null
+				: new Pen(pen.Width, pen.LineJoin, pen.MiterLimit, pen.StartCap, pen.EndCap, pen.DashCap, pen.DashStyle, pen.DashOffset, pen.Alignment, pen.Transform, pen.ZeroLengthCapsDrawDot);
+	}
 
 	private sealed class Shape
 	{

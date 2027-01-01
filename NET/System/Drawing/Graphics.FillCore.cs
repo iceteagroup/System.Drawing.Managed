@@ -309,9 +309,30 @@ public sealed partial class Graphics
 			return;
 		}
 
+		bool antialias = this.Antialias;
+		if (geometry.Count >= KnownShapes.MinimumPoints && Engine.DrawingExtras.Used && Engine.PixelAccelerator.Current is not null)
+		{
+			if (!compositor.TryStrokeKnown(geometry, description, worldToDevice, antialias, center, out (ulong Key, KnownShapes.View View)? keep))
+			{
+				bool whole = this.Stroke(description, geometry, compositor, worldToDevice, antialias, center);
+				if (keep is { } stroke)
+				{
+					compositor.EndStroke(geometry, stroke, whole);
+				}
+			}
+
+			return;
+		}
+
+		this.Stroke(description, geometry, compositor, worldToDevice, antialias, center);
+	}
+
+	/// <summary>Strokes engine geometry with the source of the compositor.</summary>
+	/// <returns>Whether that was at most one shape.</returns>
+	private bool Stroke(PenDescription description, PathGeometry geometry, Compositor compositor, in Matrix3x2 worldToDevice, bool antialias, float center)
+	{
 		// The target bounds limit the work on long dashed lines that are mostly outside.
 		RectangleF deviceClip = new(-1, -1, this.surfaceBounds.Width + 2, this.surfaceBounds.Height + 2);
-		bool antialias = this.Antialias;
 		Polylines outline = this.Scratch.StrokeOutline;
 		Polylines hairlines = this.StrokeHairlines;
 		bool hairline = Stroker.Stroke(geometry, description, worldToDevice, FlatteningTolerance, deviceClip, outline, hairlines);
@@ -330,7 +351,7 @@ public sealed partial class Graphics
 				compositor.FillBands(this.HairlineBands, center);
 			}
 
-			return;
+			return outline.FigureCount == 0 || hairlines.FigureCount == 0;
 		}
 
 		if (outline.FigureCount > 0)
@@ -342,6 +363,8 @@ public sealed partial class Graphics
 		{
 			compositor.DrawHairlines(hairlines, antialias, center);
 		}
+
+		return outline.FigureCount == 0 || !hairline || hairlines.FigureCount == 0;
 	}
 
 	/// <summary>Fills the scans of a device region (aliased, like GDI+ FillRegion).</summary>

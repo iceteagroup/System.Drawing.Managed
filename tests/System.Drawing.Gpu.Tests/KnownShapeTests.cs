@@ -114,6 +114,53 @@ public class KnownShapeTests : GpuTest
 		Assert.True(KnownShapes.Bytes > 0);
 	}
 
+	/// <summary>Strokes, with what else their coverage depends on. The colour is translucent: the GPU calculates the others.</summary>
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void AStrokeAgain(bool smooth)
+	{
+		KnownShapes.Clear();
+		using GraphicsPath path = Star(FillMode.Winding), curves = new();
+		curves.AddEllipse(20, 30, 250, 200);
+		curves.AddBezier(10, 10, 300, 40, 20, 250, 280, 300);
+		curves.AddEllipse(160, 130, 90, 80);
+		using LinearGradientBrush gradient = new(new Point(0, 0), new Point(Size, 0), Color.Navy, Color.Gold);
+		Action<Graphics, Pen>[] changes =
+		{
+			(_, _) => { },
+			(_, pen) => pen.Width = 7,
+			(_, pen) => (pen.Width, pen.LineJoin) = (7, LineJoin.Round),
+			(_, pen) => (pen.Width, pen.EndCap) = (7, LineCap.ArrowAnchor),
+			(_, pen) => pen.DashStyle = DashStyle.Dash,
+			(_, pen) => pen.DashPattern = new[] { 5F, 2 },
+			(_, pen) => pen.DashPattern = new[] { 2F, 5 },
+			(_, pen) => pen.ScaleTransform(5, 1),
+			(_, pen) => pen.Color = Color.FromArgb(90, Color.Crimson),
+			(_, pen) => pen.Brush = gradient,
+			(g, _) => g.TranslateTransform(3.25F, 1),
+			(g, _) => g.SetClip(new Rectangle(40, 50, 120, 90)),
+		};
+		for (int i = 0; i < 4; i++)
+		{
+			foreach (Action<Graphics, Pen> change in changes)
+			{
+				foreach (GraphicsPath one in new[] { path, curves })
+				{
+					AssertSame(1, () => Draw(smooth, g =>
+					{
+						using Pen pen = new(Color.FromArgb(200, Color.Navy));
+						change(g, pen);
+						g.DrawPath(pen, one);
+						g.FillPath(Brushes.Gold, one);
+					}));
+				}
+			}
+		}
+
+		Assert.True(KnownShapes.Bytes > 0);
+	}
+
 	/// <summary>The data of many known shapes needs more memory than the recording has.</summary>
 	[Fact]
 	public void ManyAgain()
