@@ -245,7 +245,7 @@ internal struct GpuShape
 
 /// <summary>A coverage to blur before the shapes are drawn, as soften.wgsl declares it.</summary>
 [StructLayout(LayoutKind.Sequential)]
-internal struct GpuBlur
+internal record struct GpuBlur
 {
 	// The texels of the result.
 	public uint X;

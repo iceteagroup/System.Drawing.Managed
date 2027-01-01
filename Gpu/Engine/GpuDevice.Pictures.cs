@@ -14,7 +14,7 @@ internal sealed unsafe partial class GpuDevice
 	private const int MaxFreeTextures = 8;
 	private const int MaxFreeReads = 4;
 
-	private static readonly bool CopiesParts = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+	private static readonly bool IsApple = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
 
 	// The drawings and the uploads of a submission.
 	private const int MaxBatchParts = 16;
@@ -28,6 +28,11 @@ internal sealed unsafe partial class GpuDevice
 	private readonly (nint Pipeline, nint Layout)[] programs = new (nint, nint)[Programs.Length];
 	private readonly (nint Pipeline, nint Layout)[] softening = new (nint, nint)[SoftenPrograms.Length];
 	private readonly GpuTexture?[] softened = new GpuTexture?[2];
+
+	// What the first of them has: large ones are compared as long as they take to draw.
+	private const int MaxLastCoverage = 1 << 20;
+	private readonly GpuList<GpuBlur> lastBlurs = new();
+	private readonly GpuList<byte> lastCoverage = new();
 	private GpuTexture? noImage;
 	private nint sampler;
 	private int batch;
@@ -167,6 +172,12 @@ internal sealed unsafe partial class GpuDevice
 	/// <summary>Gets or sets whether <see cref="TryCopy"/> does something, whatever the system.</summary>
 	internal static bool? CopiesPartsForTests { get; set; }
 
+	/// <summary>Gets or sets whether the next device uses <see cref="GpuShaderText.ReadInFragments"/>, whatever the system.</summary>
+	internal static bool? ReadsInFragmentsForTests { get; set; }
+
+	/// <summary>Gets the recordings whose blurs took passes.</summary>
+	internal static int SoftenedForTests { get; private set; }
+
 	/// <summary>Records a copy between two textures, of the same pixels.</summary>
 	public void Copy(GpuTexture from, GpuTexture to, Rectangle area) => this.Copy(from, to, area, area.Location);
 
@@ -208,7 +219,7 @@ internal sealed unsafe partial class GpuDevice
 	/// </summary>
 	private bool TryCopy(GpuTexture target, GpuRecording recording)
 	{
-		if (!(CopiesPartsForTests ?? CopiesParts) || recording.Clear != 0 || recording.Draws.Count != 1)
+		if (!(CopiesPartsForTests ?? IsApple) || recording.Clear != 0 || recording.Draws.Count != 1)
 		{
 			return false;
 		}
@@ -527,7 +538,13 @@ internal sealed unsafe partial class GpuDevice
 			{
 				this.softened[i]?.Free();
 				this.softened[i] = this.CreateTexture(width, height, R8, TextureBinding | RenderAttachment);
+				this.lastBlurs.Count = 0;
 			}
+		}
+
+		if (this.IsSoftened(recording))
+		{
+			return;
 		}
 
 		recording.Blurs.Items[0].Texture = (uint)this.softened[0]!.Width | ((uint)this.softened[0]!.Height << 16);
@@ -559,9 +576,61 @@ internal sealed unsafe partial class GpuDevice
 		}
 	}
 
+	/// <summary>
+	/// Returns whether the texture has all blurs of a recording from the last one, and remembers them: the titles of a game
+	/// glow in every frame, and the three passes take longer than to compare them.
+	/// </summary>
+	private bool IsSoftened(GpuRecording recording)
+	{
+		int count = recording.Blurs.Count;
+		bool same = count == this.lastBlurs.Count;
+		int at = 0;
+		for (int i = 0; same && i < count; i++)
+		{
+			GpuBlur blur = recording.Blurs.Items[i];
+			int bytes = blur.SourceWidth * blur.SourceHeight;
+			same = Placed(blur) == this.lastBlurs.Items[i] && at + bytes <= this.lastCoverage.Count
+				&& recording.Data.Items.AsSpan((int)blur.Offset, bytes).SequenceEqual(this.lastCoverage.Items.AsSpan(at, bytes));
+			at += bytes;
+		}
+
+		if (same)
+		{
+			return true;
+		}
+
+		SoftenedForTests++;
+		this.lastBlurs.Count = this.lastCoverage.Count = 0;
+		for (int i = 0; i < count; i++)
+		{
+			GpuBlur blur = recording.Blurs.Items[i];
+			int bytes = blur.SourceWidth * blur.SourceHeight;
+			if (this.lastCoverage.Count + (long)bytes > MaxLastCoverage)
+			{
+				this.lastBlurs.Count = 0;
+				return false;
+			}
+
+			int to = this.lastCoverage.Extend(bytes);
+			recording.Data.Items.AsSpan((int)blur.Offset, bytes).CopyTo(this.lastCoverage.Items.AsSpan(to));
+			this.lastBlurs.Add(Placed(blur));
+		}
+
+		return false;
+
+		// Where the coverage is in the data, and the size of the texture, do not change the pixels.
+		static GpuBlur Placed(GpuBlur blur) => blur with { Offset = 0, Texture = 0 };
+	}
+
 	private nint Module(string file)
 	{
-		byte[] code = Encoding.UTF8.GetBytes(Resource(file));
+		string text = Resource(file);
+		if (ReadsInFragmentsForTests ?? IsApple)
+		{
+			text = GpuShaderText.ReadInFragments(text, keep: "SolidVarying");
+		}
+
+		byte[] code = Encoding.UTF8.GetBytes(text);
 		fixed (byte* c = code)
 		{
 			WgslSource source = new() { SType = 2, Code = new StringView { Data = c, Length = (nuint)code.Length } };
@@ -712,6 +781,8 @@ internal sealed unsafe partial class GpuDevice
 			this.between[i].ForEach(static texture => texture.Free());
 			this.between[i].Clear();
 		}
+
+		this.lastBlurs.Count = 0;
 
 		lock (this.free)
 		{

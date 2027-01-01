@@ -22,7 +22,7 @@ const OPAQUE = 2u;
 @group(0) @binding(2) var image: texture_2d<f32>;
 @group(0) @binding(3) var linearly: sampler;
 
-// The step: reading it from the buffer for every pixel takes longer.
+// The step: see GpuShaderText for where the pixels get it from.
 struct Varying {
 	@builtin(position) position: vec4<f32>,
 	@location(0) @interpolate(flat) place: vec4<i32>,

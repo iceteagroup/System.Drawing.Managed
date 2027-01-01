@@ -56,7 +56,7 @@ struct Varying {
 	@location(1) @interpolate(flat) width: u32,
 	@location(2) @interpolate(flat) coverage: u32,
 
-	// The paint: reading it from the buffer for every pixel takes longer than most of the colours.
+	// The paint: see GpuShaderText for where the pixels get it from.
 	@location(3) @interpolate(flat) head: vec4<u32>,
 	@location(4) @interpolate(flat) a: vec4<i32>,
 	@location(5) @interpolate(flat) whole: vec4<i32>,
