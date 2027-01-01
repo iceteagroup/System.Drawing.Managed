@@ -30,7 +30,7 @@ internal sealed partial class Compositor
 		var sink = new CanvasSink(this, canvas);
 		if (antialias && this.BoxFilter)
 		{
-			this.Supersampler().Rasterize(figures, fillRule, bounds, pixelCenter, ref sink);
+			this.Supersampler().RasterizeApart(figures, fillRule, bounds, pixelCenter, ref sink);
 		}
 		else
 		{
@@ -38,6 +38,30 @@ internal sealed partial class Compositor
 		}
 
 		canvas.End();
+	}
+
+	/// <summary>The bands of <see cref="FillBands"/>.</summary>
+	/// <returns><see langword="false"/> when they are not drawn: <see cref="FillFigures"/> can.</returns>
+	private bool TryFillCanvasBands(IShapeCanvas canvas, Polylines bands, float pixelCenter)
+	{
+		SupersampleRasterizer sweep = this.Supersampler();
+		if (!this.BoxFilter || sweep.EventSegments)
+		{
+			return false;
+		}
+
+		this.Prepare();
+		Rectangle bounds = this.DrawBounds();
+		if (bounds.Width <= 0 || bounds.Height <= 0)
+		{
+			return true;
+		}
+
+		this.BeginCanvas(canvas);
+		var sink = new CanvasSink(this, canvas);
+		bool drawn = (this.bandRasterizer ??= new BandRasterizer()).Rasterize(bands, bounds, pixelCenter, sweep, ref sink);
+		canvas.End();
+		return drawn;
 	}
 
 	private void FillCanvas(IShapeCanvas canvas, int x, int y, int width, int height)

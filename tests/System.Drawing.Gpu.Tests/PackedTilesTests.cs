@@ -64,6 +64,41 @@ public class PackedTilesTests : GpuTest
 		});
 	}
 
+	[Theory]
+	[InlineData(255)]
+	[InlineData(110)]
+	public void OutlinedText(int alpha)
+	{
+		AssertSame(1, () => Draw(true, g =>
+		{
+			using FontFamily family = new("DejaVu Sans");
+			using GraphicsPath path = new();
+			for (int i = 0; i < 12; i++)
+			{
+				path.AddString("The outlines of a page of text", family, 0, 15, new PointF(3.3F, i * 16.4F), StringFormat.GenericDefault);
+			}
+
+			using Pen pen = new(Color.FromArgb(alpha, 20, 30, 140), 1);
+			g.FillPath(Brushes.Gold, path);
+			g.DrawPath(pen, path);
+		}));
+	}
+
+	[Fact]
+	public void PartsOfAPictureFollowEachOther()
+	{
+		AssertSame(1, () => Draw(false, g =>
+		{
+			// More than the first parts hold, each over those before.
+			Random random = new(3);
+			for (int i = 0; i < 7000; i++)
+			{
+				using SolidBrush brush = new(Color.FromArgb(255, random.Next(256), random.Next(256), random.Next(256)));
+				g.FillRectangle(brush, random.Next(Width), random.Next(Height), 1 + random.Next(30), 1 + random.Next(30));
+			}
+		}));
+	}
+
 	private static GraphicsPath Shapes()
 	{
 		Random random = new(7);

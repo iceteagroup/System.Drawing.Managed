@@ -263,9 +263,13 @@ internal sealed partial class Compositor
 	public void FillBands(Polylines bands, float pixelCenter)
 	{
 		Arguments.ThrowIfNull(bands);
-		if (this.Canvas != null)
+		if (this.Canvas is { } canvas)
 		{
-			this.FillFigures(bands, FillRule.NonZero, true, pixelCenter);
+			if (!this.TryFillCanvasBands(canvas, bands, pixelCenter))
+			{
+				this.FillFigures(bands, FillRule.NonZero, true, pixelCenter);
+			}
+
 			return;
 		}
 

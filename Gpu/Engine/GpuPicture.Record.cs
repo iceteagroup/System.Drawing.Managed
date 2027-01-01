@@ -15,6 +15,9 @@ internal sealed unsafe partial class GpuPicture
 	// Shapes from this many on are drawn while the next ones are recorded. The data of one shape is at most that of a
 	// picture (GpuEngine.MaxPixels) more.
 	private const int MaxInstances = 1 << 16;
+
+	/// <summary>The shapes after which the first part is drawn; every further part of the same pixels has four times as many.</summary>
+	private const int FirstInstances = 1 << 10;
 	private const int MaxDataBytes = 1 << 24;
 
 	/// <summary>The size from which a rectangle is worth another pipeline.</summary>
@@ -39,6 +42,10 @@ internal sealed unsafe partial class GpuPicture
 	// The columns of a cell of the levels: glyphs are a few pixels wide.
 	private const int CellShift = 3;
 
+	// A GPU that draws in tiles loads and stores all of them for every part: there the first part is as large as the others.
+	private static readonly int FirstPart = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? MaxInstances : FirstInstances;
+
+	private int partInstances = FirstPart;
 	private IPaintSource? paint;
 	private uint solid;
 	private bool opaque;
@@ -78,8 +85,11 @@ internal sealed unsafe partial class GpuPicture
 			this.Open();
 		}
 
-		if (this.recording.Instances.Count >= MaxInstances || this.recording.Data.Count >= MaxDataBytes)
+		// While other threads use the GPU, it has enough to do: more submissions would only take time.
+		int most = this.partInstances < MaxInstances && this.engine.IsShared ? MaxInstances : this.partInstances;
+		if (this.recording.Instances.Count >= most || this.recording.Data.Count >= MaxDataBytes)
 		{
+			this.partInstances = Math.Min(this.partInstances * 4, MaxInstances);
 			this.EndText();
 			this.Flush();
 		}

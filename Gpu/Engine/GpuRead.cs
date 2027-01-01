@@ -65,10 +65,10 @@ internal sealed unsafe class GpuRead
 		{
 			WaitTogether(device, state);
 		}
-		else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+		else
 		{
-			// On Metal the library waits in steps of a whole millisecond, longer than most frames take: ask without waiting for
-			// as long as a short job lasts.
+			// A thread that sleeps wakes up too late for a frame: on Metal the library waits in steps of a whole millisecond,
+			// and on Windows a frame took a millisecond longer. Ask without waiting for as long as a short job lasts.
 			Ask(device, state, Stopwatch.Frequency / 100);
 		}
 

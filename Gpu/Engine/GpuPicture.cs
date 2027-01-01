@@ -245,6 +245,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 			works = this.closed || this.engine.Run(() =>
 			{
 				this.Draw(this.whole);
+				this.partInstances = FirstPart;
 				shown = surface.Show(this.gpu, this.texture!, area);
 			});
 		}
@@ -337,6 +338,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 				this.engine.Run(() =>
 				{
 					this.Draw(this.whole);
+					this.partInstances = FirstPart;
 					shared = this.texture!.Share();
 				});
 			}
@@ -398,6 +400,7 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 		this.resident = Rectangle.Empty;
 		this.dirty = Rectangle.Empty;
 		this.recording = GpuRecording.Rent();
+		this.partInstances = FirstPart;
 		this.ResetLevels();
 		this.closed = false;
 		this.buffer.MoveOut(this);
