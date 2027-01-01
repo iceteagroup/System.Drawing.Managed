@@ -786,6 +786,34 @@ public class PictureTests : GpuTest
 			sweep.CenterPoint = new PointF(40, 30);
 			g.FillEllipse(sweep, -140, -140, 280, 280);
 		},
+		["polygons"] = static g =>
+		{
+			g.SmoothingMode = SmoothingMode.AntiAlias;
+			PointF[] points = new PointF[] { new(70, 0), new(35, 60), new(-35, 60), new(-70, 0), new(-35, -60), new(35, -60) };
+			g.TranslateTransform(90, 80);
+			using (PathGradientBrush brush = new(points) { CenterColor = Color.White, SurroundColors = new[] { Color.Red, Color.Lime, Color.Blue, Color.FromArgb(90, 255, 255, 0), Color.Fuchsia, Color.Aqua } })
+			{
+				g.FillPolygon(brush, points);
+				brush.Blend = new Blend(3) { Factors = new[] { 0F, 0.8F, 1F }, Positions = new[] { 0F, 0.3F, 1F } };
+				brush.FocusScales = new PointF(0.3F, 0.3F);
+				brush.CenterPoint = new PointF(20, 10);
+				g.TranslateTransform(150, 20);
+				g.RotateTransform(25);
+				g.ScaleTransform(0.9F, 1.1F);
+				g.FillPolygon(brush, points);
+				brush.FocusScales = new PointF(1, 1);
+				g.TranslateTransform(-130, 110);
+				g.FillRectangle(brush, -50, -50, 100, 100);
+			}
+
+			// One colour at the corners, and a centre point on a side.
+			using PathGradientBrush one = new(points) { CenterColor = Color.Navy, SurroundColors = new[] { Color.Gold }, CenterPoint = new PointF(0, 60) };
+			g.TranslateTransform(170, 20);
+			g.FillPolygon(one, points);
+			one.CenterPoint = new PointF(-10, 5);
+			g.ScaleTransform(-0.5F, 0.5F);
+			g.FillPolygon(one, points);
+		},
 	};
 
 	public static TheoryData<string> CalculatedNames()

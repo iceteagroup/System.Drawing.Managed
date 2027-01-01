@@ -412,7 +412,7 @@ internal sealed unsafe partial class GpuPicture
 			}
 		}
 
-		bool simple = description.Kind is not (GpuPaintKind.Sample or GpuPaintKind.SamplePicture or GpuPaintKind.Circle or GpuPaintKind.Tile);
+		bool simple = description.Kind is not (GpuPaintKind.Sample or GpuPaintKind.SamplePicture or GpuPaintKind.Circle or GpuPaintKind.Tile or GpuPaintKind.Fan);
 		bool solid = description.Kind == GpuPaintKind.Solid;
 
 		// The filters of the GPU do not reduce: the slack is that of a rotation.
@@ -491,13 +491,17 @@ internal sealed unsafe partial class GpuPicture
 		}
 	}
 
-	private uint Table(uint[] colors)
+	private uint Table(uint[] colors) => this.Table(colors, colors);
+
+	private uint Table(float[] numbers) => this.Table(numbers, MemoryMarshal.Cast<float, uint>(numbers));
+
+	private uint Table(object key, ReadOnlySpan<uint> words)
 	{
-		if (!this.recording.Tables.TryGetValue(colors, out uint table))
+		if (!this.recording.Tables.TryGetValue(key, out uint table))
 		{
-			table = this.recording.AddColors(colors.Length, out Span<uint> to);
-			colors.CopyTo(to);
-			this.recording.Tables.Add(colors, table);
+			table = this.recording.AddColors(words.Length, out Span<uint> to);
+			words.CopyTo(to);
+			this.recording.Tables.Add(key, table);
 		}
 
 		return table;
@@ -558,13 +562,19 @@ internal sealed unsafe partial class GpuPicture
 				description.M21 = toCircle.M21;
 				description.M22 = toCircle.M22;
 
-				// The shader calculates with small numbers.
-				description.AnchorX = (int)Math.Max(-1e9, Math.Min(1e9, Math.Floor(centerX)));
-				description.AnchorY = (int)Math.Max(-1e9, Math.Min(1e9, Math.Floor(centerY)));
-				description.FractionX = (float)(centerX - description.AnchorX);
-				description.FractionY = (float)(centerY - description.AnchorY);
+				Anchor(ref description, centerX, centerY);
 				description.ScaleX = focus.X;
 				description.ScaleY = focus.Y;
+				return true;
+
+			case PathGradientPaint gradient when gradient.TryDescribeFan(out float[] triangles, out uint[]? colors, out float[]? factors, out double centerX, out double centerY, out float focus):
+				description.Kind = GpuPaintKind.Fan;
+				description.Offset = colors is null ? this.Table(factors!) : this.Table(colors);
+				description.Stride = this.Table(triangles);
+				description.A0 = triangles.Length / 8;
+				description.A1 = colors is null ? 0 : 1;
+				Anchor(ref description, centerX, centerY);
+				description.ScaleX = focus;
 				return true;
 
 			case ICopyPaintSource pixels when pixels.TryGetSource(out PixelBuffer source, out int dx, out int dy):
@@ -601,6 +611,15 @@ internal sealed unsafe partial class GpuPicture
 
 			default:
 				return false;
+		}
+
+		// The shader calculates with small numbers.
+		static void Anchor(ref GpuPaint description, double x, double y)
+		{
+			description.AnchorX = (int)Math.Max(-1e9, Math.Min(1e9, Math.Floor(x)));
+			description.AnchorY = (int)Math.Max(-1e9, Math.Min(1e9, Math.Floor(y)));
+			description.FractionX = (float)(x - description.AnchorX);
+			description.FractionY = (float)(y - description.AnchorY);
 		}
 	}
 

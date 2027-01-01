@@ -26,6 +26,7 @@ const SCALE_PICTURE = 8u;   // COPY_PICTURE times p.matrix or, when p.stride is 
 const LINE = 9u;            // A table by the position on a line,
 const CIRCLE = 10u;         // or between a point and a circle.
 const TILE = 11u;           // A texture, or pixels in data, on tiles.
+const FAN = 12u;            // Triangles around a point, with a colour per corner.
 
 const CONSTANT = 0x80000000u;
 
@@ -167,6 +168,35 @@ fn radial(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	return unpack(data[p.offset + u32((1.0 - r) * 1024.0 + 0.5)]);
 }
 
+// PathGradientPaint for a polygon: p.a.x triangles from p.stride on, and the colours (p.a.y is 1) or the factors by the
+// position between the edge and the centre.
+fn fan(p: Paint, x: vec2<i32>) -> vec4<f32> {
+	let d = vec2<f32>(x - p.anchor) + 0.5 - p.fraction;
+	let count = u32(p.a.x);
+	// The triangle the pixel is in, or the next one when it is on a side.
+	var best = 0u;
+	var most = -1e30;
+	var share = vec2<f32>(0.0);
+	for (var i = 0u; i < count; i++) {
+		let at = p.stride + 8u * i;
+		let s = vec2<f32>(dot(d, pair(at)), dot(d, pair(at + 2u)));
+		let least = min(s.x, s.y);
+		if (least > most && any(pair(at) != vec2<f32>(0.0))) { most = least; best = i; share = s; }
+	}
+	share = max(share, vec2<f32>(0.0));
+	let sum = share.x + share.y;
+	if (sum > 1.00001) { return vec4<f32>(0.0); }
+	let level = select((sum - p.scale.x) / (1.0 - p.scale.x), 0.0, p.scale.x >= 1.0);
+	let entry = p.offset + u32((1.0 - clamp(level, 0.0, 1.0)) * 1024.0 + 0.5);
+	if (p.a.y == 1) { return unpack(data[entry]); }
+	let next = select(best + 1u, 0u, best + 1u == count);
+	let edge = mix(channels(p.stride + 8u * best + 4u), channels(p.stride + 8u * next + 4u), select(0.0, share.y / sum, sum > 0.0));
+	return floor(mix(edge, channels(p.stride + 8u * count), number(entry)) + 0.5);
+}
+
+// A colour that is stored as the numbers A, R, G and B.
+fn channels(at: u32) -> vec4<f32> { return vec4<f32>(pair(at + 1u), number(at + 3u), number(at)); }
+
 // CanvasSpread: 0 stops at the ends, 1 repeats, 2 goes back and forth.
 fn spread(t: f32, how: u32) -> f32 {
 	if (how == 1u) { return t - floor(t); }
@@ -301,6 +331,7 @@ fn color(p: Paint, x: vec2<i32>) -> vec4<f32> {
 	if (p.kind == SAMPLE || p.kind == SAMPLE_PICTURE) { return sample(p, x); }
 	if (p.kind == TILE) { return tile(p, x); }
 	if (p.kind == CIRCLE) { return circle(p, x); }
+	if (p.kind == FAN) { return fan(p, x); }
 	return plain(p, x);
 }
 

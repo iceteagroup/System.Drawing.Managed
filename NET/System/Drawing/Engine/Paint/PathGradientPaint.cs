@@ -35,6 +35,9 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 	private const double RadialTolerance = 1.0 / TableSize;
 	private const float RadialEdge = (float)RadialTolerance + 1e-4f;
 
+	// The factors without a Blend: the same array for all paints, so that the GPU gets it once.
+	private static readonly float[] LinearFactors = Factors(null);
+
 	// The values of radial.
 	private const int RadialUnknown = 0;
 	private const int RadialNo = 1;
@@ -160,11 +163,7 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 			}
 			else
 			{
-				this.factorTable = new float[TableSize + 1];
-				for (int k = 0; k <= TableSize; k++)
-				{
-					this.factorTable[k] = description.Blend?.Evaluate(k / (float)TableSize) ?? k / (float)TableSize;
-				}
+				this.factorTable = description.Blend is { } blend ? Factors(blend) : LinearFactors;
 
 				this.vertexChannels = new float[n * 4];
 				for (int i = 0; i < n; i++)
@@ -237,9 +236,52 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 
 		PaintAffine m = this.toBrush;
 		toCircle = new Matrix3x2((float)(m.M11 / rx), (float)(m.M12 / ry), (float)(m.M21 / rx), (float)(m.M22 / ry), 0, 0);
-		double x = this.cx - m.X(0, 0), y = this.cy - m.Y(0, 0);
-		centerX = (((x * m.M22) - (y * m.M21)) / det) + 0.5 - this.pixelOffset;
-		centerY = (((y * m.M11) - (x * m.M12)) / det) + 0.5 - this.pixelOffset;
+		(centerX, centerY) = this.CenterInDevice(det);
+		return true;
+	}
+
+	/// <summary>
+	/// Describes the gradient of a polygon with few corners whose triangles around the centre point do not overlap.
+	/// </summary>
+	/// <param name="triangles">
+	/// Eight numbers per triangle: what an offset from the centre point in device pixels is multiplied with for its share
+	/// of the first corner (two numbers) and of the second one, and the premultiplied colour (ARGB) of the first corner.
+	/// The colour of the centre follows. The second corner is the first one of the next triangle.
+	/// </param>
+	/// <param name="colors">The premultiplied colours from the edge to the centre, 1025 of them, when the corners have the same one.</param>
+	/// <param name="factors">Else how much of the colour of the centre there is, from the edge to the centre.</param>
+	/// <param name="centerX">The centre point in device pixels, where the first pixel is from 0 to 1.</param>
+	/// <param name="centerY">See <paramref name="centerX"/>.</param>
+	/// <param name="focus">The part of the polygon around the centre point that has the colour of the centre.</param>
+	/// <returns><see langword="false"/> for all other gradients.</returns>
+	internal bool TryDescribeFan(out float[] triangles, out uint[]? colors, out float[]? factors, out double centerX, out double centerY, out float focus)
+	{
+		const int MaxTriangles = 32;
+		triangles = null!;
+		colors = this.colorTable;
+		factors = this.factorTable;
+		centerX = centerY = 0;
+		focus = (float)this.focusX;
+		PaintAffine m = this.toBrush;
+		double det = (m.M11 * m.M22) - (m.M12 * m.M21);
+		if (!this.valid || !this.IsSimpleFan || this.sectorCount > MaxTriangles || (this.gamma && colors is null) || det == 0)
+		{
+			return false;
+		}
+
+		triangles = new float[(8 * this.sectorCount) + 4];
+		for (int i = 0; i < this.sectorCount; i++)
+		{
+			Span<float> to = triangles.AsSpan(8 * i, 8);
+			to[0] = (float)(((m.M11 * this.e2y[i]) - (m.M12 * this.e2x[i])) * this.invDet[i]);
+			to[1] = (float)(((m.M21 * this.e2y[i]) - (m.M22 * this.e2x[i])) * this.invDet[i]);
+			to[2] = (float)(((this.e1x[i] * m.M12) - (this.e1y[i] * m.M11)) * this.invDet[i]);
+			to[3] = (float)(((this.e1x[i] * m.M22) - (this.e1y[i] * m.M21)) * this.invDet[i]);
+			this.vertexChannels?.AsSpan(4 * i, 4).CopyTo(to.Slice(4));
+		}
+
+		this.centerChannels.CopyTo(triangles, 8 * this.sectorCount);
+		(centerX, centerY) = this.CenterInDevice(det);
 		return true;
 	}
 
@@ -297,6 +339,25 @@ internal sealed class PathGradientPaint : IBlendingPaintSource
 
 			destination[i] = this.Shade(bx - this.cx, by - this.cy, ref sector);
 		}
+	}
+
+	private static float[] Factors(GradientBlend? blend)
+	{
+		float[] factors = new float[TableSize + 1];
+		for (int k = 0; k <= TableSize; k++)
+		{
+			factors[k] = blend?.Evaluate(k / (float)TableSize) ?? k / (float)TableSize;
+		}
+
+		return factors;
+	}
+
+	/// <summary>The centre point in device pixels, where the first pixel is from 0 to 1.</summary>
+	private (double X, double Y) CenterInDevice(double det)
+	{
+		PaintAffine m = this.toBrush;
+		double x = this.cx - m.X(0, 0), y = this.cy - m.Y(0, 0);
+		return ((((x * m.M22) - (y * m.M21)) / det) + 0.5 - this.pixelOffset, (((y * m.M11) - (x * m.M12)) / det) + 0.5 - this.pixelOffset);
 	}
 
 	/// <summary>The centre point in the unit circle of the ellipse that fills the bounds: (0, 0) in its middle.</summary>
