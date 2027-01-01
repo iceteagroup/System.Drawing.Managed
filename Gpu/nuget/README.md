@@ -48,7 +48,7 @@ Windows 11 with .NET Framework 4.8 in a 32-bit process:
 
 On .NET 10 the CPU is much faster: the same rotation takes 27 ms and the same blur 15 ms. There this small card brings no
 gain, and the package leaves the work on the CPU. A faster card needs less time, and the package measures that for you.
-On an Apple M1 the GPU takes over large bicubic rotations (22 ms instead of 31 ms at 3840 x 2160).
+On an Apple M1 the GPU takes over large bicubic rotations (21 ms instead of 32 ms at 3840 x 2160).
 
 ## Fine control
 
@@ -71,6 +71,10 @@ GpuAcceleration.GaussianBlur(photo, new Rectangle(0, 0, 3840, 2160), 24, BlurEdg
 GpuMode.Full draws the shapes, texts and images on the GPU too, and copies the pixels back when something reads them. It
 does not measure: scenes with many shapes and glows gain, windows full of text usually do not. So time your application with both settings; the
 [details](https://github.com/iceteagroup/System.Drawing.Managed/tree/main/Gpu#whole-pictures) say what to expect.
+
+With GpuMode.Full, SDM drew 15 of 15 animated demos faster than SkiaSharp on the same graphics card on a Windows PC
+(Radeon Pro WX 2100), and 14 of 15 on a Mac mini (Apple M1). Measured on January 1, 2027, at 1920 x 1080
+([all results](https://github.com/iceteagroup/sdm-benchmarks)).
 
 The first Auto setting starts and measures the GPU, once in the process and in the background: the call returns at once,
 and the CPU does the work for the few seconds it takes. The results are saved in a small file for each user, so later

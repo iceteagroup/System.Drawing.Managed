@@ -15,8 +15,10 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org), [WPF-NT](https:/
 
 - **Clean room.** The engine was written from scratch and is checked against more than 1,300 real GDI+
   reference images.
-- **Fast.** Usually several times faster than System.Drawing.Common (GDI+), and faster than SkiaSharp in most
-  workloads. It scales across threads instead of serializing on a global lock.
+- **Fast.** On a Windows PC it is faster than System.Drawing.Common (GDI+) in 89 of 91 tests, 3.8 times on average, and
+  faster than SkiaSharp in 82 of 95. On an Apple M1 it is faster than SkiaSharp in 83 of 95. Measured on
+  January 1, 2027, on the processor ([all results](https://github.com/iceteagroup/sdm-benchmarks)). It scales across
+  threads instead of serializing on a global lock.
 - **Server friendly.** Thread-safe across instances, with pooled buffers. Peak memory is on par with GDI+, and an
   idle process gives the memory back.
 - **Drop-in.** The same types and namespaces: Bitmap, Graphics, Font, GraphicsPath, Region,

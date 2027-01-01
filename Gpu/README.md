@@ -55,7 +55,7 @@ An operation also goes to the CPU when the GPU is busy with another thread: noth
 ### An example
 
 A small, old graphics card: an AMD Radeon Pro WX 2100 (2 GB) next to an Intel Core i7-8700K (6 cores) on Windows 11.
-Times in milliseconds with version 4.2.1-beta.12, on the CPU and as the package decides (median of three runs):
+Times in milliseconds, measured in December 2026 on the CPU and as the package decides (median of three runs):
 
 | Operation | Size | .NET 10: CPU | With the package | | .NET Framework 4.8, 32 bit: CPU | With the package | |
 |---|---|--:|--:|--:|--:|--:|--:|
@@ -74,7 +74,7 @@ for all of these operations, so the package leaves them on the CPU. .NET Framewo
 instructions, and there even this card is worth it. A faster card can win on .NET 10 too: the package measures it on
 each computer.
 
-An Apple M1 (Mac mini, macOS 27, .NET 10) is close: its GPU does a 4K bicubic rotation in 21.7 ms, against 30.8 ms on the
+An Apple M1 (Mac mini, macOS 27, .NET 10) is close: its GPU does a 4K bicubic rotation in 21.2 ms, against 32.0 ms on the
 CPU, and the package leaves the rest to the CPU. With saved results the GPU is ready there in 0.03 seconds.
 
 ## Whole pictures
@@ -95,10 +95,26 @@ it changes, is disposed, or 256 MB of others were drawn after it. A `Bitmap` ove
 `Graphics.Dispose`. `Graphics.Flush(FlushIntention.Sync)` waits until the GPU has drawn everything, and leaves the pixels there.
 
 It is never chosen for you, because it does not measure. On an Apple M1 at 1920 x 1080 it drew 15 animated games and
-effects in less time than the CPU, all of them, from 1.3 to 15 times as fast: many shapes, glows and gradients, kept on the
-GPU. With the pixels read back after every frame, windows full of text, enlarged photos and shadows took longer than on
-the CPU, and large rotated photos half to a third of the time. Time your application with both settings. These stay on the
-CPU:
+effects in less time than the CPU, all of them, from 1.2 to 7.9 times as fast: many shapes, glows and gradients, kept on the
+GPU. With the pixels read back after every frame, a data grid full of text took longer than on the CPU (2.5 ms against
+1.6 ms), and large photos took less: a fifth of the time to rotate them, a quarter to a third with a shadow, and 60% to
+enlarge them. Time your application with both settings.
+
+Compared with other libraries on the graphics card, measured on January 1, 2027:
+
+| SDM with `GpuMode.Full` against | Windows PC, Radeon Pro WX 2100 | Mac mini, Apple M1 |
+|---|--:|--:|
+| SkiaSharp, 15 animated demos at 1920 x 1080 | **15 of 15** | **14 of 15** |
+| SkiaSharp, drawing tests, picture kept on the GPU | **49 of 69** | **66 of 69** |
+| SkiaSharp, drawing tests, picture copied back | **67 of 69** | **64 of 69** |
+| ProGPU, drawing tests, picture kept on the GPU | **63 of 64** | **68 of 68** |
+| ProGPU, drawing tests, picture copied back | **66 of 66** | **68 of 68** |
+
+The numbers count the tests in which SDM is more than 5% faster. SkiaSharp's short times on the Radeon vary from run to
+run: against its fastest run, 49 of 69 becomes 40 of 69. The tests draw the same scene repeatedly, and SDM reuses shapes
+that are drawn again in the same place. [SDM-Benchmarks](https://github.com/iceteagroup/sdm-benchmarks) has the code and every result.
+
+These stay on the CPU:
 
 - Bitmaps with a clip or a size below 65,536 pixels (256 x 256), and bitmaps above 64 million pixels (16 million with `GpuMode.Auto`).
 - Pixel formats other than `Format32bppPArgb`, `Format32bppArgb` and `Format32bppRgb`.

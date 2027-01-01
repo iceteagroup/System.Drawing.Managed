@@ -15,8 +15,51 @@ It is the foundation of [WinForms-NT](https://winforms-nt.org), [WPF-NT](https:/
 It runs on .NET and .NET Framework.
 
 <p align="center">
-<a href="https://systemdrawing-nt.org"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/infographic/infographic-dark.svg"><img src="docs/images/infographic/infographic-light.svg" alt="System.Drawing-NT, New Technology for drawing in .NET. The newest: GDI+ is from 2001, Skia from 2008, Direct2D from 2009, SkiaSharp from 2016, System.Drawing-NT from 2026. The most complete: photos, animations, Photoshop and camera raw files, vectors, PDF documents and metafiles. New ways to draw: fluent calls, an MCP server, an adaptive GPU package and expressions. The fastest overall in our CPU benchmarks: on average 3.4x GDI+ and 1.7x SkiaSharp on Windows, 2.5x SkiaSharp on Linux; multithreaded, parallel, with bounded memory. Every platform: Windows, Linux, macOS, Android, iOS and the browser with WebAssembly. All managed code. Free and open source, MIT license." width="100%"></picture></a>
+<a href="https://systemdrawing-nt.org"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/infographic/infographic-dark.svg"><img src="docs/images/infographic/infographic-light.svg" alt="System.Drawing-NT, New Technology for drawing in .NET. The newest: GDI+ is from 2001, Skia from 2008, Direct2D from 2009, SkiaSharp from 2016, System.Drawing-NT from 2026. The most complete: photos, animations, Photoshop and camera raw files, vectors, PDF documents and metafiles. New ways to draw: fluent calls, an MCP server, an adaptive GPU package and expressions. The fastest overall in our CPU benchmarks: on average 3.8x GDI+ and 2.0x SkiaSharp on Windows, 1.8x SkiaSharp on a Mac; multithreaded, parallel, with bounded memory. Every platform: Windows, Linux, macOS, Android, iOS and the browser with WebAssembly. All managed code. Free and open source, MIT license." width="100%"></picture></a>
 </p>
+
+## Performance
+
+Measured on January 1, 2027, with every library on the same computer. There are two separate comparisons: drawing on the
+processor, and drawing on the graphics card with the optional [GPU package](Gpu/README.md).
+
+**On the processor: 95 drawing, text, image and JPEG tests**
+
+| Computer | Compared with | SDM is faster in | On average |
+|---|---|--:|--:|
+| Windows PC, Core i7-8700K | GDI+ | **89 of 91** | 3.8x |
+| Windows PC, Core i7-8700K | SkiaSharp 4 | **82 of 95** | 2.0x |
+| Mac mini, Apple M1 | SkiaSharp 4 | **83 of 95** | 1.8x |
+| Linux x64, cloud VM, 4 CPUs | SkiaSharp 4 | **94 of 95** | 2.9x |
+| Linux x64, cloud VM, 4 CPUs | SkiaSharp 3 | **83 of 95** | 1.6x |
+
+SkiaSharp 4 is slower than SkiaSharp 3 on Linux x64, so both are listed. GDI+ has no version of 4 of the tests. The
+average is the geometric mean.
+
+Some of the tests on the Windows PC, in milliseconds:
+
+| Test | SDM | GDI+ | SkiaSharp 4 |
+|---|--:|--:|--:|
+| Load, resize and save JPEG photos | **489** | 1618 | 1023 |
+| Draw text | **0.34** | 1.73 | 0.56 |
+| Fill 1,000 rectangles | **0.63** | 7.20 | 0.95 |
+| Rotate an image | **9.7** | 43.8 | 23.6 |
+| Render a vector map | **11.6** | 28.7 | 37.4 |
+| Draw a 4K window | **8.5** | 29.3 | 11.0 |
+
+**On the graphics card**, with `GpuMode.Full`, which an application has to switch on:
+
+| Compared with | Windows PC, Radeon Pro WX 2100 | Mac mini, Apple M1 |
+|---|--:|--:|
+| SkiaSharp on the GPU, 15 animated demos at 1920 x 1080 | **15 of 15** | **14 of 15** |
+| SkiaSharp on the GPU, drawing tests | **49 of 69** | **66 of 69** |
+| ProGPU, drawing tests | **63 of 64** | **68 of 68** |
+
+The numbers count the tests in which SDM is more than 5% faster and the picture stays on the graphics card. The tests draw
+the same scene repeatedly, and SDM reuses shapes that are drawn again in the same place.
+
+The [SDM-Benchmarks](https://github.com/iceteagroup/sdm-benchmarks) repository has the code, every result, and the reports for Linux ARM64,
+Android, iOS and WebAssembly.
 
 ## Image formats
 
