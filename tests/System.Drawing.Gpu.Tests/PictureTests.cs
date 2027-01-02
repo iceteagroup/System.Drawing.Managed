@@ -338,7 +338,8 @@ public class PictureTests : GpuTest
 			return;
 		}
 
-		ComparePictures(PixelFormat.Format32bppPArgb, Drawings[name], 2, start);
+		// The GPU draws a shadow as a shape with a blur: as close as ShadowTests asks for.
+		ComparePictures(PixelFormat.Format32bppPArgb, Drawings[name], name == "blurred layer" ? 3 : 2, start);
 	}
 
 	[Theory]
