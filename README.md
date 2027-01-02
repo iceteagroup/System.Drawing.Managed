@@ -6,6 +6,8 @@
 
 # System.Drawing.Managed
 
+**Release date: January 12, 2027**
+
 Fully managed replacement for System.Drawing.Common with its own imaging, drawing, text, SVG and metafile engine.
 
 It is the foundation of [WinForms-NT](https://winforms-nt.org), [WPF-NT](https://wpf-nt.org) and
