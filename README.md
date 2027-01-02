@@ -638,9 +638,17 @@ ImageEffects.ApplyOpacityMask(layer, new Rectangle(0, 0, layer.Width, layer.Heig
 
 // A toolbar of glass over what is drawn so far, with symbols that stay readable.
 RectangleF bar = new(16, 16, 320, 44);
-bool dark = ImageEffects.MeasureBrightness(g, bar) < 0.42f;
+dark = GlassStyle.IsDarkOver(ImageEffects.MeasureBrightness(g, bar) ?? 1, dark);  // dark: a field, as it was before
 ImageEffects.DrawGlass(g, bar, cornerRadius: 22, dark ? GlassStyle.Dark : GlassStyle.Light);
 DrawSymbols(g, bar, dark ? Color.White : Color.Black);
+
+// A plate of brushed brass.
+MetalStyle brass = new() { Color = Color.FromArgb(217, 178, 90) };
+ImageEffects.DrawMetal(g, new RectangleF(16, 80, 320, 120), cornerRadius: 16, brass);
+DrawTitle(g, brass.IsDark ? Color.White : Color.Black);
+
+// Walnut, and the same for carbon fiber, leather, paper, stone, plastic, a soft and a holographic surface.
+ImageEffects.DrawWood(g, new RectangleF(16, 220, 320, 120), cornerRadius: 16, new WoodStyle { Color = Color.FromArgb(104, 66, 42) });
 ```
 
 | Member | What it does |
@@ -649,7 +657,9 @@ DrawSymbols(g, bar, dark ? Color.White : Color.Black);
 | `GaussianBlur(Bitmap, Rectangle, float, BlurEdgeMode edgeMode)` | Same; `BlurEdgeMode.Duplicate` repeats the edge pixels of the area instead (no faded edges, for backdrops). |
 | `DropShadow(Graphics graphics, GraphicsPath shape, Color color, float blurRadius, PointF offset)` | Draws the blurred shadow of the shape, moved by `offset`, with the clip and compositing settings of the graphics. |
 | `ApplyOpacityMask(Bitmap bitmap, Rectangle area, Brush mask)` | Multiplies the pixels of `area` by the alpha of `mask` painted over it. |
-| `DrawGlass(Graphics graphics, RectangleF bounds, float cornerRadius, GlassStyle style)` | Lays a piece of glass over the picture: it blurs what is behind it, bends it at the rounded edge, and has a tint, a lit rim and a shadow. |
+| `DrawGlass(Graphics graphics, RectangleF bounds, float cornerRadius, GlassStyle style)` | Lays a piece of glass over the picture: it blurs what is behind it, bends it at the rounded edge, and has a tint, a lit rim and a shadow. `GlassStyle` has `Light`, `Dark`, `FrostedLight`, `FrostedDark`, `AcrylicLight` and `AcrylicDark`. |
+| `DrawMetal`, `DrawWood`, `DrawCarbonFiber`, `DrawLeather`, `DrawPaper`, `DrawStone`, `DrawPlastic`, `DrawSoft`, `DrawHolographic` `(Graphics graphics, RectangleF bounds, float cornerRadius, style = null)` | Draws a rounded plate of the material, with light on it and a shadow. The styles (`MetalStyle`, `WoodStyle`, ...) have a `Color`, `Highlight` and shadow, and tell with `IsDark` whether white text is easier to read on it; `MetalStyle.Polished`, `LeatherStyle.Stitched`, `StoneStyle.Pattern`, `PlasticStyle.Matte` and `SoftStyle.Pressed` vary it. |
+| `DrawSurface(Graphics graphics, RectangleF bounds, float cornerRadius, SurfaceStyle style)` | Draws the plate of whichever of these styles it gets. |
 | `MeasureBrightness(Graphics graphics, RectangleF bounds)` | How bright the picture is in the area, from 0 to 1, or `null` where there is none to read. |
 
 - **Radius**: the standard deviation in pixels, as the CSS `blur()` radius and the SVG `stdDeviation`; up to
