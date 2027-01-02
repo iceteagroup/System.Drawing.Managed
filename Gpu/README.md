@@ -90,7 +90,8 @@ The GPU draws antialiased rectangles, rounded rectangles, ellipses and straight 
 (`Graphics.BlurRadius`). SDM works out the edges of other paths, the clip and the glyphs on the CPU. The GPU does all
 colours, gradients, blending, images and blurs, for all shapes of a picture together. The pixels stay there until something reads them: `LockBits`,
 `GetPixel`, `Save`, or drawing the bitmap into one that is in memory. A bitmap drawn into another one on the GPU, such as
-a layer, is not copied back at all. `ImageEffects.ApplyOpacityMask` on all of a layer leaves it there too. A bitmap in memory that is drawn repeatedly, such as a photo, gets a copy on the GPU until
+a layer, is not copied back at all. `ImageEffects.ApplyOpacityMask` on all of a layer leaves it there too, and so do
+`ImageEffects.DrawGlass` and `ImageEffects.MeasureBrightness`, which only copies one number back. A bitmap in memory that is drawn repeatedly, such as a photo, gets a copy on the GPU until
 it changes, is disposed, or 256 MB of others were drawn after it. A `Bitmap` over your own memory (`scan0`) is complete after `Graphics.Flush` and
 `Graphics.Dispose`. `Graphics.Flush(FlushIntention.Sync)` waits until the GPU has drawn everything, and leaves the pixels there.
 

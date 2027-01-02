@@ -13,7 +13,7 @@ internal sealed unsafe partial class GpuDevice
 	private const int MaxBetween = 4;
 	private const int MinBetween = 1 << 16;
 
-	private static readonly string[] FilterPrograms = { "fsColumns", "fsRows", "fsReduce", "fsSpreadX", "fsSpreadY", "fsEnlarge" };
+	private static readonly string[] FilterPrograms = { "fsColumns", "fsRows", "fsReduce", "fsSpreadX", "fsSpreadY", "fsEnlarge", "fsGlass" };
 
 	private readonly (nint Pipeline, nint Layout)[] filters = new (nint, nint)[FilterPrograms.Length];
 
@@ -28,6 +28,7 @@ internal sealed unsafe partial class GpuDevice
 		SpreadX,
 		SpreadY,
 		Enlarge,
+		Glass,
 	}
 
 	/// <summary>Records the blur of an area of a texture, in place.</summary>
@@ -39,38 +40,66 @@ internal sealed unsafe partial class GpuDevice
 	/// <param name="opaque">Whether the picture has no alpha.</param>
 	public void Blur(GpuTexture texture, Rectangle area, int boxSize, BlurEdge edge, uint? tint, bool opaque)
 	{
+		GpuStep last = new() { Place = area, Flags = (tint is null ? 0 : GpuStep.Tinted) | (opaque ? GpuStep.Opaque : 0) };
+		if (tint is { } c)
+		{
+			last.Tint = Channels(c);
+		}
+
+		this.Blur(texture, area, boxSize, edge, Filter.Enlarge, last, texture, Array.Empty<float>());
+	}
+
+	/// <summary>Records drawing glass.</summary>
+	/// <param name="picture">The picture behind it.</param>
+	/// <param name="layer">What gets the glass, in all of its pixels.</param>
+	/// <param name="job">The glass; the GPU can do its blur (<see cref="GpuOperations.Supports(float)"/>).</param>
+	public void Glass(GpuTexture picture, GpuTexture layer, in GlassJob job)
+	{
+		GpuStep last = new()
+		{
+			Place = new Rectangle(Point.Empty, job.Bounds.Size),
+			Area = new Rectangle(job.Bounds.X - job.Area.X, job.Bounds.Y - job.Area.Y, job.Area.Width, job.Area.Height),
+			Tint = Channels(job.Tint),
+		};
+		float[] numbers = { job.Radius, job.Edge, job.Depth, job.Highlight, Math.Min(job.Saturation, 16F), job.Scale };
+		this.Blur(picture, job.Area, GpuOperations.BoxSize(job.Deviation), BlurEdge.Duplicate, Filter.Glass, last, layer, numbers);
+	}
+
+	private static System.Numerics.Vector4 Channels(uint c) => new System.Numerics.Vector4((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, c >> 24) / 255F;
+
+	/// <summary>Records the passes of a blur; the last one takes the reduced result to a target, with numbers of its own.</summary>
+	private void Blur(GpuTexture texture, Rectangle area, int boxSize, BlurEdge edge, Filter filter, GpuStep last, GpuTexture target, float[] more)
+	{
 		int reduction = GpuBlurAxis.Reduction(boxSize);
 		GpuBlurAxis x = GpuBlurAxis.Get(area.Width, boxSize, reduction, edge == BlurEdge.Duplicate), y = GpuBlurAxis.Get(area.Height, boxSize, reduction, edge == BlurEdge.Duplicate);
 		int padding = x.Padding;
 		Rectangle all = new(0, 0, x.Texels + (2 * padding), y.Texels + (2 * padding));
 		GpuTexture first = this.Between(0, all.Size), second = this.Between(1, all.Size);
 		GpuStep[] steps = new GpuStep[4];
-		steps[0] = steps[3] = new GpuStep { ScaleX = reduction, ScaleY = reduction, Padding = padding };
+		steps[0] = new GpuStep { ScaleX = reduction, ScaleY = reduction, Padding = padding };
 		steps[0].Area = area;
 		steps[0].Place = all;
 		steps[0].Taps = new Size(Math.Max(1, reduction / 2), Math.Max(1, reduction / 2));
 		steps[1] = Spread(x, 0, all);
 		steps[2] = Spread(y, x.Numbers.Length, all);
-		steps[3].Place = area;
-		steps[3].Flags = (tint is null ? 0 : GpuStep.Tinted) | (opaque ? GpuStep.Opaque : 0);
-		if (tint is { } c)
-		{
-			steps[3].Tint = new System.Numerics.Vector4((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, c >> 24) / 255F;
-		}
-
-		float[] weights = new float[x.Numbers.Length + y.Numbers.Length];
+		last.ScaleX = last.ScaleY = reduction;
+		last.Padding = padding;
+		last.First = x.Numbers.Length + y.Numbers.Length;
+		steps[3] = last;
+		float[] weights = new float[last.First + more.Length];
 		x.Numbers.CopyTo(weights, 0);
 		y.Numbers.CopyTo(weights, x.Numbers.Length);
+		more.CopyTo(weights, last.First);
 		SetTarget(ref steps[0], first);
 		SetTarget(ref steps[1], second);
 		SetTarget(ref steps[2], first);
-		SetTarget(ref steps[3], texture);
+		SetTarget(ref steps[3], target);
 		this.UploadList("steps", steps, steps.Length);
 		this.UploadList("numbers", weights, weights.Length);
 		this.Pass(Filter.Reduce, 0, texture, first);
 		this.Pass(Filter.SpreadX, 1, first, second);
 		this.Pass(Filter.SpreadY, 2, second, first);
-		this.Pass(Filter.Enlarge, 3, first, texture);
+		this.Pass(filter, 3, first, target);
 
 		static GpuStep Spread(GpuBlurAxis axis, int first, Rectangle place) => new()
 		{
@@ -125,7 +154,7 @@ internal sealed unsafe partial class GpuDevice
 		nint module = this.Module("filter.wgsl");
 		for (int i = 0; i < FilterPrograms.Length; i++)
 		{
-			this.filters[i] = this.RenderPipeline(module, FilterPrograms[i], (Filter)i is Filter.Rows or Filter.Enlarge ? Bgra8 : Rgba16Float, null);
+			this.filters[i] = this.RenderPipeline(module, FilterPrograms[i], (Filter)i is Filter.Rows or Filter.Enlarge or Filter.Glass ? Bgra8 : Rgba16Float, null);
 		}
 
 		wgpuShaderModuleRelease(module);
@@ -168,7 +197,7 @@ internal sealed unsafe partial class GpuDevice
 		BindGroupEntry* entries = stackalloc BindGroupEntry[5];
 		int count = 0;
 		entries[count++] = this.Part(0, "steps");
-		if (filter is Filter.SpreadX or Filter.SpreadY)
+		if (filter is Filter.SpreadX or Filter.SpreadY or Filter.Glass)
 		{
 			entries[count++] = this.Part(1, "numbers");
 		}

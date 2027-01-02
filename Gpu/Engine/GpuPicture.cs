@@ -342,6 +342,91 @@ internal sealed unsafe partial class GpuPicture : PictureCanvas
 		}
 	}
 
+	/// <summary>Draws glass over this picture into another, blank one.</summary>
+	/// <returns><see langword="false"/> when nothing changed.</returns>
+	public bool Glass(GpuPicture layer, in GlassJob job)
+	{
+		if (!this.engine.Take(this.gpu))
+		{
+			return false;
+		}
+
+		GlassJob glass = job;
+		try
+		{
+			return !this.closed && !layer.closed && this.engine.Run(() =>
+			{
+				this.Draw(glass.Area);
+				layer.texture ??= this.gpu.Rent(layer.whole.Width, layer.whole.Height);
+				this.gpu.BeginPicture();
+				this.gpu.Glass(this.texture!, layer.texture, glass);
+				this.gpu.EndPicture();
+				layer.blank = false;
+				layer.resident = layer.dirty = layer.whole;
+				this.engine.Count();
+			});
+		}
+		finally
+		{
+			this.engine.Exit();
+		}
+	}
+
+	/// <summary>Returns the mean brightness of an area (<see cref="System.Drawing.Imaging.ImageEffects.MeasureBrightness"/>).</summary>
+	/// <returns><see langword="null"/> when the device failed.</returns>
+	public float? Measure(Rectangle area)
+	{
+		GpuRead? read = null;
+		if (this.engine.Take(this.gpu))
+		{
+			try
+			{
+				this.engine.Run(() =>
+				{
+					if (!this.closed)
+					{
+						this.Draw(area);
+						read = this.gpu.Read(this.texture!, area);
+					}
+				});
+			}
+			finally
+			{
+				this.engine.Exit();
+			}
+		}
+
+		if (read is null)
+		{
+			return null;
+		}
+
+		// Other threads can draw while this one waits.
+		long sum = 0;
+		bool complete = this.engine.Run(this.gpu, () =>
+		{
+			byte* pixels = read.Wait(this.engine.IsShared);
+			for (int y = 0; y < area.Height; y++)
+			{
+				foreach (uint c in new ReadOnlySpan<uint>(pixels + ((long)y * read.Stride), area.Width))
+				{
+					sum += System.Drawing.Imaging.ImageEffects.Gray(c);
+				}
+			}
+		});
+		if (this.engine.Take(this.gpu))
+		{
+			this.gpu.Return(read);
+			this.engine.Exit();
+		}
+		else
+		{
+			read.Free();
+		}
+
+		return complete ? sum / (255F * 256F * area.Width * area.Height) : null;
+	}
+
 	/// <summary>Blurs with the arithmetic of the CPU, which <see cref="GpuMode.Auto"/> promises. It takes several times longer.</summary>
 	private void BlurExactly(Rectangle area, float deviation, BlurEdge edge, uint? tint)
 	{
