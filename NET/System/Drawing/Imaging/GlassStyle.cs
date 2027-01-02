@@ -21,6 +21,18 @@ namespace System.Drawing.Imaging
 		/// <summary>Gets a new style for white symbols, over something dark.</summary>
 		public static GlassStyle Dark => new() { Tint = Color.FromArgb(84, 42, 48, 64) };
 
+		/// <summary>Gets a new style of frosted glass for a panel with black text, which can be read over anything.</summary>
+		public static GlassStyle FrostedLight => new() { BlurRadius = 8F, Tint = Color.FromArgb(132, 250, 251, 255) };
+
+		/// <summary>Gets a new style of frosted glass for a panel with white text, which can be read over anything.</summary>
+		public static GlassStyle FrostedDark => new() { BlurRadius = 8F, Tint = Color.FromArgb(150, 36, 38, 46) };
+
+		/// <summary>Gets a new style of acrylic for black text: a strong blur and a tint, flat, without the bent edge and the light of glass.</summary>
+		public static GlassStyle AcrylicLight => Acrylic(Color.FromArgb(150, 249, 249, 249));
+
+		/// <summary>Gets a new style of acrylic for white text: a strong blur and a tint, flat, without the bent edge and the light of glass.</summary>
+		public static GlassStyle AcrylicDark => Acrylic(Color.FromArgb(160, 40, 40, 40));
+
 		/// <summary>Gets or sets the standard deviation of the blur of what is behind the glass. 0 is clear glass.</summary>
 		/// <exception cref="ArgumentOutOfRangeException">The value is negative or not a number.</exception>
 		public float BlurRadius
@@ -87,6 +99,34 @@ namespace System.Drawing.Imaging
 				(3F * this.blurRadius) + 2F,
 				this.ShadowColor.A == 0 ? 0F : (3F * this.shadowRadius) + 2F + Math.Max(Math.Abs(this.ShadowOffset.X), Math.Abs(this.ShadowOffset.Y)));
 
-		private static float Check(float value, string name) => value >= 0F && !float.IsPositiveInfinity(value) ? value : throw new ArgumentOutOfRangeException(name);
+		/// <summary>Returns the colour between two tints, for glass that fades from light to dark.</summary>
+		/// <param name="from">The tint at 0.</param>
+		/// <param name="to">The tint at 1.</param>
+		/// <param name="amount">How far it is, from 0 to 1.</param>
+		/// <returns>The tint.</returns>
+		public static Color MixTint(Color from, Color to, float amount)
+		{
+			amount = amount > 0F ? Math.Min(amount, 1F) : 0F;
+			int Mix(byte a, byte b) => (int)MathF.Round(a + ((b - a) * amount));
+			return Color.FromArgb(Mix(from.A, to.A), Mix(from.R, to.R), Mix(from.G, to.G), Mix(from.B, to.B));
+		}
+
+		/// <summary>
+		/// Returns whether glass should be dark, with white symbols, over a picture. Between dark and bright it stays as it is,
+		/// so that it does not flicker while the picture moves.
+		/// </summary>
+		/// <param name="brightness">How bright the picture is (<see cref="ImageEffects.MeasureBrightness"/>).</param>
+		/// <param name="isDark">Whether the glass is dark now.</param>
+		/// <param name="tint">A tint that stays the same over every picture, which counts too; none by default.</param>
+		/// <returns><see langword="true"/> for dark glass.</returns>
+		public static bool IsDarkOver(float brightness, bool isDark, Color tint = default)
+		{
+			float opacity = tint.A / 255F, own = ((0.299F * tint.R) + (0.587F * tint.G) + (0.114F * tint.B)) / 255F;
+			return (brightness * (1F - opacity)) + (own * opacity) < (isDark ? 0.5F : 0.36F);
+		}
+
+		private static GlassStyle Acrylic(Color tint) => new() { BlurRadius = 20F, EdgeWidth = 0F, Refraction = 0F, Highlight = 0F, Saturation = 1.25F, Tint = tint };
+
+		internal static float Check(float value, string name) => value >= 0F && !float.IsPositiveInfinity(value) ? value : throw new ArgumentOutOfRangeException(name);
 	}
 }

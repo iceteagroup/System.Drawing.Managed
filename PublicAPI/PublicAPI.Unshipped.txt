@@ -1,6 +1,4 @@
 #nullable enable
-static System.Drawing.Imaging.WindowPresenter.CanPresent(System.Drawing.Bitmap! bitmap) -> bool
-static System.Drawing.Imaging.WindowPresenter.TryMovePixels(System.Drawing.Bitmap! bitmap, System.Drawing.Rectangle area, int dx, int dy) -> bool
 System.Drawing.Barcodes.Barcode
 System.Drawing.Barcodes.Barcode.Columns.get -> int
 System.Drawing.Barcodes.Barcode.Draw(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, System.Drawing.Barcodes.BarcodeStyle? style = null) -> void
@@ -118,15 +116,81 @@ System.Drawing.Graphics.DrawHtml(string? html, System.Drawing.Font! font, System
 System.Drawing.Graphics.DrawMarkdown(string? text, System.Drawing.Font! font, System.Drawing.RectangleF bounds, System.Drawing.Markup.MarkupStyle? style = null) -> void
 System.Drawing.Graphics.MeasureHtml(string? html, System.Drawing.Font! font, float width, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.SizeF
 System.Drawing.Graphics.MeasureMarkdown(string? text, System.Drawing.Font! font, float width, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.SizeF
+System.Drawing.Imaging.CarbonFiberStyle
+System.Drawing.Imaging.CarbonFiberStyle.CarbonFiberStyle() -> void
+System.Drawing.Imaging.GlassStyle
+System.Drawing.Imaging.GlassStyle.BlurRadius.get -> float
+System.Drawing.Imaging.GlassStyle.BlurRadius.set -> void
+System.Drawing.Imaging.GlassStyle.EdgeWidth.get -> float
+System.Drawing.Imaging.GlassStyle.EdgeWidth.set -> void
+System.Drawing.Imaging.GlassStyle.GlassStyle() -> void
+System.Drawing.Imaging.GlassStyle.Highlight.get -> float
+System.Drawing.Imaging.GlassStyle.Highlight.set -> void
+System.Drawing.Imaging.GlassStyle.Margin.get -> float
+System.Drawing.Imaging.GlassStyle.Refraction.get -> float
+System.Drawing.Imaging.GlassStyle.Refraction.set -> void
+System.Drawing.Imaging.GlassStyle.Saturation.get -> float
+System.Drawing.Imaging.GlassStyle.Saturation.set -> void
+System.Drawing.Imaging.GlassStyle.ShadowColor.get -> System.Drawing.Color
+System.Drawing.Imaging.GlassStyle.ShadowColor.set -> void
+System.Drawing.Imaging.GlassStyle.ShadowOffset.get -> System.Drawing.PointF
+System.Drawing.Imaging.GlassStyle.ShadowOffset.set -> void
+System.Drawing.Imaging.GlassStyle.ShadowRadius.get -> float
+System.Drawing.Imaging.GlassStyle.ShadowRadius.set -> void
+System.Drawing.Imaging.GlassStyle.Tint.get -> System.Drawing.Color
+System.Drawing.Imaging.GlassStyle.Tint.set -> void
+System.Drawing.Imaging.HolographicStyle
+System.Drawing.Imaging.HolographicStyle.HolographicStyle() -> void
+System.Drawing.Imaging.LeatherStyle
+System.Drawing.Imaging.LeatherStyle.LeatherStyle() -> void
+System.Drawing.Imaging.LeatherStyle.Stitched.get -> bool
+System.Drawing.Imaging.LeatherStyle.Stitched.set -> void
+System.Drawing.Imaging.MetalStyle
+System.Drawing.Imaging.MetalStyle.MetalStyle() -> void
+System.Drawing.Imaging.MetalStyle.Polished.get -> bool
+System.Drawing.Imaging.MetalStyle.Polished.set -> void
+System.Drawing.Imaging.PaperStyle
+System.Drawing.Imaging.PaperStyle.PaperStyle() -> void
+System.Drawing.Imaging.PlasticStyle
+System.Drawing.Imaging.PlasticStyle.Matte.get -> bool
+System.Drawing.Imaging.PlasticStyle.Matte.set -> void
+System.Drawing.Imaging.PlasticStyle.PlasticStyle() -> void
 System.Drawing.Imaging.PresentResult
 System.Drawing.Imaging.PresentResult.InMemory = 0 -> System.Drawing.Imaging.PresentResult
 System.Drawing.Imaging.PresentResult.NotVisible = 3 -> System.Drawing.Imaging.PresentResult
 System.Drawing.Imaging.PresentResult.PixelsLost = 2 -> System.Drawing.Imaging.PresentResult
 System.Drawing.Imaging.PresentResult.Shown = 1 -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.SoftStyle
+System.Drawing.Imaging.SoftStyle.Pressed.get -> bool
+System.Drawing.Imaging.SoftStyle.Pressed.set -> void
+System.Drawing.Imaging.SoftStyle.SoftStyle() -> void
+System.Drawing.Imaging.StonePattern
+System.Drawing.Imaging.StonePattern.Concrete = 2 -> System.Drawing.Imaging.StonePattern
+System.Drawing.Imaging.StonePattern.Marble = 0 -> System.Drawing.Imaging.StonePattern
+System.Drawing.Imaging.StonePattern.Slate = 1 -> System.Drawing.Imaging.StonePattern
+System.Drawing.Imaging.StoneStyle
+System.Drawing.Imaging.StoneStyle.Pattern.get -> System.Drawing.Imaging.StonePattern
+System.Drawing.Imaging.StoneStyle.Pattern.set -> void
+System.Drawing.Imaging.StoneStyle.StoneStyle() -> void
+System.Drawing.Imaging.SurfaceStyle
+System.Drawing.Imaging.SurfaceStyle.Color.get -> System.Drawing.Color
+System.Drawing.Imaging.SurfaceStyle.Color.set -> void
+System.Drawing.Imaging.SurfaceStyle.Highlight.get -> float
+System.Drawing.Imaging.SurfaceStyle.Highlight.set -> void
+System.Drawing.Imaging.SurfaceStyle.IsDark.get -> bool
+System.Drawing.Imaging.SurfaceStyle.Margin.get -> float
+System.Drawing.Imaging.SurfaceStyle.ShadowColor.get -> System.Drawing.Color
+System.Drawing.Imaging.SurfaceStyle.ShadowColor.set -> void
+System.Drawing.Imaging.SurfaceStyle.ShadowOffset.get -> System.Drawing.PointF
+System.Drawing.Imaging.SurfaceStyle.ShadowOffset.set -> void
+System.Drawing.Imaging.SurfaceStyle.ShadowRadius.get -> float
+System.Drawing.Imaging.SurfaceStyle.ShadowRadius.set -> void
 System.Drawing.Imaging.WindowPresenter
 System.Drawing.Imaging.WindowPresenter.Dispose() -> void
 System.Drawing.Imaging.WindowPresenter.TryPresent(System.Drawing.Bitmap! bitmap) -> System.Drawing.Imaging.PresentResult
 System.Drawing.Imaging.WindowPresenter.TryPresent(System.Drawing.Bitmap! bitmap, System.Drawing.Rectangle area) -> System.Drawing.Imaging.PresentResult
+System.Drawing.Imaging.WoodStyle
+System.Drawing.Imaging.WoodStyle.WoodStyle() -> void
 System.Drawing.Markup.MarkupDocument
 System.Drawing.Markup.MarkupDocument.Append(string! text) -> void
 System.Drawing.Markup.MarkupDocument.Draw(System.Drawing.Graphics! graphics, System.Drawing.PointF location) -> void
@@ -149,6 +213,14 @@ System.Drawing.Markup.MarkupDocument.SelectionStart.get -> int
 System.Drawing.Markup.MarkupDocument.SetImage(string! source, System.Drawing.Image? image) -> void
 System.Drawing.Markup.MarkupDocument.Size.get -> System.Drawing.SizeF
 System.Drawing.Markup.MarkupDocument.TextLength.get -> int
+System.Drawing.Markup.MarkupHighlight
+System.Drawing.Markup.MarkupHighlight.BackColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupHighlight.FontStyle.get -> System.Drawing.FontStyle
+System.Drawing.Markup.MarkupHighlight.ForeColor.get -> System.Drawing.Color
+System.Drawing.Markup.MarkupHighlight.Length.get -> int
+System.Drawing.Markup.MarkupHighlight.MarkupHighlight() -> void
+System.Drawing.Markup.MarkupHighlight.MarkupHighlight(int start, int length, System.Drawing.Color foreColor, System.Drawing.FontStyle fontStyle = System.Drawing.FontStyle.Regular, System.Drawing.Color backColor = default(System.Drawing.Color)) -> void
+System.Drawing.Markup.MarkupHighlight.Start.get -> int
 System.Drawing.Markup.MarkupLink
 System.Drawing.Markup.MarkupLink.Length.get -> int
 System.Drawing.Markup.MarkupLink.Start.get -> int
@@ -171,6 +243,8 @@ System.Drawing.Markup.MarkupStyle.BorderColor.get -> System.Drawing.Color
 System.Drawing.Markup.MarkupStyle.BorderColor.set -> void
 System.Drawing.Markup.MarkupStyle.CodeBackColor.get -> System.Drawing.Color
 System.Drawing.Markup.MarkupStyle.CodeBackColor.set -> void
+System.Drawing.Markup.MarkupStyle.CodeHighlighter.get -> System.Func<string!, string!, System.Collections.Generic.IEnumerable<System.Drawing.Markup.MarkupHighlight>?>?
+System.Drawing.Markup.MarkupStyle.CodeHighlighter.set -> void
 System.Drawing.Markup.MarkupStyle.ForeColor.get -> System.Drawing.Color
 System.Drawing.Markup.MarkupStyle.ForeColor.set -> void
 System.Drawing.Markup.MarkupStyle.ImageResolver.get -> System.Func<string!, System.Drawing.Image?>?
@@ -189,16 +263,6 @@ System.Drawing.Markup.MarkupStyle.SelectionColor.get -> System.Drawing.Color
 System.Drawing.Markup.MarkupStyle.SelectionColor.set -> void
 System.Drawing.Markup.MarkupStyle.StyleSheet.get -> string?
 System.Drawing.Markup.MarkupStyle.StyleSheet.set -> void
-System.Drawing.Markup.MarkupHighlight
-System.Drawing.Markup.MarkupHighlight.BackColor.get -> System.Drawing.Color
-System.Drawing.Markup.MarkupHighlight.FontStyle.get -> System.Drawing.FontStyle
-System.Drawing.Markup.MarkupHighlight.ForeColor.get -> System.Drawing.Color
-System.Drawing.Markup.MarkupHighlight.Length.get -> int
-System.Drawing.Markup.MarkupHighlight.MarkupHighlight() -> void
-System.Drawing.Markup.MarkupHighlight.MarkupHighlight(int start, int length, System.Drawing.Color foreColor, System.Drawing.FontStyle fontStyle = System.Drawing.FontStyle.Regular, System.Drawing.Color backColor = default(System.Drawing.Color)) -> void
-System.Drawing.Markup.MarkupHighlight.Start.get -> int
-System.Drawing.Markup.MarkupStyle.CodeHighlighter.get -> System.Func<string!, string!, System.Collections.Generic.IEnumerable<System.Drawing.Markup.MarkupHighlight>?>?
-System.Drawing.Markup.MarkupStyle.CodeHighlighter.set -> void
 System.Drawing.Markup.MarkupStyle.TagHandlers.get -> System.Collections.Generic.IDictionary<string!, System.Func<System.Drawing.Markup.MarkupTag!, System.Drawing.Markup.MarkupTagContent?>!>!
 System.Drawing.Markup.MarkupTag
 System.Drawing.Markup.MarkupTag.Attributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
@@ -261,6 +325,7 @@ static System.Drawing.Barcodes.Barcode.Create(string! text, System.Drawing.Barco
 static System.Drawing.Comparison.ImageComparer.Compare(System.Drawing.Image! expected, System.Drawing.Image! actual, System.Drawing.Comparison.ImageComparerOptions? options = null) -> System.Drawing.Comparison.ImageComparisonResult!
 static System.Drawing.Comparison.ImageComparer.Find(System.Drawing.Image! image, System.Drawing.Image! picture, System.Drawing.Comparison.ImageSearchOptions? options = null) -> System.Collections.Generic.IReadOnlyList<System.Drawing.Comparison.ImageMatch!>!
 static System.Drawing.Comparison.ImageComparer.GetStructuralSimilarity(System.Drawing.Image! expected, System.Drawing.Image! actual) -> double
+static System.Drawing.Fluent.GraphicsFluentExtensions.AdditiveBlending(this System.Drawing.Graphics! graphics, bool value = true) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Rectangle rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.RectangleF rect, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Arc(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, float x, float y, float width, float height, float startAngle, float sweepAngle) -> System.Drawing.Graphics!
@@ -273,6 +338,7 @@ static System.Drawing.Fluent.GraphicsFluentExtensions.Beziers(this System.Drawin
 static System.Drawing.Fluent.GraphicsFluentExtensions.Beziers(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.Point[]! points) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Beziers(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.Point> points) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Beziers(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
+static System.Drawing.Fluent.GraphicsFluentExtensions.BlurRadius(this System.Drawing.Graphics! graphics, float value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Clip(this System.Drawing.Graphics! graphics, System.Drawing.Region! value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.ClipOut(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.GraphicsPath! path) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.ClipOut(this System.Drawing.Graphics! graphics, System.Drawing.Rectangle rect) -> System.Drawing.Graphics!
@@ -308,8 +374,6 @@ static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Dr
 static System.Drawing.Fluent.GraphicsFluentExtensions.ClosedCurve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, params System.ReadOnlySpan<System.Drawing.PointF> points) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CompositingMode(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.CompositingMode value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CompositingQuality(this System.Drawing.Graphics! graphics, System.Drawing.Drawing2D.CompositingQuality value) -> System.Drawing.Graphics!
-static System.Drawing.Fluent.GraphicsFluentExtensions.AdditiveBlending(this System.Drawing.Graphics! graphics, bool value = true) -> System.Drawing.Graphics!
-static System.Drawing.Fluent.GraphicsFluentExtensions.BlurRadius(this System.Drawing.Graphics! graphics, float value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CrispRoundedRectangles(this System.Drawing.Graphics! graphics, bool value = true) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.CssTextOptions(this System.Drawing.Graphics! graphics, System.Drawing.Text.CssTextOptions? value) -> System.Drawing.Graphics!
 static System.Drawing.Fluent.GraphicsFluentExtensions.Curve(this System.Drawing.Graphics! graphics, System.Drawing.Pen! pen, System.Drawing.PointF[]! points) -> System.Drawing.Graphics!
@@ -514,9 +578,31 @@ static System.Drawing.Fluent.GraphicsPathFluentExtensions.Text(this System.Drawi
 static System.Drawing.Fluent.GraphicsPathFluentExtensions.Text(this System.Drawing.Drawing2D.GraphicsPath! path, string! s, System.Drawing.FontFamily! family, int style, float emSize, System.Drawing.RectangleF layoutRect, System.Drawing.StringFormat? format) -> System.Drawing.Drawing2D.GraphicsPath!
 static System.Drawing.Graphics.DefaultCrispRoundedRectangles.get -> bool
 static System.Drawing.Graphics.DefaultCrispRoundedRectangles.set -> void
+static System.Drawing.Imaging.GlassStyle.AcrylicDark.get -> System.Drawing.Imaging.GlassStyle!
+static System.Drawing.Imaging.GlassStyle.AcrylicLight.get -> System.Drawing.Imaging.GlassStyle!
+static System.Drawing.Imaging.GlassStyle.Dark.get -> System.Drawing.Imaging.GlassStyle!
+static System.Drawing.Imaging.GlassStyle.FrostedDark.get -> System.Drawing.Imaging.GlassStyle!
+static System.Drawing.Imaging.GlassStyle.FrostedLight.get -> System.Drawing.Imaging.GlassStyle!
+static System.Drawing.Imaging.GlassStyle.IsDarkOver(float brightness, bool isDark, System.Drawing.Color tint = default(System.Drawing.Color)) -> bool
+static System.Drawing.Imaging.GlassStyle.Light.get -> System.Drawing.Imaging.GlassStyle!
+static System.Drawing.Imaging.GlassStyle.MixTint(System.Drawing.Color from, System.Drawing.Color to, float amount) -> System.Drawing.Color
+static System.Drawing.Imaging.ImageEffects.DrawCarbonFiber(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.CarbonFiberStyle? style = null) -> void
+static System.Drawing.Imaging.ImageEffects.DrawGlass(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.GlassStyle! style) -> void
+static System.Drawing.Imaging.ImageEffects.DrawHolographic(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.HolographicStyle? style = null) -> void
+static System.Drawing.Imaging.ImageEffects.DrawLeather(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.LeatherStyle? style = null) -> void
+static System.Drawing.Imaging.ImageEffects.DrawMetal(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.MetalStyle? style = null) -> void
+static System.Drawing.Imaging.ImageEffects.DrawPaper(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.PaperStyle? style = null) -> void
+static System.Drawing.Imaging.ImageEffects.DrawPlastic(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.PlasticStyle? style = null) -> void
+static System.Drawing.Imaging.ImageEffects.DrawSoft(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.SoftStyle? style = null) -> void
+static System.Drawing.Imaging.ImageEffects.DrawStone(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.StoneStyle? style = null) -> void
+static System.Drawing.Imaging.ImageEffects.DrawSurface(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.SurfaceStyle! style) -> void
+static System.Drawing.Imaging.ImageEffects.DrawWood(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.WoodStyle? style = null) -> void
+static System.Drawing.Imaging.ImageEffects.MeasureBrightness(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds) -> float?
 static System.Drawing.Imaging.ImageFormat.Jpeg2000.get -> System.Drawing.Imaging.ImageFormat!
 static System.Drawing.Imaging.ImageFormat.JpegXl.get -> System.Drawing.Imaging.ImageFormat!
 static System.Drawing.Imaging.ImageFormat.Psd.get -> System.Drawing.Imaging.ImageFormat!
+static System.Drawing.Imaging.WindowPresenter.CanPresent(System.Drawing.Bitmap! bitmap) -> bool
+static System.Drawing.Imaging.WindowPresenter.TryMovePixels(System.Drawing.Bitmap! bitmap, System.Drawing.Rectangle area, int dx, int dy) -> bool
 static System.Drawing.Markup.MarkupDocument.FromHtml(string! html, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
 static System.Drawing.Markup.MarkupDocument.FromMarkdown(string! text, System.Drawing.Font! font, System.Drawing.Markup.MarkupStyle? style = null) -> System.Drawing.Markup.MarkupDocument!
 static System.Drawing.Markup.MarkupTagContent.FromContent(string? style = null) -> System.Drawing.Markup.MarkupTagContent!
@@ -528,28 +614,3 @@ static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawi
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, System.Drawing.SizeF layoutArea, System.Drawing.StringFormat? format, out int charactersFitted, out int linesFilled, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Text.TextMeasurer.MeasureString(string? text, System.Drawing.Font! font, float width = 0, System.Drawing.StringFormat? format = null, float dpi = 96) -> System.Drawing.SizeF
 static System.Drawing.Video.VideoWriter.IsSupported(System.Drawing.Video.VideoFormat format) -> bool
-System.Drawing.Imaging.GlassStyle
-System.Drawing.Imaging.GlassStyle.BlurRadius.get -> float
-System.Drawing.Imaging.GlassStyle.BlurRadius.set -> void
-System.Drawing.Imaging.GlassStyle.EdgeWidth.get -> float
-System.Drawing.Imaging.GlassStyle.EdgeWidth.set -> void
-System.Drawing.Imaging.GlassStyle.GlassStyle() -> void
-System.Drawing.Imaging.GlassStyle.Highlight.get -> float
-System.Drawing.Imaging.GlassStyle.Highlight.set -> void
-System.Drawing.Imaging.GlassStyle.Margin.get -> float
-System.Drawing.Imaging.GlassStyle.Refraction.get -> float
-System.Drawing.Imaging.GlassStyle.Refraction.set -> void
-System.Drawing.Imaging.GlassStyle.Saturation.get -> float
-System.Drawing.Imaging.GlassStyle.Saturation.set -> void
-System.Drawing.Imaging.GlassStyle.ShadowColor.get -> System.Drawing.Color
-System.Drawing.Imaging.GlassStyle.ShadowColor.set -> void
-System.Drawing.Imaging.GlassStyle.ShadowOffset.get -> System.Drawing.PointF
-System.Drawing.Imaging.GlassStyle.ShadowOffset.set -> void
-System.Drawing.Imaging.GlassStyle.ShadowRadius.get -> float
-System.Drawing.Imaging.GlassStyle.ShadowRadius.set -> void
-System.Drawing.Imaging.GlassStyle.Tint.get -> System.Drawing.Color
-System.Drawing.Imaging.GlassStyle.Tint.set -> void
-static System.Drawing.Imaging.GlassStyle.Dark.get -> System.Drawing.Imaging.GlassStyle!
-static System.Drawing.Imaging.GlassStyle.Light.get -> System.Drawing.Imaging.GlassStyle!
-static System.Drawing.Imaging.ImageEffects.DrawGlass(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds, float cornerRadius, System.Drawing.Imaging.GlassStyle! style) -> void
-static System.Drawing.Imaging.ImageEffects.MeasureBrightness(System.Drawing.Graphics! graphics, System.Drawing.RectangleF bounds) -> float?
